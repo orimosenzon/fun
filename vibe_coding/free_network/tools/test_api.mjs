@@ -1778,6 +1778,29 @@ test('the admin screen reports usage against the limits', async () => {
   assert.ok(users >= 3);
 });
 
+test('the film page opens without an account, previews with a picture, and the film is served in pieces', async () => {
+  const page = await fetch(`http://localhost:${PORT}/intro`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /<video /);
+  assert.match(html, new RegExp(`property="og:image" content="http://localhost:${PORT}/video/intro.jpg"`));
+  const film = `http://localhost:${PORT}/video/intro.mp4`;
+  const whole = await fetch(film, { method: 'GET', headers: {} });
+  assert.equal(whole.status, 200);
+  assert.equal(whole.headers.get('Accept-Ranges'), 'bytes');
+  const size = Number(whole.headers.get('Content-Length'));
+  await whole.body.cancel();
+  const probe = await fetch(film, { headers: { Range: 'bytes=0-1' } });
+  assert.equal(probe.status, 206);
+  assert.equal(probe.headers.get('Content-Range'), `bytes 0-1/${size}`);
+  assert.equal((await probe.arrayBuffer()).byteLength, 2);
+  const tail = await fetch(film, { headers: { Range: 'bytes=-100' } });
+  assert.equal(tail.headers.get('Content-Range'), `bytes ${size - 100}-${size - 1}/${size}`);
+  assert.equal((await tail.arrayBuffer()).byteLength, 100);
+  assert.equal((await fetch(film, { headers: { Range: `bytes=${size}-` } })).status, 416);
+  assert.equal((await fetch(`http://localhost:${PORT}/video/nothing.mp4`)).status, 404);
+});
+
 test('the claims on /why are shown only to members, and the philosophy to everyone', async () => {
   const member = await signUp('reader');
   for (const path of ['/why', '/why.html']) {

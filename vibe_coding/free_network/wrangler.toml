@@ -6,7 +6,7 @@ compatibility_date = "2026-09-01"
 directory = "public"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/why", "/why.html", "/.well-known/*"]
+run_worker_first = ["/api/*", "/why", "/why.html", "/intro", "/video/*", "/.well-known/*"]
 
 [[d1_databases]]
 binding = "DB"
@@ -36,7 +36,7 @@ VAPID_PUBLIC = "BA-WELUUdzAKsKAjOfnGrul1l1C7MkapISliXYMlMqig9Oc3fCBmEta6YitDjUnb
 directory = "public"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/why", "/why.html", "/.well-known/*"]
+run_worker_first = ["/api/*", "/why", "/why.html", "/intro", "/video/*", "/.well-known/*"]
 
 [[env.live.d1_databases]]
 binding = "DB"

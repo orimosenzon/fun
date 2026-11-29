@@ -774,6 +774,57 @@ app.get('/why*', async (c) => {
   return response;
 });
 
+// A link preview (WhatsApp, Telegram) only shows a picture whose address is absolute, and the
+// address depends on where the network is served from.
+app.get('/intro', async (c) => {
+  const page = await c.env.ASSETS.fetch(new URL('/intro', c.req.url));
+  const origin = new URL(c.req.url).origin;
+  return new HTMLRewriter()
+    .on('meta[property="og:image"]', { element: (element) => element.setAttribute('content', `${origin}/video/intro.jpg`) })
+    .on('meta[property="og:url"]', { element: (element) => element.setAttribute('content', `${origin}/intro`) })
+    .transform(page);
+});
+
+// Static assets ignore Range, and an iPhone refuses to play a film it cannot ask for in pieces.
+export function byteRange(header, size) {
+  const found = /^bytes=(\d*)-(\d*)$/.exec(header ?? '');
+  if (!found || (found[1] === '' && found[2] === '')) return null;
+  let start;
+  let end;
+  if (found[1] === '') {
+    start = Math.max(0, size - Number(found[2]));
+    end = size - 1;
+  } else {
+    start = Number(found[1]);
+    end = found[2] === '' ? size - 1 : Math.min(Number(found[2]), size - 1);
+  }
+  return start <= end && start < size ? { start, end } : false;
+}
+
+app.get('/video/*', async (c) => {
+  const asset = await c.env.ASSETS.fetch(new Request(new URL(c.req.path, c.req.url)));
+  const type = asset.headers.get('Content-Type') ?? '';
+  if (!asset.ok || !/^(video|image)\//.test(type)) return c.notFound();
+  const headers = new Headers(asset.headers);
+  headers.set('Accept-Ranges', 'bytes');
+  const wanted = c.req.header('Range');
+  if (!wanted) return new Response(asset.body, { status: 200, headers });
+  const bytes = await asset.arrayBuffer();
+  const range = byteRange(wanted, bytes.byteLength);
+  if (range === null) {
+    headers.set('Content-Length', String(bytes.byteLength));
+    return new Response(bytes, { status: 200, headers });
+  }
+  if (range === false) {
+    headers.set('Content-Range', `bytes */${bytes.byteLength}`);
+    headers.delete('Content-Length');
+    return new Response(null, { status: 416, headers });
+  }
+  headers.set('Content-Range', `bytes ${range.start}-${range.end}/${bytes.byteLength}`);
+  headers.set('Content-Length', String(range.end - range.start + 1));
+  return new Response(bytes.slice(range.start, range.end + 1), { status: 206, headers });
+});
+
 function requestLog(c, fields) {
   return {
     source: 'server',
