@@ -191,20 +191,20 @@ export function updatePanel({ me, seen, ui, all = false, top = false }) {
     for (const item of joined) about(item).joined = item;
     for (const item of quiet) about(item).quiet = item;
     const people = [...known.values()].map(({ user, fresh: post, status, moved: place, joined: came, quiet: still }) => {
-      const said = [
-        post ? (post.count === 1 ? 'פוסט חדש' : `${post.count} פוסטים חדשים`) : null,
-        place ? 'במקום חדש' : null,
-      ].filter(Boolean).join(' · ');
-      const caption = said || (came ? el('span', {}, 'הצטרף ', when(came.at)) : null)
+      const posts = post ? (post.count === 1 ? 'פוסט חדש' : `${post.count} פוסטים חדשים`) : null;
+      const caption = posts || (place ? 'במקום חדש' : null) || (came ? el('span', {}, 'הצטרף ', when(came.at)) : null)
         || (still && !status ? (still.last ? `שקט כבר ${quietFor(still.last)}. אולי לכתוב?` : 'עוד לא כתב כאן. אולי לכתוב?') : null);
-      return [user, bubble(user, {
+      const node = bubble(user, {
         badge: post ? String(post.count) : place ? icon('globe') : came ? 'חדש' : null,
         mark: post ? 'hot' : status ? 'says' : place ? 'moved' : came ? 'new' : 'quiet',
         quote: post?.words ?? status?.text ?? null,
         caption,
         path: post?.count === 1 ? `/p/${post.postId}` : null,
         onclick: !post && place ? () => flyGlobe(place.place) : null,
-      })];
+      });
+      // With a new post the bubble leads to the post, so the new place gets a press of its own.
+      return [user, post && place ? el('div', { className: 'face-stack' }, node,
+        el('button', { className: 'plain face-place', type: 'button', title: `להראות על הגלובוס איפה ${user.name}`, onclick: () => flyGlobe(place.place) }, icon('globe'), 'במקום חדש')) : node];
     });
     const faces = [...new Map(people.map(([user]) => [user.id, user])).values()];
     const peek = faces.length

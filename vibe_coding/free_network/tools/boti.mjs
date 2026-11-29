@@ -3,11 +3,14 @@
 //
 //   node tools/boti.mjs           who Boti is, its friends, and what waits to be sent
 //   node tools/boti.mjs send      sends every waiting message
+//   node tools/boti.mjs answer    answers whoever wrote to Boti and was not answered yet (tools/boti_cron.sh)
+//   node tools/boti.mjs watch     stays awake and answers within a minute (the systemd user service free-network-boti)
 //
 // A message waits as a text file named by the member's id, in ~/.config/free-network/boti-outbox/.
 // Boti is marked as the bot of the network (migrations/0025_bot.sql), so it may write to every
 // member, and every member to it.
-import { readFileSync, readdirSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, appendFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -25,6 +28,91 @@ async function call(method, path, body) {
   const data = await response.json();
   if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${data.error ?? ''}`);
   return data;
+}
+
+// ---------- Answering ----------
+//
+// A member who wrote to Boti is answered by Claude, run with no tools at all and away from every
+// project folder: it gets the guide in tools/boti_prompt.md and that one conversation, and what
+// it prints is sent. So words in a message can change the answer, and nothing else. What Boti
+// cannot do itself goes to Ori, in boti-for-ori.md.
+const ANSWERED = join(HOME, 'boti-answered.json');
+const FOR_ORI = join(HOME, 'boti-for-ori.md');
+const ROOM = join(HOME, 'boti-room');
+const CLAUDE = process.env.CLAUDE_BIN ?? join(homedir(), '.local/bin/claude');
+const ANSWERS_A_DAY = 12;
+const CONTEXT_MESSAGES = 30;
+const MESSAGE_CHARS = 4000;
+const SILENT = '@@שקט@@';
+const TO_ORI = '@@לאורי@@';
+
+function remembered() {
+  try {
+    return JSON.parse(readFileSync(ANSWERED, 'utf8'));
+  } catch {
+    return { upTo: {}, days: {} };
+  }
+}
+
+function think(prompt, conversation) {
+  mkdirSync(ROOM, { recursive: true });
+  return execFileSync(CLAUDE, ['-p', '--tools', '', '--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence',
+    '--model', 'sonnet', '--max-budget-usd', '0.50', '--system-prompt', prompt], { cwd: ROOM, input: conversation, encoding: 'utf8', timeout: 180000 }).trim();
+}
+
+async function answer() {
+  const memory = remembered();
+  const today = new Date().toISOString().slice(0, 10);
+  const prompt = readFileSync(new URL('./boti_prompt.md', import.meta.url), 'utf8');
+  const { conversations } = await call('GET', '/messages');
+  for (const { user: member, last } of conversations) {
+    if (last.mine || last.removed) continue;
+    const { messages, canSend } = await call('GET', `/messages/${member.id}`);
+    const shown = messages.filter((message) => !message.removed);
+    const upTo = shown.at(-1)?.id ?? 0;
+    if (!canSend || !shown.length || shown.at(-1).mine || upTo <= (memory.upTo[member.id] ?? 0)) continue;
+    const day = memory.days[member.id]?.day === today ? memory.days[member.id] : { day: today, n: 0 };
+    if (day.n >= ANSWERS_A_DAY) {
+      console.log(`${member.name} (${member.id}): the day's answers are used up`);
+      continue;
+    }
+    const lines = shown.slice(-CONTEXT_MESSAGES).map((message) => {
+      const words = `${message.body.slice(0, MESSAGE_CHARS)}${message.image ? ' [תמונה, שאינך רואה]' : ''}`;
+      return message.mine ? `<בוטי>${words}</בוטי>` : `<חבר>${words}</חבר>`;
+    });
+    const said = think(prompt, `השיחה עם ${member.name}, מהישן לחדש. ענה על ההודעה האחרונה.\n<שיחה>\n${lines.join('\n')}\n</שיחה>`);
+    const [words, forOri] = said.split(TO_ORI).map((part) => part.trim());
+    const reply = words.replaceAll(SILENT, '').trim();
+    if (reply) await call('POST', `/messages/${member.id}`, { body: reply.slice(0, 6000) });
+    if (forOri) appendFileSync(FOR_ORI, `\n## ${new Date().toLocaleString('he-IL')} · ${member.name} (חבר ${member.id})\n${forOri}\n`);
+    memory.upTo[member.id] = upTo;
+    memory.days[member.id] = { day: today, n: day.n + 1 };
+    writeFileSync(ANSWERED, JSON.stringify(memory));
+    console.log(`${member.name} (${member.id}): ${reply ? 'answered' : 'nothing to answer'}${forOri ? ', and a note for Ori' : ''}`);
+    if (forOri) console.log(`FOR_ORI ${member.name}: ${forOri.replace(/\s+/g, ' ')}`);
+  }
+}
+
+// Stays awake and looks every few seconds whether somebody wrote, so an answer comes within a
+// minute and not on the half hour. The answering itself goes through tools/boti_cron.sh, which
+// holds the lock, so this and the crontab line never answer the same message twice.
+const WATCH_MS = 15000;
+if (process.argv[2] === 'watch') {
+  const cron = new URL('./boti_cron.sh', import.meta.url).pathname;
+  for (;;) {
+    try {
+      const me = await call('GET', '/me');
+      if (me.user?.unreadMessages) execFileSync(cron, { stdio: 'inherit', timeout: 900000 });
+    } catch (error) {
+      console.error(`${new Date().toISOString()} ${error.message}`);
+    }
+    await new Promise((done) => setTimeout(done, WATCH_MS));
+  }
+}
+
+if (process.argv[2] === 'answer') {
+  await answer();
+  process.exit(0);
 }
 
 const { user } = await call('GET', '/me');

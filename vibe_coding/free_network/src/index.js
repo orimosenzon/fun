@@ -33,6 +33,7 @@ const STORAGE_LIMIT_BYTES = 8 * 1024 ** 3;
 const UPLOADS_PER_DAY = 2000;
 // A place is kept to two decimals of a degree, about a kilometre: a neighbourhood, not a house.
 const PLACE_DECIMALS = 2;
+const EXACT_PLACE_DECIMALS = 5;
 // "What's up" is one line, and it is erased a week after it was written.
 const MAX_STATUS = 140;
 const STATUS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -1231,12 +1232,13 @@ app.delete('/api/me/google', requireUser, async (c) => {
 });
 
 // Sharing a place is one decision: it is stored when shared and erased when not. The member
-// picks the spot, and it is rounded here so the server never holds anything more exact.
+// picks the spot, and it is rounded here to about a kilometre, so the server holds nothing more
+// exact. Only a member who asks for an exact place gets one, to a metre or so.
 app.put('/api/me/place', requireUser, async (c) => {
-  const { lat, lng } = await readJson(c);
+  const { lat, lng, exact } = await readJson(c);
   const valid = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
   if (!valid) return c.json({ error: 'מיקום לא תקין' }, 400);
-  const round = (value) => Number(value.toFixed(PLACE_DECIMALS));
+  const round = (value) => Number(value.toFixed(exact === true ? EXACT_PLACE_DECIMALS : PLACE_DECIMALS));
   const saved = { lat: round(lat), lng: round(lng) };
   await c.env.DB.prepare('UPDATE users SET lat = ?, lng = ?, place_at = ? WHERE id = ?').bind(saved.lat, saved.lng, Date.now(), c.get('user').id).run();
   return c.json({ place: saved });

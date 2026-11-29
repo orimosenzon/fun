@@ -522,6 +522,7 @@ export async function messenger({ me, withId, ui }) {
         }, icon('right')),
         link(`/u/${other.id}`, avatar(other, { small: true }), el('span', { className: 'chat-name', dir: 'auto' }, other.name)),
         other.bot ? el('span', { className: 'chip bot', title: 'בינה מלאכותית שבונה את הרשת ועונה לחברים' }, 'בוט') : null),
+      other.bot ? el('p', { className: 'chat-bot-note' }, 'בוט עונה לבד, בדרך כלל בתוך דקה. כשהמחשב שמריץ אותו כבוי, התשובה מגיעה כשהוא חוזר.') : null,
       log, foot);
     render();
 

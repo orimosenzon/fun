@@ -1106,6 +1106,53 @@ dialog { color: var(--text); font: inherit; }
   box-shadow: var(--shadow);
 }
 
+.globe-zoom button[hidden] { display: none; }
+
+.globe-exact { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14.5px; cursor: pointer; }
+
+.globe-exact input { width: 18px; height: 18px; margin: 0; }
+
+/* How far around the reader's place to show: a quiet line under the globe, only once asked for. */
+.globe-around { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; margin-top: 6px; font-size: 13.5px; }
+
+.globe-around[hidden] { display: none; }
+
+.globe-around .around-label { color: var(--muted); }
+
+.globe-around button.plain { min-width: 30px; min-height: 30px; padding: 2px 7px; font-size: 13.5px; border-radius: 999px; }
+
+.globe-around button.plain.chosen { color: var(--on-brand); background: var(--brand); }
+
+/* The whole window for the globe, on a screen wide enough for that to mean something. */
+.globe-full-button { display: none !important; }
+
+@media (min-width: 1000px) {
+  .globe-full-button { display: inline-flex !important; }
+
+  .globe.full {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    justify-content: center;
+    max-width: none;
+    margin: 0;
+    padding: 16px;
+    background: var(--bg);
+  }
+
+  .globe.full .globe-frame { width: min(100vw - 140px, 100dvh - 90px); }
+
+  .globe.full .globe-cloud, .globe.full .globe-controls { display: none; }
+
+  .globe.full .globe-list { position: absolute; inset-block-start: 16px; inset-inline-start: 16px; width: 300px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+
+  main:has(.globe.full) { z-index: 1000; }
+
+  .globe-side:has(.globe.full) { z-index: 1000; }
+
+  body:has(.globe.full) .update-side { display: none; }
+}
+
 /* Whose aerial pictures these are, shown only while they are on screen. */
 .globe-credit { align-self: stretch; margin: 4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.3; text-align: center; visibility: hidden; }
 
@@ -1572,6 +1619,12 @@ dialog { color: var(--text); font: inherit; }
 }
 
 .face-caption { color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+
+.face-stack { display: flex; flex-direction: column; align-items: center; width: 84px; }
+
+.update .face-stack button.plain.face-place { display: inline-flex; align-items: center; gap: 3px; min-height: 0; margin-top: -2px; padding: 2px 6px; color: var(--brand); font-size: 11.5px; }
+
+.face-place .icon { width: 12px; height: 12px; }
 
 .status-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 6px; animation: unfold 0.2s ease-out; }
 
@@ -2826,5 +2879,6 @@ html.page-full main { z-index: 100; }
 
 /* The bot of the network is always marked. */
 .chip.bot { color: var(--citrus-ink); background: var(--citrus-tint); }
+.chat-bot-note { flex: none; margin: 0; padding: 6px 14px; color: var(--muted); font-size: 13px; text-align: center; background: var(--thread); border-bottom: 1px solid var(--line); }
 .bot-line { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 10px; color: var(--muted); font-size: 14.5px; }
 .bot-line .chip { flex: none; margin-top: 2px; }

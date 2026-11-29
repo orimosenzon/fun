@@ -20,6 +20,21 @@ const MAX_LAT = 85;
 const PIN_GAP = 30;
 const CLOUD_SEATS = 7;
 const RADIANS = Math.PI / 180;
+const EARTH_KM = 6371;
+// "Around me": how far from the reader's place the globe shows, to its edge. The device remembers the choice.
+const AROUND_KM = [1, 5, 10, 50, 200, 1000];
+const AROUND_DEFAULT = 10;
+const AROUND_KEY = 'globe-around-km';
+
+function aroundKm(value) {
+  try {
+    if (value) localStorage.setItem(AROUND_KEY, String(value));
+    const kept = Number(localStorage.getItem(AROUND_KEY));
+    return AROUND_KM.includes(kept) ? kept : AROUND_DEFAULT;
+  } catch {
+    return value ?? AROUND_DEFAULT;
+  }
+}
 const COLORS = { oceanLight: '#dcebe8', ocean: '#a9cacd', land: '#f3e2bd', coast: '#9b7344', grid: 'rgba(30, 74, 99, 0.13)', rim: '#1e4a63' };
 
 const land = {};
@@ -93,6 +108,17 @@ const wrap = (lng) => ((lng + 540) % 360) - 180;
 
 // Rounded in the browser already, so nothing more exact than a neighbourhood ever leaves it.
 const roundPlace = ({ lat, lng }) => ({ lat: Number(lat.toFixed(2)), lng: Number(lng.toFixed(2)) });
+// Whether this member asked for their place to be kept exactly, and not to about a kilometre.
+const EXACT_KEY = 'globe-exact';
+
+function wantsExact(value) {
+  try {
+    if (value !== undefined) localStorage.setItem(EXACT_KEY, value ? '1' : '');
+    return !!localStorage.getItem(EXACT_KEY);
+  } catch {
+    return !!value;
+  }
+}
 
 function lastPlace(userId, value) {
   try {
@@ -129,8 +155,14 @@ export function friendsGlobe({ me, friends, ui }) {
   const zoomBar = el('div', { className: 'globe-zoom' },
     el('button', { type: 'button', ariaLabel: 'התקרבות', title: 'התקרבות', onclick: () => flyTo({ zoom: view.zoom * 2.5 }) }, icon('plus')),
     el('button', { type: 'button', ariaLabel: 'התרחקות', title: 'התרחקות', onclick: () => flyTo({ zoom: view.zoom / 2.5 }) }, icon('minus')),
-    el('button', { type: 'button', ariaLabel: 'חזרה לתצוגת כל העולם', title: 'כל העולם', onclick: () => flyTo({ ...startingPoint(located(), me), zoom: 1 }) }, icon('globe')));
-  const root = el('section', { className: 'globe' }, cloud, el('div', { className: 'globe-frame' }, stage, zoomBar), credit, list, controls);
+    el('button', { type: 'button', ariaLabel: 'חזרה לתצוגת כל העולם', title: 'כל העולם', onclick: () => { around.hidden = true; flyTo({ ...startingPoint(located(), me), zoom: 1 }); } }, icon('globe')));
+  // Around the reader's own place, and how far to show: the distances wait folded until asked for.
+  const around = el('div', { className: 'globe-around', hidden: true, role: 'group', ariaLabel: 'כמה רחוק להראות סביב המקום שלי' });
+  const aroundButton = el('button', { className: 'globe-mine', type: 'button', ariaLabel: 'המקום שלי', title: 'המקום שלי', onclick: () => flyAround() }, icon('locate'));
+  const fullButton = el('button', { className: 'globe-full-button', type: 'button', onclick: () => setFull(!root.classList.contains('full')) });
+  zoomBar.prepend(aroundButton);
+  zoomBar.append(fullButton);
+  const root = el('section', { className: 'globe' }, cloud, el('div', { className: 'globe-frame' }, stage, zoomBar), around, credit, list, controls);
 
   const projection = geoOrthographic().clipAngle(90).precision(0.4);
   const context = canvas.getContext('2d');
@@ -435,6 +467,34 @@ export function friendsGlobe({ me, friends, ui }) {
     });
   }
 
+  // Turns to the reader's own place, close enough that the edge of the globe is `km` away from it.
+  function flyAround(km = aroundKm()) {
+    if (!me.place) return;
+    flyTo({ ...me.place, zoom: EARTH_KM / km }, 1100);
+    around.replaceChildren(el('span', { className: 'around-label' }, 'סביבי עד'),
+      ...AROUND_KM.map((choice) => el('button', {
+        className: `plain${choice === km ? ' chosen' : ''}`,
+        type: 'button',
+        ariaPressed: String(choice === km),
+        onclick: () => flyAround(aroundKm(choice)),
+      }, choice >= 1000 ? `${choice / 1000},000` : String(choice))),
+      el('span', { className: 'around-label' }, 'ק"מ'));
+    around.hidden = false;
+  }
+
+  // On a wide screen the globe can take the whole window. Escape, or the same button, brings it back.
+  function setFull(on) {
+    root.classList.toggle('full', on);
+    fullButton.replaceChildren(icon(on ? 'shrink' : 'expand'));
+    fullButton.title = on ? 'חזרה לגודל רגיל' : 'כדור על כל המסך';
+    fullButton.ariaLabel = fullButton.title;
+    if (on) canvas.focus({ preventScroll: true });
+  }
+  setFull(false);
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && root.classList.contains('full')) setFull(false);
+  });
+
   // Keeps the globe turning for a moment after the hand lets go, like a real one.
   function coast(speedLng, speedLat) {
     if (reduceMotion || Math.hypot(speedLng, speedLat) < 0.01) return;
@@ -730,13 +790,14 @@ export function friendsGlobe({ me, friends, ui }) {
     const wasOnCloud = !me.place;
     const from = wasOnCloud ? centre(cloud.querySelector('.cloud-rider.mine')?.getBoundingClientRect()) : null;
     try {
-      const { place } = await api('/me/place', { method: 'PUT', body: roundPlace(spot) });
+      const exact = wantsExact();
+      const { place } = await api('/me/place', { method: 'PUT', body: exact ? { ...spot, exact } : roundPlace(spot) });
       me.place = place;
       lastPlace(me.id, place);
       choosing = false;
       travelling = !!from && !reduceMotion;
       setPicking(false);
-      flyTo({ ...place, zoom: Math.max(view.zoom, 3) }, travelling ? 1100 : 700);
+      flyTo({ ...place, zoom: Math.max(view.zoom, exact ? EARTH_KM / 2 : 3) }, travelling ? 1100 : 700);
       if (!travelling) {
         renderCloud();
         return;
@@ -805,7 +866,8 @@ export function friendsGlobe({ me, friends, ui }) {
         button.disabled = false;
         tell('לא קיבלנו מיקום מהמכשיר. אפשר לבחור מקום על הכדור במקום זה.');
       },
-      { maximumAge: 600000, timeout: 15000 });
+      // An exact place asks the device for its best fix, fresh; otherwise a recent rough one will do.
+      wantsExact() ? { enableHighAccuracy: true, maximumAge: 0, timeout: 25000 } : { maximumAge: 600000, timeout: 15000 });
   }
 
   let choosing = false;
@@ -850,10 +912,15 @@ export function friendsGlobe({ me, friends, ui }) {
           device,
           el('button', { className: 'small ghost', type: 'button', onclick: () => setPicking(true) }, 'לבחור על הכדור'),
           shared ? el('button', { className: 'plain', type: 'button', onclick: () => { choosing = false; renderControls(); } }, 'ביטול') : null),
-        el('p', { className: 'note' }, 'נשמר רק בדיוק של קילומטר בערך, ורק החברים שלך רואים אותו. כיבוי מוחק את המקום מהשרת.'));
+        el('label', { className: 'globe-exact' },
+          el('input', { type: 'checkbox', checked: wantsExact(), onchange: (e) => { wantsExact(e.target.checked); renderControls(); } }),
+          'לשמור מקום מדויק'),
+        el('p', { className: 'note' }, wantsExact()
+          ? 'המקום יישמר בדיוק של כמה מטרים, ורק החברים שלך רואים אותו. כיבוי מוחק את המקום מהשרת.'
+          : 'נשמר רק בדיוק של קילומטר בערך, ורק החברים שלך רואים אותו. כיבוי מוחק את המקום מהשרת.'));
     } else if (shared) {
       parts.push(el('div', { className: 'row' },
-        el('button', { className: 'plain', type: 'button', onclick: () => flyTo({ ...me.place, zoom: Math.max(view.zoom, 3) }) }, 'איפה אני?'),
+        el('button', { className: 'plain', type: 'button', onclick: () => flyAround() }, 'איפה אני?'),
         el('button', { className: 'plain', type: 'button', onclick: () => { choosing = true; renderControls(); } }, 'שינוי המקום')));
     } else {
       parts.push(el('p', { className: 'note' }, friends.length
@@ -861,6 +928,8 @@ export function friendsGlobe({ me, friends, ui }) {
         : 'כשיהיו לך חברים ברשת, הם יופיעו כאן.'));
     }
     controls.replaceChildren(...parts);
+    aroundButton.hidden = !me.place;
+    if (!me.place) around.hidden = true;
   }
 
   new ResizeObserver(() => {

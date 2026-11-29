@@ -1139,6 +1139,9 @@ test('a place reaches friends only, rounded to about a kilometre', async () => {
   assert.deepEqual(saved.data.place, { lat: 32.47, lng: 34.98 });
   assert.deepEqual((await mine()).place, { lat: 32.47, lng: 34.98 });
   assert.deepEqual((await dana.call('GET', '/me')).data.user.place, { lat: 32.47, lng: 34.98 });
+  // Only whoever asks for an exact place gets one, and the next rough save rounds it again.
+  assert.deepEqual((await dana.call('PUT', '/me/place', { lat: 32.471234567, lng: 34.976789123, exact: true })).data.place, { lat: 32.47123, lng: 34.97679 });
+  assert.deepEqual((await dana.call('PUT', '/me/place', { lat: 32.471234, lng: 34.976789, exact: 'yes' })).data.place, { lat: 32.47, lng: 34.98 });
 
   const others = (await stranger.call('GET', '/globe')).data.friends;
   assert.equal(others.length, 0);
