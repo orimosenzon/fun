@@ -573,7 +573,7 @@ const NOTICE_FROM = `
 const UNSEEN_NOTICES = `SELECT COUNT(*) AS unseen ${NOTICE_FROM} AND n.at > (SELECT notices_seen_at FROM users WHERE id = ?1)`;
 
 const NOTICE_SELECT = `
-  SELECT n.id, n.kind, n.at, n.post_id, n.comment_id, n.share_id,
+  SELECT n.id, n.kind, n.at, n.opened_at, n.post_id, n.comment_id, n.share_id,
     u.id AS actor_id, u.name AS actor_name, u.avatar_id AS actor_avatar,
     SUBSTR(p.body, 1, 160) AS post_body, p.shared_id IS NOT NULL AND p.author_id = ?1 AS on_share,
     SUBSTR(m.body, 1, 240) AS comment_body, EXISTS (SELECT 1 FROM images WHERE comment_id = m.id) AS comment_image,
@@ -598,6 +598,7 @@ function serializeNotice(row, seenAt) {
     kind: row.kind,
     at: row.at,
     fresh: row.at > seenAt,
+    opened: row.opened_at !== null,
     actor: { id: row.actor_id, name: row.actor_name, avatar: row.actor_avatar },
     text: noticeText(row.kind, { onShare: !!row.on_share, onComment }),
     feeling: row.feeling ?? null,
@@ -1359,6 +1360,11 @@ app.get('/api/posts/:id', async (c) => {
   if (!post) return c.json({ error: 'הפוסט לא נמצא' }, 404);
 
   const viewer = c.get('user');
+  // Whoever reads the post has gone into everything they were told about it.
+  if (viewer) {
+    later(c, c.env.DB.prepare('UPDATE notices SET opened_at = ?1 WHERE user_id = ?2 AND post_id = ?3 AND opened_at IS NULL')
+      .bind(Date.now(), viewer.id, id).run());
+  }
   const { results } = await c.env.DB
     .prepare(`SELECT m.*, u.name AS author_name, u.avatar_id AS author_avatar,
       (SELECT id FROM images WHERE comment_id = m.id) AS image_id
@@ -1892,6 +1898,8 @@ app.get('/api/globe', requireUser, async (c) => {
 // The update: a short, finite list of what happened lately, in widening circles. Friends come
 // from the network itself, with no ranking: each list is simply the newest first. The rest
 // comes from sources outside it, which the server reads so the reader's browser does not.
+const UPDATE_WORDS = 90;
+
 app.get('/api/update', requireUser, async (c) => {
   const db = c.env.DB;
   const me = c.get('user').id;
@@ -1902,35 +1910,19 @@ app.get('/api/update', requireUser, async (c) => {
   // An expired line is erased, not just hidden.
   await db.prepare('UPDATE users SET status_text = NULL, status_at = NULL WHERE status_at <= ?').bind(now - STATUS_MS).run();
 
-  const [statuses, fresh, replies, felt, shared, moved, joined, quiet] = (await db.batch([
+  // Only what goes on with the friends themselves. What they did around the reader (comments,
+  // feelings, shares) is told in the notices, and here there is just the number that wait there.
+  const [statuses, fresh, moved, joined, quiet, [waiting]] = (await db.batch([
     db.prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, u.status_text, u.status_at FROM users u
       WHERE ${friend} AND u.status_text IS NOT NULL ORDER BY u.status_at DESC LIMIT 8`).bind(me),
-    // Posts the reader has not seen yet. What was seen is known only to their device, which says so
-    // here. A device that remembers nothing gets the last three days.
-    db.prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, COUNT(*) AS n, MAX(p.id) AS newest FROM posts p
-      JOIN users u ON u.id = p.author_id
-      WHERE ${friend} AND p.deleted_at IS NULL AND p.created_at > ?2 AND p.id > ?3
-      GROUP BY u.id ORDER BY newest DESC LIMIT 5`).bind(me, now - (seen ? 14 : 3) * DAY_MS, seen ?? 0),
-    db.prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, m.post_id, m.created_at, p.author_id = ?1 AS on_mine
-      FROM comments m JOIN posts p ON p.id = m.post_id JOIN users u ON u.id = m.author_id
-      LEFT JOIN comments parent ON parent.id = m.parent_id
-      WHERE m.author_id <> ?1 AND m.removed_by IS NULL AND p.deleted_at IS NULL AND m.created_at > ?2
-        AND (p.author_id = ?1 OR parent.author_id = ?1)
-      ORDER BY m.id DESC LIMIT 4`).bind(me, now - 7 * DAY_MS),
-    // What others felt this week about the reader's posts and comments.
-    db.prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, r.kind, r.created_at, p.id AS post_id, r.post_id IS NOT NULL AS on_post
-      FROM reactions r JOIN users u ON u.id = r.user_id
-      LEFT JOIN comments m ON m.id = r.comment_id
-      JOIN posts p ON p.id = COALESCE(r.post_id, m.post_id)
-      WHERE r.user_id <> ?1 AND r.created_at > ?2 AND p.deleted_at IS NULL
-        AND ((r.post_id IS NOT NULL AND p.author_id = ?1) OR m.author_id = ?1)
-      ORDER BY r.created_at DESC, r.rowid DESC LIMIT 4`).bind(me, now - 7 * DAY_MS),
-    // Who shared the reader's posts this week. The share opens only when its writer is a friend.
-    db.prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, p.id AS share_id, p.shared_id AS post_id, p.created_at,
-        p.author_id IN (${FRIEND_IDS}) AS visible
-      FROM posts p JOIN users u ON u.id = p.author_id JOIN posts o ON o.id = p.shared_id
-      WHERE o.author_id = ?1 AND o.deleted_at IS NULL AND p.deleted_at IS NULL AND p.created_at > ?2
-      ORDER BY p.id DESC LIMIT 4`).bind(me, now - 7 * DAY_MS),
+    // Posts the reader has not seen yet, with the first words of the newest. What was seen is known
+    // only to their device, which says so here. A device that remembers nothing gets the last three days.
+    db.prepare(`SELECT g.*, SUBSTR(last.body, 1, ${UPDATE_WORDS}) AS words FROM (
+        SELECT u.id, u.name, u.avatar_id AS avatar, COUNT(*) AS n, MAX(p.id) AS newest
+        FROM posts p JOIN users u ON u.id = p.author_id
+        WHERE ${friend} AND p.deleted_at IS NULL AND p.created_at > ?2 AND p.id > ?3
+        GROUP BY u.id) g JOIN posts last ON last.id = g.newest
+      ORDER BY g.newest DESC LIMIT 8`).bind(me, now - (seen ? 14 : 3) * DAY_MS, seen ?? 0),
     db.prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, u.lat, u.lng, u.place_at FROM users u
       WHERE ${friend} AND u.lat IS NOT NULL AND u.place_at > ?2 ORDER BY u.place_at DESC LIMIT 3`).bind(me, now - 14 * DAY_MS),
     db.prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, u.created_at FROM users u
@@ -1940,16 +1932,15 @@ app.get('/api/update', requireUser, async (c) => {
         (SELECT MAX(created_at) FROM posts WHERE author_id = u.id AND deleted_at IS NULL) AS last
       FROM users u WHERE ${friend} AND u.created_at < ?2 AND u.status_text IS NULL)
       WHERE last IS NULL OR last < ?2 ORDER BY last IS NULL, last LIMIT 2`).bind(me, now - 30 * DAY_MS),
+    db.prepare(UNSEEN_NOTICES).bind(me),
   ])).map((part) => part.results);
 
   const news = await outsideNews(c.env, now);
   return c.json({
+    notices: waiting.unseen,
     friends: {
       statuses: statuses.map((row) => ({ user: person(row), text: row.status_text, at: row.status_at })),
-      fresh: fresh.map((row) => ({ user: person(row), count: row.n })),
-      replies: replies.map((row) => ({ user: person(row), postId: row.post_id, at: row.created_at, onMine: !!row.on_mine })),
-      felt: felt.map((row) => ({ user: person(row), kind: row.kind, postId: row.post_id, at: row.created_at, onPost: !!row.on_post })),
-      shared: shared.map((row) => ({ user: person(row), postId: row.post_id, shareId: row.visible ? row.share_id : null, at: row.created_at })),
+      fresh: fresh.map((row) => ({ user: person(row), count: row.n, postId: row.newest, words: row.words || null })),
       moved: moved.map((row) => ({ user: person(row), place: place(row), at: row.place_at })),
       joined: joined.map((row) => ({ user: person(row), at: row.created_at })),
       quiet: quiet.filter((row) => ![...moved, ...joined].some((other) => other.id === row.id))
@@ -1997,6 +1988,19 @@ app.put('/api/notices/seen', requireUser, async (c) => {
     .prepare('UPDATE users SET notices_seen_at = MAX(notices_seen_at, ?) WHERE id = ?')
     .bind(Number.isSafeInteger(upTo) && upTo > 0 && upTo < now ? upTo : now, c.get('user').id)
     .run();
+  return c.json({ ok: true });
+});
+
+// The member went into one notice, or asks to have all of them marked as opened.
+app.put('/api/notices/opened', requireUser, async (c) => {
+  await c.env.DB.prepare('UPDATE notices SET opened_at = ?1 WHERE user_id = ?2 AND opened_at IS NULL').bind(Date.now(), c.get('user').id).run();
+  return c.json({ ok: true });
+});
+
+app.put('/api/notices/:id/opened', requireUser, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) return c.json({ error: 'לא נמצא' }, 404);
+  await c.env.DB.prepare('UPDATE notices SET opened_at = ?1 WHERE id = ?2 AND user_id = ?3 AND opened_at IS NULL').bind(Date.now(), id, c.get('user').id).run();
   return c.json({ ok: true });
 });
 

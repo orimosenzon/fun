@@ -207,6 +207,7 @@ export function noticesPage({ me, pushKey, ui }) {
   const list = el('div', { className: 'notices' });
   const more = el('button', { className: 'ghost more', type: 'button', hidden: true }, 'התראות ישנות יותר');
   const end = el('p', { className: 'feed-rule', hidden: true }, 'אלה כל ההתראות, מהראשונה.');
+  const allOpened = el('button', { className: 'plain notices-all-opened', type: 'button', hidden: true }, 'סימון הכול כנקרא');
   let group = '';
   let before = null;
   let lastDay = null;
@@ -225,8 +226,15 @@ export function noticesPage({ me, pushKey, ui }) {
         item.words || item.image ? el('span', { className: 'notice-words', dir: 'auto' }, item.words ?? 'תמונה') : null,
         item.about ? el('span', { className: 'notice-about', dir: 'auto' }, item.about) : null,
         el('span', { className: 'notice-when' }, when(item.at))),
-      item.fresh ? el('span', { className: 'notice-dot', title: 'חדש' }) : null);
-    node.className = `notice${item.fresh ? ' fresh' : ''}`;
+      item.opened ? null : el('span', { className: 'notice-dot', title: 'עוד לא נפתחה' }));
+    node.className = `notice${item.opened ? '' : ' unopened'}`;
+    // Going in marks this one as opened, here at once and on the server for every device.
+    if (!item.opened) {
+      node.addEventListener('click', () => {
+        item.opened = true;
+        api(`/notices/${item.id}/opened`, { method: 'PUT' }).catch(() => {});
+      });
+    }
     return node;
   }
 
@@ -249,6 +257,7 @@ export function noticesPage({ me, pushKey, ui }) {
       list.append(row(item));
     }
     before = data.before;
+    allOpened.hidden = !list.querySelector('.notice.unopened');
     more.hidden = !before;
     end.hidden = !!before || !list.children.length;
     if (!list.children.length) {
@@ -268,6 +277,21 @@ export function noticesPage({ me, pushKey, ui }) {
     },
   }, label)));
 
+  allOpened.addEventListener('click', async () => {
+    allOpened.disabled = true;
+    try {
+      await api('/notices/opened', { method: 'PUT' });
+      for (const node of list.querySelectorAll('.notice.unopened')) {
+        node.classList.remove('unopened');
+        node.querySelector('.notice-dot')?.remove();
+      }
+      allOpened.hidden = true;
+    } catch (err) {
+      ui.tell(err.message);
+    }
+    allOpened.disabled = false;
+  });
+
   more.addEventListener('click', async () => {
     more.disabled = true;
     await load(false).catch((err) => ui.tell(err.message));
@@ -284,8 +308,8 @@ export function noticesPage({ me, pushKey, ui }) {
       pushCard({ me, pushKey, ui }),
       el('section', { className: 'card' },
         el('h1', {}, 'התראות'),
-        el('p', { className: 'muted' }, 'כל מה שקרה סביבך, שורה לכל דבר, מהחדש לישן.'),
-        chips, list, more, end)),
+        el('p', { className: 'muted' }, 'כל מה שקרה סביבך, שורה לכל דבר, מהחדש לישן. התראה נשארת מודגשת עד שנכנסים אליה.'),
+        chips, allOpened, list, more, end)),
     leave: () => document.removeEventListener('notices', fresh),
   };
 }

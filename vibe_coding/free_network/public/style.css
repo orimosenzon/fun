@@ -1399,6 +1399,23 @@ dialog { color: var(--text); font: inherit; }
 
 .update-source a { color: var(--muted); }
 
+.update-notices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--citrus-tint);
+  border-radius: 14px;
+}
+
+.update-notices svg { flex: none; width: 20px; height: 20px; color: var(--accent); }
+
+.update-notices-go { margin-inline-start: auto; color: var(--muted); font-size: 13.5px; font-weight: 400; }
+
 .update-none { margin: 4px 0; color: var(--muted); font-size: 14px; }
 
 .update-end { margin: 18px 0 0; padding-top: 12px; color: var(--quiet); font-size: 13.5px; text-align: center; border-top: 1px solid var(--line-strong); }
@@ -2535,9 +2552,15 @@ dialog { color: var(--text); font: inherit; }
 
 .notice + .notice { margin-top: 2px; }
 
-.notice.fresh { background: var(--citrus-tint); }
+.notice.unopened { background: var(--citrus-tint); }
 
-.notice.fresh:hover { background: #f5d6b4; }
+.notice.unopened:hover { background: #f5d6b4; }
+
+.notice:not(.unopened) .notice-line strong { font-weight: 600; }
+
+.notice:not(.unopened) .notice-words { color: var(--muted); }
+
+.notices-all-opened { display: block; margin: 8px 0 0; margin-inline-start: auto; font-size: 14px; }
 
 .notice-face { position: relative; flex: none; }
 

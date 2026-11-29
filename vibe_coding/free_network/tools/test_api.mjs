@@ -650,9 +650,6 @@ test('the writer of a post sees exactly who shared it, also through another shar
     [[far.id, null, friend.id], [friend.id, near, null]]);
   assert.equal((await friend.call('GET', `/posts/${open}/shares`)).status, 404);
   assert.equal((await writer.call('GET', `/posts/${near}/shares`)).status, 404);
-  const news = (await writer.call('GET', '/update')).data.friends.shared;
-  assert.deepEqual(news.map((item) => [item.user.id, item.postId, item.shareId]), [[far.id, open, null], [friend.id, open, near]]);
-  assert.deepEqual((await friend.call('GET', '/update')).data.friends.shared, []);
 
   // Words can be added to a share and taken away again. A post of one's own cannot be emptied.
   const worded = await friend.call('PUT', `/posts/${near}`, { body: 'כדאי לקרוא' });
@@ -668,7 +665,6 @@ test('the writer of a post sees exactly who shared it, also through another shar
   assert.deepEqual((await friend.call('GET', `/posts/${near}`)).data.post.shared, { post: null, gone: true });
   assert.equal((await far.call('GET', `/posts/${through.data.id}`)).status, 404);
   assert.equal((await friend.call('POST', `/posts/${near}/share`)).status, 404);
-  assert.deepEqual((await writer.call('GET', '/update')).data.friends.shared, []);
 });
 
 test('location data never survives an upload', async () => {
@@ -1175,45 +1171,79 @@ test('a what\'s up line reaches friends only, and deleting it erases it', async 
   assert.equal((await eli.call('GET', '/globe')).data.friends[0].status, null);
 });
 
-test('the update tells what friends did: new posts, replies, a new place, a new member', async () => {
+test('the update tells what goes on with friends, and leaves what they did around the reader to the notices', async () => {
   const dana = await signUp('dana-update');
   const eli = await signUp('eli-update');
   const stranger = await signUp('stranger-update');
   await dana.call('POST', `/friends/${eli.id}`);
   await eli.call('POST', `/friends/${dana.id}`);
   assert.equal((await anon('GET', '/update')).status, 401);
+  await eli.call('PUT', '/notices/seen', {});
 
   const mine = (await eli.call('POST', '/posts', { body: 'הפוסט שלי', audience: 'public' })).data.id;
   const first = (await dana.call('POST', '/posts', { body: 'ראשון', audience: 'friends' })).data.id;
-  await dana.call('POST', '/posts', { body: 'שני', audience: 'friends' });
+  const second = (await dana.call('POST', '/posts', { body: `שני ${'מילים '.repeat(40)}`, audience: 'friends' })).data.id;
   await dana.call('POST', `/posts/${mine}/comments`, { body: 'תגובה' });
   await stranger.call('POST', `/posts/${mine}/comments`, { body: 'גם אני' });
-  await eli.call('POST', `/posts/${mine}/comments`, { body: 'אני עונה לעצמי' });
+  await dana.call('PUT', `/posts/${mine}/reaction`, { kind: 'love' });
   await dana.call('PUT', '/me/place', { lat: 48.85, lng: 2.35 });
 
-  const { friends } = (await eli.call('GET', `/update?seen=${first}`)).data;
-  assert.deepEqual(friends.fresh, [{ user: { id: dana.id, name: 'dana-update', avatar: null }, count: 1 }]);
-  assert.deepEqual(friends.replies.map((item) => [item.user.id, item.postId, item.onMine]), [[stranger.id, mine, true], [dana.id, mine, true]]);
+  const update = (await eli.call('GET', `/update?seen=${first}`)).data;
+  const { friends } = update;
+  // One line for the friend's new posts, with the first words of the newest.
+  assert.equal(friends.fresh.length, 1);
+  assert.deepEqual([friends.fresh[0].user.id, friends.fresh[0].count, friends.fresh[0].postId], [dana.id, 1, second]);
+  assert.match(friends.fresh[0].words, /^שני מילים/);
+  assert.ok(friends.fresh[0].words.length <= 90);
   assert.deepEqual(friends.moved.map((item) => [item.user.id, item.place]), [[dana.id, { lat: 48.85, lng: 2.35 }]]);
   assert.deepEqual(friends.joined.map((item) => item.user.id), [dana.id]);
   assert.deepEqual(friends.quiet, []);
   assert.equal((await eli.call('GET', '/update')).data.friends.fresh[0].count, 2);
-
-  // What others felt about my post and about my comment, not what I felt myself, newest first.
-  const answer = (await eli.call('GET', `/posts/${mine}`)).data.comments.at(-1).id;
-  await dana.call('PUT', `/posts/${mine}/reaction`, { kind: 'love' });
-  await stranger.call('PUT', `/comments/${answer}/reaction`, { kind: '🌻' });
-  await eli.call('PUT', `/posts/${mine}/reaction`, { kind: 'funny' });
-  await eli.call('PUT', `/posts/${first}/reaction`, { kind: 'funny' });
-  const felt = (await eli.call('GET', '/update')).data.friends.felt;
-  assert.deepEqual(felt.map((item) => [item.user.id, item.kind, item.postId, item.onPost]), [[stranger.id, '🌻', mine, false], [dana.id, 'love', mine, true]]);
-  assert.deepEqual((await dana.call('GET', '/update')).data.friends.felt.map((item) => [item.user.id, item.kind, item.postId]), [[eli.id, 'funny', first]]);
+  // Comments and feelings are not repeated here: only how many notices wait.
+  assert.deepEqual([friends.replies, friends.felt, friends.shared], [undefined, undefined, undefined]);
+  assert.equal(update.notices, 3);
+  await eli.call('PUT', '/notices/seen', {});
+  assert.equal((await eli.call('GET', '/update')).data.notices, 0);
 
   // Nothing about people who are not friends, and nothing once the place is switched off.
   const outside = (await stranger.call('GET', '/update')).data.friends;
-  assert.deepEqual([outside.fresh, outside.moved, outside.joined, outside.replies], [[], [], [], []]);
+  assert.deepEqual([outside.fresh, outside.moved, outside.joined], [[], [], []]);
   await dana.call('DELETE', '/me/place');
   assert.deepEqual((await eli.call('GET', '/update')).data.friends.moved, []);
+});
+
+test('a notice stays unopened until the member goes into it, and seeing the page does not open it', async () => {
+  const dana = await signUp('dana-opened');
+  const eli = await signUp('eli-opened');
+  await dana.call('POST', `/friends/${eli.id}`);
+  await eli.call('POST', `/friends/${dana.id}`);
+  await eli.call('PUT', '/notices/opened');
+  const one = (await eli.call('POST', '/posts', { body: 'אחד', audience: 'friends' })).data.id;
+  const two = (await eli.call('POST', '/posts', { body: 'שניים', audience: 'friends' })).data.id;
+  await dana.call('POST', `/posts/${one}/comments`, { body: 'על הראשון' });
+  await dana.call('PUT', `/posts/${one}/reaction`, { kind: 'love' });
+  await dana.call('POST', `/posts/${two}/comments`, { body: 'על השני' });
+  await dana.call('PUT', `/posts/${two}/reaction`, { kind: 'love' });
+  const unopened = async (who = eli) => (await who.call('GET', '/notices')).data.notices.filter((item) => !item.opened).map((item) => item.path.split('?')[0]);
+
+  await eli.call('PUT', '/notices/seen', {});
+  assert.deepEqual((await unopened()).sort(), [`/p/${one}`, `/p/${one}`, `/p/${two}`, `/p/${two}`].sort());
+  // Reading the post opens everything that was told about it, however the member got there.
+  await eli.call('GET', `/posts/${one}`);
+  await new Promise((done) => setTimeout(done, 150));
+  assert.deepEqual(await unopened(), [`/p/${two}`, `/p/${two}`]);
+  // Pressing one notice opens that one, and nobody opens a notice that is not theirs.
+  const target = (await eli.call('GET', '/notices')).data.notices.find((item) => !item.opened);
+  await dana.call('PUT', `/notices/${target.id}/opened`);
+  assert.equal((await unopened()).length, 2);
+  await eli.call('PUT', `/notices/${target.id}/opened`);
+  assert.equal((await unopened()).length, 1);
+  // What comes later on a post that was read is new again.
+  await dana.call('POST', `/posts/${one}/comments`, { body: 'עוד אחת' });
+  assert.equal((await unopened()).length, 2);
+  await eli.call('PUT', '/notices/opened');
+  assert.deepEqual(await unopened(), []);
+  assert.equal((await anon('PUT', '/notices/opened')).status, 401);
 });
 
 test('news from outside is read by the server, cleaned to plain text, and kept', async () => {

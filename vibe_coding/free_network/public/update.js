@@ -3,8 +3,6 @@
 // opens to a short list with pictures. The reader's device remembers which circles they keep
 // open. Nothing here is ranked: each list is newest first.
 
-import { face, feelingLabel } from '/reactions.js';
-
 const BOARD_URL = 'https://pardespedia.info/wiki/עמוד_ראשי#אירועי_תרבות_ובילוי_קרובים';
 const PLANS_URL = 'https://orimosenzon.github.io/fun/vibe_coding/transparency/ma-bonim/';
 const HE_NEWS_URL = 'https://he.wikipedia.org/wiki/תבנית:חדשות_ואקטואליה';
@@ -178,32 +176,36 @@ export function updatePanel({ me, seen, ui, all = false, top = false }) {
     return { bubble: wrap, form };
   }
 
-  function friendsRing({ statuses, fresh, replies, felt, shared, moved, joined, quiet }) {
-    const people = [
-      ...replies.map((item) => [item.user, bubble(item.user, {
-        badge: icon('comment'), mark: 'hot', path: `/p/${item.postId}`,
-        caption: item.onMine ? 'הגיב לפוסט שלך' : 'ענה לתגובה שלך',
-      })]),
-      ...felt.map((item) => [item.user, bubble(item.user, {
-        badge: el('span', { className: 'face-feeling', title: feelingLabel(item.kind) }, face(item.kind)), mark: 'hot', path: `/p/${item.postId}`,
-        caption: item.onPost ? 'הגיב ברגש לפוסט שלך' : 'הגיב ברגש לתגובה שלך',
-      })]),
-      ...shared.map((item) => [item.user, bubble(item.user, {
-        badge: icon('repost'), mark: 'hot', path: `/p/${item.shareId ?? item.postId}`, caption: 'שיתף פוסט שלך',
-      })]),
-      ...fresh.map((item) => [item.user, bubble(item.user, {
-        badge: String(item.count), mark: 'hot',
-        caption: item.count === 1 ? 'פוסט חדש' : 'פוסטים חדשים',
-      })]),
-      ...statuses.map((item) => [item.user, bubble(item.user, { quote: item.text, mark: 'says' })]),
-      ...moved.map((item) => [item.user, bubble(item.user, {
-        badge: icon('globe'), mark: 'moved', caption: 'במקום חדש', onclick: () => flyGlobe(item.place),
-      })]),
-      ...joined.map((item) => [item.user, bubble(item.user, { badge: 'חדש', mark: 'new', caption: el('span', {}, 'הצטרף ', when(item.at)) })]),
-      ...quiet.map((item) => [item.user, bubble(item.user, {
-        mark: 'quiet', caption: item.last ? `שקט כבר ${quietFor(item.last)}. אולי לכתוב?` : 'עוד לא כתב כאן. אולי לכתוב?',
-      })]),
-    ];
+  // One bubble for each friend, with the newest thing about them: a new post and its first words
+  // before a line they wrote, before a new place, before having joined. What friends did around
+  // the reader is not here: that is told in the notices.
+  function friendsRing({ statuses, fresh, moved, joined, quiet }) {
+    const known = new Map();
+    const about = (item) => {
+      if (!known.has(item.user.id)) known.set(item.user.id, { user: item.user });
+      return known.get(item.user.id);
+    };
+    for (const item of fresh) about(item).fresh = item;
+    for (const item of statuses) about(item).status = item;
+    for (const item of moved) about(item).moved = item;
+    for (const item of joined) about(item).joined = item;
+    for (const item of quiet) about(item).quiet = item;
+    const people = [...known.values()].map(({ user, fresh: post, status, moved: place, joined: came, quiet: still }) => {
+      const said = [
+        post ? (post.count === 1 ? 'פוסט חדש' : `${post.count} פוסטים חדשים`) : null,
+        place ? 'במקום חדש' : null,
+      ].filter(Boolean).join(' · ');
+      const caption = said || (came ? el('span', {}, 'הצטרף ', when(came.at)) : null)
+        || (still && !status ? (still.last ? `שקט כבר ${quietFor(still.last)}. אולי לכתוב?` : 'עוד לא כתב כאן. אולי לכתוב?') : null);
+      return [user, bubble(user, {
+        badge: post ? String(post.count) : place ? icon('globe') : came ? 'חדש' : null,
+        mark: post ? 'hot' : status ? 'says' : place ? 'moved' : came ? 'new' : 'quiet',
+        quote: post?.words ?? status?.text ?? null,
+        caption,
+        path: post?.count === 1 ? `/p/${post.postId}` : null,
+        onclick: !post && place ? () => flyGlobe(place.place) : null,
+      })];
+    });
     const faces = [...new Map(people.map(([user]) => [user.id, user])).values()];
     const peek = faces.length
       ? el('span', { className: 'peek-faces' }, ...faces.slice(0, 4).map((user) => avatar(user, { small: true })),
@@ -263,7 +265,12 @@ export function updatePanel({ me, seen, ui, all = false, top = false }) {
   }
 
   api(`/update${seen ? `?seen=${seen}` : ''}`).then((data) => {
+    const waiting = data.notices
+      ? link('/notices', icon('bell'), el('span', {}, data.notices === 1 ? 'התראה חדשה אחת' : `${data.notices} התראות חדשות`), el('span', { className: 'update-notices-go' }, 'מה קרה סביבך'))
+      : null;
+    if (waiting) waiting.className = 'update-notices';
     body.replaceChildren(...[
+      waiting,
       friendsRing(data.friends),
       communityRing(data.community),
       israelRing(data.israel),
