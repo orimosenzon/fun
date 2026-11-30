@@ -48,7 +48,9 @@ The debug APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. Install
 with `adb install -r <apk>`, or copy it to the phone and open it.
 
 `python3 make_icons.py` redraws the launcher icons and splash from
-`web/icon-512.png`.
+`icon-app.png`, which `../build_icons.py` draws: the site's icon with the
+colours turned round (gold ground, green line), so that the app and a
+home-screen shortcut to the site can be told apart on one phone.
 
 ## Testing on the emulator
 

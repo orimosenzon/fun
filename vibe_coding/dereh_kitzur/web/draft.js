@@ -196,6 +196,26 @@ const Drafts = (() => {
     // apart in storage so that `rec.photos` stays a list of blobs and nothing
     // that walks it has to ask which kind of thing it is holding.
     const videos = rec.videos || [];
+    // A place or a hazard (spot.js): a position and no line. It goes into the
+    // layer's waypoints, see sync(), and app.js draws it as a pin.
+    if (rec.spot) {
+      return {
+        id: rec.id,
+        name: rec.name,
+        note: rec.note || '',
+        photos: [...photos, ...videos],
+        videos,
+        links: rec.links || [],
+        lat: rec.lat,
+        lng: rec.lng,
+        hazard: rec.hazard || '',
+        color: rec.hazard ? Layers.HAZARD_RED : '',
+        spot: true,
+        draft: true,
+        mode: 'spot',
+        created: rec.created
+      };
+    }
     // A trip draft holds its recipe and not its line, exactly like a published
     // one, so it is resolved here against whatever the shortcuts look like now.
     //
@@ -252,7 +272,7 @@ const Drafts = (() => {
     urls.forEach(URL.revokeObjectURL);
     urls = [];
     const layer = Layers.byId('drafts');
-    layer.segments = rows.map((rec) => {
+    const all = rows.map((rec) => {
       try {
         return toSegment(rec);
       } catch (err) {
@@ -260,6 +280,8 @@ const Drafts = (() => {
         return null;
       }
     }).filter(Boolean);
+    layer.segments = all.filter((it) => !it.spot);
+    layer.waypoints = all.filter((it) => it.spot);
     Layers.refresh('drafts');
   }
 
@@ -1440,6 +1462,7 @@ ${tracks}
    * first on the page.
    */
   function detailExtras(seg, extras = '') {
+    if (seg.spot) return Spots.detailExtras(seg, extras);
     const done = landed(seg);
     const editor = Store.isEditor();
     const offline = Store.writable() === false;
@@ -1723,6 +1746,7 @@ ${tracks}
 
   /** Wire the buttons detailExtras() just wrote. */
   function wireDetail(seg, root) {
+    if (seg.spot) { Spots.wireDetail(seg, root); return; }
     root.querySelectorAll('[data-draft]').forEach((node) => {
       const act = node.dataset.draft;
       if (act === 'photos') {
@@ -1830,7 +1854,9 @@ ${tracks}
   /* ---------- wiring ---------- */
 
   function wire() {
-    el('add').addEventListener('click', askMode);
+    // The button now asks what is being added first (spot.js); a trail comes
+    // back here through Drafts.askMode.
+    el('add').addEventListener('click', () => Spots.ask());
     LinkRows.wire(el('draft-sheet'));
     Swatches.wire(el('draft-sheet'));
 
@@ -1940,6 +1966,15 @@ ${tracks}
     return ready;
   }
 
+  /* What spot.js needs of the drafts store: a place is kept in the same
+   * IndexedDB store as a trail, so that one list, one "not sent yet" strip
+   * and one layer hold everything that is waiting on this phone. */
+  const record = (id) => rows.find((r) => r.id === id) || null;
+  async function keep(rec) { rec.updated = Date.now(); await put(rec); await reload(); }
+  async function discard(id) { await drop(id); await reload(); }
+
   return { init, restore, detailExtras, wireDetail, share, splitOut, isDrafting: () => !!ed,
-           paintEditor, reshape, stop: () => stopEditor() };
+           paintEditor, reshape, stop: () => stopEditor(),
+           askMode, openSheet, closeSheet, record, keep, discard, shrink, attachPhotos,
+           uploads: (id) => uploads(record(id)) };
 })();

@@ -20,8 +20,8 @@ const Modes = (() => {
   const PRESETS = [
     {
       id: 'walk', icon: '🚶', name: 'הולך רגל',
-      hint: 'קיצורי הדרך, השביל הסובב והמקומות שבדרך. בלי שום דבר מעליהם.',
-      layers: () => [Layers.TRAILS_ID, 'kitzur-spots', Layers.SOVEV_ID],
+      hint: 'קיצורי הדרך, השביל הסובב, המקומות שבדרך והמפגעים. בלי שום דבר מעליהם.',
+      layers: () => [Layers.TRAILS_ID, 'kitzur-spots', Layers.HAZARDS_ID, Layers.SOVEV_ID],
       tilt: true, legend: false
     },
     {

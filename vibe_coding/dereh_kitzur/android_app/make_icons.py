@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Build the Android app's launcher icons and splash images from the web
-app's own icon (web/icon-512.png, made by build_icons.py), so the app on the
-home screen is the same picture as the web app added to it.
+"""Build the Android app's launcher icons and splash images from the app's
+own icon (icon-app.png, made by ../build_icons.py).
+
+Until 29/11/2026 this was the web app's icon, so that the two looked the
+same on a home screen. That turned out to be the problem: with both on one
+phone nobody could tell which was which. The app's icon is now the same
+drawing with the colours turned round, gold ground and a green line.
 
 Android's adaptive icon is a 108dp square of which only the middle 72dp is
 ever shown, cut to whatever shape the launcher likes. The web icon is
 full-bleed with its line inside the middle 80 %, so it goes in as the
-foreground at exactly the visible 72dp: the launcher's mask trims the green
+foreground at exactly the visible 72dp: the launcher's mask trims the gold
 corners and never reaches the line.
 
     python3 android_app/make_icons.py
@@ -17,11 +21,11 @@ import pathlib
 from PIL import Image, ImageDraw
 
 HERE = pathlib.Path(__file__).resolve().parent
-ICON = HERE.parent / "web" / "icon-512.png"
+ICON = HERE / "icon-app.png"
 RES = HERE / "android" / "app" / "src" / "main" / "res"
 
 DENSITY = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
-BG = "#1e5e22"          # behind the foreground; seen only at the very edge
+BG = "#f5ad1e"          # behind the foreground; seen only at the very edge
 
 
 def round_mask(size, radius):

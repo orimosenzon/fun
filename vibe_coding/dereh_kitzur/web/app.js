@@ -576,8 +576,11 @@ function drawWaypoints() {
   // style's glyph set covers Hebrew.
   Layers.markerWaypoints().forEach((wp) => {
     const node = document.createElement('div');
-    node.className = 'pin';
-    node.innerHTML = `<i></i><b>${escapeHtml(wp.name)}</b>`;
+    // A hazard is red and carries its mark; what is still on this phone or
+    // in the queue wears the colour of that state, as its row in the list does.
+    node.className = 'pin' + (wp.hazard ? ' hazard' : '')
+      + (wp.draft ? ' draft' : wp.pending ? ' pending' : '');
+    node.innerHTML = `<i>${wp.hazard ? '!' : ''}</i><b>${escapeHtml(wp.name)}</b>`;
     node.addEventListener('click', (e) => { e.stopPropagation(); select(wp.id, false); });
     // Centre anchoring, because the element is a point with no size of its own
     // and the dot is drawn around it. See .pin in app.css.
@@ -794,6 +797,7 @@ function subtitle(it) {
   const bits = [];
   if (it.length) bits.push(metres(it.length));
   else if (it.place) bits.push(it.group || 'מקום');
+  else if (it.hazard) bits.push(it.resolves ? 'דיווח שהמפגע טופל' : 'מפגע');
   else bits.push('נקודת ציון');
   if (it.when) bits.push(it.when);   // an event: the day and the hour, on the row
   // Said on the row itself, because the difference between "saved" and "sent"
@@ -852,7 +856,8 @@ function renderList() {
   }
 
   list.innerHTML = rows.map((it) => {
-    const glyph = it.place ? (it.unplaced ? '📌' : '🏛️') : (it.path ? (it.draft ? '✏️' : '🥾') : '📍');
+    const glyph = it.place ? (it.unplaced ? '📌' : '🏛️')
+      : it.path ? (it.draft ? '✏️' : '🥾') : it.hazard ? Spots.hazardIcon(it.hazard) : '📍';
     const thumb = it.photos && it.photos.length
       ? `<img class="thumb" src="${it.photos[0].thumb}" alt="" loading="lazy"
           referrerpolicy="no-referrer">`
@@ -1207,13 +1212,38 @@ const GEO_SOURCE = {
  *  the date alone rather than claiming an author nobody recorded. */
 function creditLine(it) {
   const bits = [];
-  if (it.by) bits.push(`מופה בידי ${escapeHtml(it.by)}`);
+  if (it.by) bits.push(`${it.hazard ? 'דווח על ידי' : it.lat != null && !it.path ? 'נוסף על ידי' : 'מופה בידי'} ${escapeHtml(it.by)}`);
   if (it.added) bits.push(`נוסף ${new Date(it.added).toLocaleDateString('he-IL')}`);
   return bits.length ? `<p class="src">${bits.join(' · ')}</p>` : '';
 }
 
 function editorBlock(it, layer) {
   if (!Store.isEditor()) return '';
+  // A point of the initiative's own: a place or a hazard. No line to shape,
+  // no colour to pick; what it has instead is a position that can be wrong,
+  // and, for a hazard, an end.
+  if (it.lat != null && !it.path) {
+    return `
+    <h3>עריכה</h3>
+    <div class="acts">
+      ${it.hazard ? `<button class="act act-nav" data-pub="fixed"><span class="lbl">המפגע טופל
+        <span class="hint">יורד מהמפה. נשמר בהיסטוריה</span></span></button>` : ''}
+      <button class="act" data-pub="rename"><span class="lbl">שינוי שם והערה
+        <span class="hint">השם, והתיאור שמתחתיו</span></span></button>
+      <button class="act" data-pub="spot-move"><span class="lbl">תיקון המיקום
+        <span class="hint">להזיז את הסיכה על המפה</span></span></button>
+      <label class="act" style="cursor:pointer"><span class="lbl">הוספת תמונות
+        <span class="hint">מוקטנות ומועלות לריפו הנתונים</span></span>
+        <input type="file" accept="image/*" multiple hidden data-pub="photos"></label>
+      <button class="act" data-pub="video"><span class="lbl">הוספת סרטון יוטיוב
+        <span class="hint">יוצג יחד עם התמונות</span></span></button>
+      <button class="act" data-pub="links"><span class="lbl">קישורים
+        <span class="hint">${(it.links || []).length
+          ? plural(it.links.length, 'קישור אחד', 'קישורים') : 'אתר, כתבה, ערך בוויקי'}</span></span></button>
+      ${it.hazard ? '' : `<button class="act danger" data-pub="remove"><span class="lbl">הסרה מהמסד
+        <span class="hint">נשמר בהיסטוריה, אפשר לשחזר</span></span></button>`}
+    </div>`;
+  }
   const others = Layers.trailLayers().filter((l) => l.id !== layer.id);
   return `
     <h3>עריכה</h3>
@@ -1313,6 +1343,7 @@ function showDetail(it) {
   // A tree coloured by species has its species as its group, and the title
   // already says it.
   else if (it.place && it.group !== it.name) chips.push(`<span class="chip accent" style="--c:${it.color}">${escapeHtml(it.group || 'מקום')}</span>`);
+  else if (it.hazard) chips.push(`<span class="chip accent hazard">${Spots.hazardIcon(it.hazard)} ${escapeHtml(Spots.hazardName(it.hazard))}</span>`);
   else chips.push('<span class="chip accent">נקודת ציון</span>');
   // "אמנות | ציור" - the festival's own two-level labelling of what somebody
   // makes, which is the first thing a visitor picking a studio wants to know.
@@ -1398,32 +1429,39 @@ function showDetail(it) {
     // An editor is deciding whether it goes on the map; the person who walked
     // it is waiting to hear, and what they can still do meanwhile is add the
     // photographs, which on a shortcut usually means a second walk.
+    // A place or a hazard waits in the same queue as a trail, and so does
+    // "this hazard has been dealt with", whose approval removes instead of adds.
+    const what = it.resolves ? 'הדיווח' : it.hazard ? 'המפגע' : it.spot ? 'המקום' : 'השביל';
     body = Store.isEditor() ? `
-      <p class="unplaced">שביל שהתקבל ועוד לא אושר. הוא לא מופיע למי שרק פותח
-        את האפליקציה.</p>
+      <p class="unplaced">${it.resolves
+        ? 'מישהו דיווח שהמפגע הזה טופל. אישור יוריד את המפגע מהמפה.'
+        : `${it.hazard ? 'מפגע' : it.spot ? 'מקום' : 'שביל'} שהתקבל ועוד לא אושר. הוא לא מופיע למי שרק פותח
+        את האפליקציה.`}</p>
       <h3>הגעה</h3>
-      <div class="acts">${navActs(it, 'ניווט לפי התוואי שנשלח')}</div>
+      <div class="acts">${navActs(it, it.spot ? 'ניווט בתוך האפליקציה, עד המקום' : 'ניווט לפי התוואי שנשלח')}</div>
       ${linksBlock(it)}
       <h3>אישור</h3>
       <div class="acts">
-        <button class="act act-nav" data-queue="approve"><span class="lbl">אשר והוסף למפה
-          <span class="hint">ייכנס מיד לכל מי שפותח את האפליקציה</span></span></button>
+        <button class="act act-nav" data-queue="approve"><span class="lbl">${it.resolves
+          ? 'אשר והסר את המפגע' : 'אשר והוסף למפה'}
+          <span class="hint">${it.resolves ? 'המפגע יירד מהמפה של כולם'
+            : 'ייכנס מיד לכל מי שפותח את האפליקציה'}</span></span></button>
         <button class="act danger" data-queue="reject"><span class="lbl">דחה
           <span class="hint">יוסר מהתור. נשמר בהיסטוריה</span></span></button>
       </div>
       <p id="pub-msg" class="pub-msg" hidden></p>
       <p class="src">${it.by ? `נשלח על ידי ${escapeHtml(it.by)} · ` : ''}${
         it.submitted ? new Date(it.submitted).toLocaleDateString('he-IL') : ''}</p>` : `
-      <p class="waiting">שלחת את השביל הזה והוא <b>ממתין לאישור</b>. בינתיים רק
-        אתה רואה אותו. ברגע שמישהו מהיוזמה יאשר אותו הוא ייכנס למפה של כולם, על
-        שמך.</p>
+      <p class="waiting">שלחת את ${what} הזה והוא <b>ממתין לאישור</b>. בינתיים רק
+        אתה רואה אותו. ברגע שמישהו מהיוזמה יאשר אותו הוא ייכנס למפה של כולם${
+          it.hazard ? '' : ', על שמך'}.</p>
       <h3>הגעה</h3>
-      <div class="acts">${navActs(it, 'ניווט לפי התוואי ששלחת')}</div>
+      <div class="acts">${navActs(it, it.spot ? 'ניווט בתוך האפליקציה, עד המקום' : 'ניווט לפי התוואי ששלחת')}</div>
       ${linksBlock(it)}
-      <h3>להוסיף לשביל</h3>
+      <h3>להוסיף</h3>
       <div class="acts">
         <label class="act" style="cursor:pointer"><span class="lbl">הוספת תמונות
-          <span class="hint">נשלחות עכשיו ומצטרפות לשביל שממתין</span></span>
+          <span class="hint">נשלחות עכשיו ומצטרפות למה שממתין</span></span>
           <input type="file" accept="image/*" multiple hidden data-mine="photos"></label>
         <button class="act" data-mine="video"><span class="lbl">הוספת סרטון
           <span class="hint">קישור ליוטיוב</span></span></button>
@@ -1438,17 +1476,28 @@ function showDetail(it) {
     // unnoticed.
     body = Drafts.detailExtras(it, `
       <h3>הגעה</h3>
-      <div class="acts">${navActs(it, 'ניווט לפי התוואי שהקלטת')}</div>
+      <div class="acts">${navActs(it, it.spot ? 'ניווט בתוך האפליקציה, עד המקום' : 'ניווט לפי התוואי שהקלטת')}</div>
       ${linksBlock(it)}`);
   } else {
     const names = it.connects && it.connects.length === entries.length
       ? it.connects
       : entries.map((_, i) => (entries.length > 1 ? `כניסה ${i + 1}` : 'המקום'));
+    // A hazard is on the map to be seen and then to go away, so its page
+    // opens on what it is and on the way to say it is gone. An editor has
+    // the direct button in the editing block below.
+    const hazardTop = !it.hazard ? '' : `
+      <p class="hazard-note"><b>מפגע בדרך.</b> ${it.added
+        ? `דווח ב-${new Date(it.added).toLocaleDateString('he-IL')}. ` : ''}שים לב כשאתה עובר כאן.</p>
+      ${Store.isEditor() ? '' : `<div class="acts">
+        <button class="act" data-spotfix="1"><span class="lbl">כבר טופל?
+          <span class="hint">ספר לנו והמפגע יירד מהמפה</span></span></button></div>`}`;
     body = `
+      ${hazardTop}
       <h3>הגעה</h3>
       <div class="acts">
-        ${panoActs(it, names, 'מבט 360° מהרחוב אל הכניסה')}
-        ${navActs(it, 'ניווט בתוך האפליקציה, לפי מסלול השביל עצמו')}
+        ${panoActs(it, names, it.lat != null && !it.path ? 'מבט 360° מהרחוב' : 'מבט 360° מהרחוב אל הכניסה')}
+        ${navActs(it, it.lat != null && !it.path ? 'ניווט בתוך האפליקציה, עד המקום'
+          : 'ניווט בתוך האפליקציה, לפי מסלול השביל עצמו')}
       </div>
       ${linksBlock(it)}
       ${creditLine(it)}
@@ -1533,6 +1582,9 @@ function showDetail(it) {
   });
   el('detail').querySelectorAll('[data-goto]').forEach((btn) => {
     btn.addEventListener('click', () => select(btn.dataset.goto, true));
+  });
+  el('detail').querySelectorAll('[data-spotfix]').forEach((btn) => {
+    btn.addEventListener('click', () => Spots.askFixed(it));
   });
   const toHere = el('route-here');
   if (toHere) toHere.addEventListener('click', () =>
@@ -1677,7 +1729,10 @@ function wirePublished(it) {
           const { id, doc } = await Store.approve(it.id);
           await reloadShared(doc);
           await refreshQueue();
-          select(id);
+          // A place lands in a layer that may be off, and then the thing just
+          // approved would be nowhere. "It was dealt with" adds nothing at all.
+          if (it.spot && id) Layers.turnOn(it.hazard ? Layers.HAZARDS_ID : Layers.SPOTS_ID);
+          if (id) select(id); else deselect();
         } else {
           await Store.reject(it.id, it.name);
           deselect();
@@ -1788,6 +1843,15 @@ function wirePublished(it) {
         if (act === 'colour') { colourForm(it); return; }
         if (act === 'rename') { renameForm(it); return; }
         if (act === 'shape') { Shape.open(it); return; }
+        if (act === 'spot-move') { Spots.begin(!!it.hazard, { item: it, moveOnly: true }); return; }
+        if (act === 'fixed') {
+          if (!confirm(`"${it.name}" טופל?\nהמפגע יירד מהמפה של כולם.`)) return;
+          node.disabled = true;
+          say('מסיר…');
+          await reloadShared(await Store.remove(it.id, it.name));
+          deselect();
+          return;
+        }
         if (act === 'split') { Split.open(it); return; }
 
         if (act === 'remove') {
@@ -3854,7 +3918,7 @@ function paintStats() {
   if (s.waypoints) bits.push(`${s.waypoints} נקודות ציון`);
   if (s.places) bits.push(`${s.places} מקומות`);
   if (s.photos) bits.push(s.photos === 1 ? 'תמונה אחת' : `${s.photos} תמונות`);
-  if (s.waiting) bits.push(plural(s.waiting, 'שביל אחד ממתין לאישור', 'שבילים ממתינים לאישור'));
+  if (s.waiting) bits.push(s.waiting === 1 ? 'אחד ממתין לאישור' : `${s.waiting} ממתינים לאישור`);
   if (!bits.length) bits.push('אין שכבה דלוקה');
   if (Store.offline) bits.push('לא מחובר, מציג עותק שמור');
   el('stats').textContent = bits.join(' · ');
@@ -3888,9 +3952,21 @@ function paintStats() {
 function paintUnsent() {
   const bar = el('unsent');
   const layer = Layers.byId('drafts');
-  const n = layer ? layer.segments.length : 0;
+  const spots = layer ? layer.waypoints.length : 0;
+  const n = layer ? layer.segments.length + spots : 0;
   bar.hidden = !n;
   if (!n) return;
+  if (spots) {
+    // Places and reports among them: one sentence that is true of any mix.
+    const verb = Store.isEditor() ? ['פורסם', 'פורסמו'] : ['נשלח', 'נשלחו'];
+    bar.innerHTML = `
+      <span class="unsent-ic" aria-hidden="true">✏️</span>
+      <span class="unsent-txt">
+        <b>${n === 1 ? `דבר אחד שעוד לא ${verb[0]}` : `${n} דברים שעוד לא ${verb[1]}`}</b>
+        <span>שמור אצלך בלבד. לחץ כדי לפתוח ${n === 1 ? 'אותו' : 'את האחרון'}.</span>
+      </span>`;
+    return;
+  }
 
   // An editor's own drafts are not waiting to be sent anywhere; they are
   // waiting to be published, which is the same sentence with a different verb
@@ -3956,6 +4032,7 @@ async function boot() {
   paintStats();
   Store.statVisit();
   Drafts.init();
+  Spots.init();
   wireControls();
   nearMeQuietly();
   // After the panel is up and wired, and before the network is waited on: the
@@ -4103,9 +4180,9 @@ function settle(ledger, items) {
   const gone = ledger.filter((row) => !live.has(row.id));
   if (!gone.length) return;
 
-  const published = (name) => [Layers.TRAILS_ID, Layers.TRIPS_ID]
+  const published = (name) => [Layers.TRAILS_ID, Layers.TRIPS_ID, Layers.SPOTS_ID, Layers.HAZARDS_ID]
     .map((id) => Layers.byId(id))
-    .some((layer) => layer && layer.segments.some(
+    .some((layer) => layer && [...layer.segments, ...layer.waypoints].some(
       (seg) => seg.name.trim() === String(name || '').trim()));
 
   const landed = gone.filter((row) => published(row.name));
@@ -4116,12 +4193,12 @@ function settle(ledger, items) {
   if (landed.length) {
     lines.push(`<p class="sheet-lead">${landed.length === 1
       ? `<b>${escapeHtml(landed[0].name)}</b> אושר ונמצא עכשיו על המפה, לעיני כולם.`
-      : `${landed.length} מהשבילים ששלחת אושרו ונמצאים עכשיו על המפה.`} תודה. 🥾</p>`);
+      : `${landed.length} מהדברים ששלחת אושרו ונמצאים עכשיו על המפה.`} תודה. 🥾</p>`);
   }
   if (rest.length) {
     lines.push(`<p class="sheet-credit">${rest.length === 1
       ? `<b>${escapeHtml(rest[0].name)}</b> כבר לא בתור`
-      : `${rest.length} מהשבילים ששלחת כבר לא בתור`}. או שהוא נוסף למפה בשם
+      : `${rest.length} מהדברים ששלחת כבר לא בתור`}. או שהוא נוסף למפה בשם
       אחר, או שהיוזמה החליטה שלא להוסיף אותו. אפשר לשאול אותם.</p>`);
   }
   notice(`
@@ -4417,7 +4494,10 @@ function wireControls() {
   // The drafts layer is newest first, so the first row is the one just made.
   el('unsent').addEventListener('click', () => {
     const layer = Layers.byId('drafts');
-    if (layer && layer.segments.length) select(layer.segments[0].id);
+    if (!layer) return;
+    const newest = [...layer.segments, ...layer.waypoints]
+      .sort((a, b) => (b.created || 0) - (a.created || 0))[0];
+    if (newest) select(newest.id);
   });
 
   el('editor-btn').addEventListener('click', editorSheet);

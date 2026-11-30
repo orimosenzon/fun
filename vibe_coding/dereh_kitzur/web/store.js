@@ -886,8 +886,49 @@ const Store = (() => {
     return { id: seg.id, doc: absolutise(doc) };
   }
 
+  /* ---------- places and hazards (29/11/2026) ----------
+   *
+   * A point and not a line: a bench worth knowing about, or a pit somebody
+   * should not walk into. Both are entries in `waypoints`, where the
+   * initiative's own pins already are. A hazard carries `hazard`, the key of
+   * its kind (the list is in spot.js); a place of interest carries nothing
+   * extra, and that absence is what files it with the spots.
+   */
+
+  const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+
+  /** What a point is, from whichever record describes it: a draft on its way
+   *  out, or a queued item on its way onto the map. */
+  const spotOf = (src, extra) => ({
+    id: 'spot-' + Date.now().toString(36),
+    name: src.name,
+    note: src.note || '',
+    photos: src.photos || [],
+    links: cleanLinks(src.links),
+    lat: src.lat,
+    lng: src.lng,
+    ...(src.hazard ? { hazard: src.hazard } : {}),
+    origin: 'app',
+    added: now(),
+    ...extra
+  });
+
+  /** A place or a hazard straight onto the map. Only an editor gets here. */
+  async function publishSpot(draft, blobs, onStep) {
+    const photos = await uploadAll(blobs, draft.name, onStep);
+    if (onStep) onStep('מוסיף למפה…');
+    const spot = spotOf({ ...draft, photos: [...photos, ...(draft.videos || [])] },
+      { by: named() });
+    const doc = await withTrails((d) => { d.waypoints.push(spot); },
+      `${spot.hazard ? 'מפגע חדש' : 'מקום חדש'}: ${spot.name}`);
+    return { id: spot.id, doc: absolutise(doc) };
+  }
+
   /** Delete a trail or a trip. Both arrays are filtered rather than the caller
    *  having to say which kind it was; an id lives in exactly one of them.
+   *  The waypoints are a third such array: until 29/11/2026 this skipped them,
+   *  so "remove" on one of the initiative's pins wrote a commit that removed
+   *  nothing.
    *
    *  Deleting a *trail* that trips walk along is allowed and leaves them each
    *  short of a piece, which their own page then says out loud. The place to
@@ -896,7 +937,17 @@ const Store = (() => {
   const remove = async (id, name) => absolutise(await withTrails((doc) => {
     doc.segments = doc.segments.filter((s) => s.id !== id);
     if (doc.trips) doc.trips = doc.trips.filter((t) => t.id !== id);
-  }, `הסרת שביל: ${name}`));
+    doc.waypoints = (doc.waypoints || []).filter((w) => w.id !== id);
+  }, `הסרה: ${name}`));
+
+  /** A point put somewhere else, by an editor who saw it was off. */
+  const moveSpot = async (id, lat, lng, name) => absolutise(await withTrails((doc) => {
+    const spot = (doc.waypoints || []).find((w) => w.id === id);
+    if (!spot) throw new Error('המקום כבר לא במסד.');
+    spot.lat = lat;
+    spot.lng = lng;
+    delete spot.entries;               // they described where it used to be
+  }, `הזזת מקום: ${name}`));
 
   /** A published trail's line, redrawn in the shape editor (shape.js).
    *
@@ -1380,8 +1431,13 @@ const Store = (() => {
         ? { parts: draft.parts,
             ...(draft.difficulty ? { difficulty: draft.difficulty } : {}),
             ...(draft.minutes ? { minutes: draft.minutes } : {}) }
-        : { path: draft.path }),
-      length: draft.length,
+        // A place or a hazard is a position and nothing else. An older copy
+        // of this app looks for a line, finds none, and leaves the item alone.
+        : draft.spot
+          ? { lat: draft.lat, lng: draft.lng,
+              ...(draft.hazard ? { hazard: draft.hazard } : {}) }
+          : { path: draft.path }),
+      ...(draft.spot ? {} : { length: draft.length }),
       // The colour the sender picked, carried through to approval. The queue
       // draws every item in its own yellow regardless, so this is not what it
       // looks like while it waits.
@@ -1391,10 +1447,33 @@ const Store = (() => {
       by: named()
     };
     await withPending((doc) => { doc.items.push(item); },
-      `${draft.parts ? 'טיול' : 'שביל'} שהתקבל: ${draft.name}`);
+      `${draft.parts ? 'טיול' : draft.spot ? (draft.hazard ? 'מפגע' : 'מקום') : 'שביל'} שהתקבל: ${draft.name}`);
     // Noted only once the write has come back, so a failed send never leaves
     // this browser waiting on a trail that is not in the queue.
     remember(item.id, item.name);
+    stat('send');
+    return item.id;
+  }
+
+  /** A passer-by saying a hazard is gone. A queue item that names the hazard
+   *  it settles; approving it removes that hazard (see approve). Not noted
+   *  in this browser's ledger: there is nothing for the sender to come back
+   *  to, and a second pin over the first would only confuse. */
+  async function submitFixed(hazard, note) {
+    const item = {
+      id: 'sub-' + Date.now().toString(36),
+      name: `טופל: ${hazard.name}`,
+      note: String(note || '').trim().slice(0, 240),
+      photos: [],
+      links: [],
+      lat: hazard.lat,
+      lng: hazard.lng,
+      hazard: hazard.hazard,
+      resolves: hazard.id,
+      submitted: now(),
+      by: named()
+    };
+    await withPending((doc) => { doc.items.push(item); }, `דיווח שטופל: ${hazard.name}`);
     stat('send');
     return item.id;
   }
@@ -1468,6 +1547,25 @@ const Store = (() => {
       return { id: trip.id, doc: absolutise(withTrip) };
     }
 
+    // "It has been dealt with": the hazard it names comes off the map.
+    if (item.resolves) {
+      const cleared = await withTrails((d) => {
+        d.waypoints = (d.waypoints || []).filter((w) => w.id !== item.resolves);
+      }, `מפגע שטופל: ${item.name.replace(/^טופל: /, '')}`);
+      await withPending((d) => { d.items = d.items.filter((i) => i.id !== id); },
+        `הוסר מהתור: ${item.name}`);
+      return { id: null, doc: absolutise(cleared) };
+    }
+
+    if (!item.path) {
+      const spot = spotOf(item, { by: item.by || '', approved_by: named() });
+      const withSpot = await withTrails((d) => { d.waypoints.push(spot); },
+        `אישור ${spot.hazard ? 'מפגע' : 'מקום'}: ${item.name}`);
+      await withPending((d) => { d.items = d.items.filter((i) => i.id !== id); },
+        `הוסר מהתור: ${item.name}`);
+      return { id: spot.id, doc: absolutise(withSpot) };
+    }
+
     const seg = {
       id: 'app-' + Date.now().toString(36),
       name: item.name,
@@ -1514,11 +1612,11 @@ const Store = (() => {
     RAW, OWNER, REPO, WORKER,
     load, asset, cleanLinks, stat, statVisit,
     isEditor, editor, editing, named, setName, enable, disable, resume, writable,
-    publish, publishTrip, remove, reshape, splitOut, rename, setLinks, setNote, setColor,
+    publish, publishTrip, publishSpot, moveSpot, remove, reshape, splitOut, rename, setLinks, setNote, setColor,
     addPhotos, removePhoto, addVideo, youtubeId, youtubeThumb, photoKey, setPhotoPlaces,
     addLayer, editLayer, removeLayer, setLayer,
     pinPlace, unpinPlace, movePlaces,
-    queue, submit, approve, reject,
+    queue, submit, submitFixed, approve, reject,
     sent, forget, addPendingPhotos, addPendingVideo,
     get offline() { return state.offline; }
   };

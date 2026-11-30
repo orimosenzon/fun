@@ -372,6 +372,14 @@ const Layers = (() => {
 
   const TRIPS_ID = 'trips';
   const SPOTS_ID = 'kitzur-spots';
+  /* Hazards (29/11/2026): a blocked path, an open pit, a broken step. They
+   * arrive in the same `waypoints` array as the spots and are told apart by a
+   * `hazard` field naming which kind, so the worker, the export and every
+   * older copy of this app go on reading one list. A layer of their own,
+   * because "what is in my way" and "what is worth a look" are opposite
+   * questions and one of them is urgent. */
+  const HAZARDS_ID = 'kitzur-hazards';
+  const HAZARD_RED = '#d32f2f';
 
   /** How far apart two ends may be and still count as the same place. Below
    *  this it is the imprecision of where somebody stopped recording; above it,
@@ -613,7 +621,23 @@ const Layers = (() => {
         + 'לא שבילים, ולכן לא בשכבת דרכי הקיצור.',
       on: isOn(SPOTS_ID),                  // the caller decides; see init()
       segments: [],
-      waypoints: trails.waypoints.filter((w) => home(w) === TRAILS_ID)
+      waypoints: trails.waypoints.filter((w) => home(w) === TRAILS_ID && !w.hazard)
+    });
+
+    add({
+      id: HAZARDS_ID,
+      kind: 'waypoints',
+      category: 'places',
+      name: 'מפגעים בדרך',
+      short: 'מפגע',
+      unit: 'מפגעים',
+      color: HAZARD_RED,
+      note: 'מה שמפריע ללכת: שביל חסום, בור פתוח, מדרגה שבורה, חושך. '
+        + 'כל אחד יכול לדווח מהכפתור "הוסף למפה", ומפגע שטופל יורד מהמפה.',
+      on: isOn(HAZARDS_ID),
+      segments: [],
+      waypoints: trails.waypoints.filter((w) => home(w) === TRAILS_ID && w.hazard)
+        .map((w) => ({ ...w, color: HAZARD_RED }))
     });
 
     custom.forEach((l) => add({
@@ -665,7 +689,8 @@ const Layers = (() => {
     // of this material that means something to whoever made it, and somebody
     // opening the app for the first time should meet the shortcuts, not
     // somebody else's filing.
-    buildTrailLayers(trails, (id) => isOn(id, id === TRAILS_ID || id === SPOTS_ID));
+    buildTrailLayers(trails, (id) => isOn(id, id === TRAILS_ID || id === SPOTS_ID
+      || id === HAZARDS_ID));
 
     // Walks made of those shortcuts. Off by default like everything else that
     // is not a shortcut, and drawn under them as a wide band rather than over,
@@ -1201,7 +1226,7 @@ const Layers = (() => {
       short: 'לא נשלח',
       color: '#8e24aa',
       dash: true,
-      note: 'שבילים שהקלטת או ציירת במכשיר הזה. נשמרים כאן בלבד, עד שתשלח אותם.',
+      note: 'שבילים שהקלטת או ציירת ומקומות שסימנת במכשיר הזה. נשמרים כאן בלבד, עד שתשלח אותם.',
       // Somebody's own recording, on their own device. Hiding it by default
       // would mean walking a trail and not seeing it come out on the map, and
       // a link somebody else sent has no business hiding it either.
@@ -1286,12 +1311,18 @@ const Layers = (() => {
       .map((it) => (it.parts ? toTrip(it) : it))
       .filter((it) => it.path && it.path.length > 1)
       .map((it) => ({ ...it, color: '#f9a825', pending: true, mine }));
+    // A place or a hazard somebody sent in: a position and no line. It waits
+    // in the same queue and is drawn as a pin, by app.js.
+    layer.waypoints = (items || [])
+      .filter((it) => !it.path && !it.parts && it.lat != null && it.lng != null)
+      .map((it) => ({ ...it, color: it.hazard ? HAZARD_RED : '#f9a825',
+                      spot: true, pending: true, mine }));
     layer.name = mine ? 'מה ששלחת' : 'ממתינים לאישור';
     layer.note = mine
-      ? 'שבילים ששלחת מהמכשיר הזה וממתינים שמישהו מהיוזמה יאשר אותם. '
-        + 'רק אתה רואה אותם. אפשר להוסיף להם תמונות וסרטונים בינתיים.'
-      : 'תור: שבילים שתושבים שלחו דרך "שלח ליוזמה" וממתינים שתאשר אותם. '
-        + 'שביל שאתה מפרסם בעצמך לא עובר דרך כאן. גלוי רק במצב עריכה.';
+      ? 'שבילים, מקומות ומפגעים ששלחת מהמכשיר הזה וממתינים שמישהו מהיוזמה '
+        + 'יאשר אותם. רק אתה רואה אותם. אפשר להוסיף להם תמונות בינתיים.'
+      : 'תור: שבילים, מקומות ומפגעים שתושבים שלחו וממתינים שתאשר אותם. '
+        + 'מה שאתה מפרסם בעצמך לא עובר דרך כאן. גלוי רק במצב עריכה.';
     reindex();
     if (typeof map !== 'undefined' && map && map.getSource(srcId(PENDING_ID))) {
       map.getSource(srcId(PENDING_ID)).setData(geojson(layer));
@@ -1332,7 +1363,7 @@ const Layers = (() => {
    * to anybody else exactly when there is something of theirs in it. Empty and
    * visible would be a layer called "מה ששלחת" offered to somebody who has
    * never sent anything. */
-  const pendingShown = (l) => Store.isEditor() || l.segments.length > 0;
+  const pendingShown = (l) => Store.isEditor() || l.segments.length + l.waypoints.length > 0;
 
   /* A private trail layer (12/9/2026) exists for everybody and is shown to the
    * editors only: not on the map, not in the list, not in the search, not in
@@ -1365,8 +1396,11 @@ const Layers = (() => {
     // than inflating the count of what is actually out there.
     const segs = visible().filter((l) => l.kind !== 'pending').flatMap((l) => l.segments);
     const waiting = visible().filter((l) => l.kind === 'pending')
-      .reduce((n, l) => n + l.segments.length, 0);
-    const wps = visible().filter((l) => l.kind !== 'places').flatMap((l) => l.waypoints);
+      .reduce((n, l) => n + l.segments.length + l.waypoints.length, 0);
+    // The initiative's own pins. What waits in the queue or sits in a draft
+    // is not on the map yet and is counted where the trails like it are.
+    const wps = visible().filter((l) => l.kind === 'waypoints' || l.kind === 'trails'
+      || l.kind === 'network').flatMap((l) => l.waypoints);
     const places = visible().filter((l) => l.kind === 'places').flatMap((l) => l.waypoints);
     return {
       segments: segs.length,
@@ -3231,14 +3265,15 @@ const Layers = (() => {
 
     const n = layer.segments.length + layer.waypoints.length;
     if (!n) {
-      if (layer.kind === 'drafts') return 'אין עדיין. הקלט או צייר שביל.';
+      if (layer.kind === 'drafts') return 'אין עדיין. הקלט או צייר שביל, או סמן מקום.';
       // "ריק" on the queue reads like something is broken. It is the ordinary
       // state: nobody has sent a trail in since the last one was dealt with.
-      if (layer.kind === 'pending') return 'אין שביל שממתין כרגע.';
+      if (layer.kind === 'pending') return 'אין מה שממתין כרגע.';
       return 'ריק';
     }
     const metres = layer.segments.reduce((sum, s) => sum + (s.length || 0), 0);
-    const bits = [`${layer.segments.length} מקטעים`];
+    const bits = layer.segments.length || !layer.waypoints.length
+      ? [`${layer.segments.length} מקטעים`] : [];
     if (metres) bits.push(metres >= 1000 ? (metres / 1000).toFixed(1) + ' ק"מ' : metres + ' מ׳');
     if (layer.waypoints.length) bits.push(`${layer.waypoints.length} נקודות`);
     return bits.join(' · ');
@@ -3485,7 +3520,7 @@ const Layers = (() => {
     addToMap, applyVisibility, refresh, restyle, highlight, treeCanvas, TREE_FORMS, setArranging, setShaping, setPending, setTheme,
     legendIsOpen, setLegendOpen,
     openSheet, closeSheet, render, clearAll, setOnly, onIds,
-    TRAILS_ID, PLACES_ID, PENDING_ID, ART_ID, SHIMUR_ID, MAKOM_ID, PLANS_ID,
+    TRAILS_ID, SPOTS_ID, HAZARDS_ID, HAZARD_RED, PLACES_ID, PENDING_ID, ART_ID, SHIMUR_ID, MAKOM_ID, PLANS_ID,
     BLOCKS_ID, HOODS_ID, PARCELS_ID, PUBLIC_ID, LANDUSE_ID, OWNERSHIP_ID, CANOPY_ID, HANADIV_ID, TREES_ID, MARKED_ID, TRIPS_ID, TRIP_GAP_M, DIFFICULTY,
     SOVEV_ID,
     resolveTrip, toTrip, pathLength, metres, isLoop,
