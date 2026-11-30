@@ -19,12 +19,22 @@ const HOME = join(homedir(), '.config/free-network');
 const OUTBOX = join(HOME, 'boti-outbox');
 const cookie = readFileSync(join(HOME, 'boti-session'), 'utf8').trim();
 
-async function call(method, path, body) {
-  const response = await fetch(`${SITE}/api${path}`, {
-    method,
-    headers: { Cookie: cookie, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+// After a long task of Ori's the connection kept open from before may already be dead, and the
+// first write to it fails (EPIPE) before anything reaches the server. Then it is tried again on a
+// new one, so the answer is not lost and is not written twice.
+async function call(method, path, body, tries = 3) {
+  let response;
+  try {
+    response = await fetch(`${SITE}/api${path}`, {
+      method,
+      headers: { Cookie: cookie, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (error) {
+    if (tries <= 1) throw error;
+    await new Promise((done) => setTimeout(done, 2000));
+    return call(method, path, body, tries - 1);
+  }
   const data = await response.json();
   if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${data.error ?? ''}`);
   return data;
