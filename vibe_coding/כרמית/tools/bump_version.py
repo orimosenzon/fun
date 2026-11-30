@@ -7,10 +7,10 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent / "app"
 STAMP = time.strftime("%Y%m%d%H%M")
-# admin.js, script.js, fb.js and style.css, with or without an earlier ?v=
-REF = re.compile(r"""((?:src|href)="|from '\./)((?:admin|script|fb)\.js|style\.css)(?:\?v=\w+)?(["'])""")
+# admin.js, script.js, fb.js, backup.js, zip.js and style.css, with or without an earlier ?v= (also import('./x.js'))
+REF = re.compile(r"""((?:src|href)="|from '\./|import\('\./)((?:admin|script|fb|backup|zip)\.js|style\.css)(?:\?v=\w+)?(["'])""")
 
-for name in ["index.html", "admin.html", "script.js", "admin.js"]:
+for name in ["index.html", "admin.html", "script.js", "admin.js", "backup.js"]:
     path = APP / name
     text = path.read_text(encoding="utf-8")
     new, n = REF.subn(lambda m: f"{m[1]}{m[2]}?v={STAMP}{m[3]}", text)

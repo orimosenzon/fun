@@ -2,7 +2,7 @@
 // Images are shrunk in the browser and kept inside the Firestore documents as data URLs, so no Storage
 // bucket (and no billing) is needed. Routing is by hash: '' = all quizzes, '#pool', '#quiz/<id>', '#bundle/<id>'.
 import { app, db, fs, ADMINS, LEVELS, GENERAL, loadRiddles, loadQuizzes, loadBundles, loadLetters, loadCategories, loadRatings, loadComments, loadVisits, loadGever, sendGever, markOwnDevice, dayKey, primaryAnswer, hasAnswer, DEFAULT_COVER, levelOf, levelLabel,
-  hasHeading, fillHeading, safeUrl } from './fb.js?v=202611270728';
+  hasHeading, fillHeading, safeUrl } from './fb.js?v=202611301102';
 
 const au = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
 const auth = au.getAuth(app);
@@ -135,7 +135,7 @@ function route() {
   if (quiz) return openQuiz(quiz);
   current = null;
   if (bundle) return openBundle(bundle);
-  const tab = { '#pool': 'pool', '#bundles': 'bundles', '#path': 'path', '#letters': 'letters', '#stats': 'stats', '#gever': 'gever' }[location.hash] || 'quizzes';
+  const tab = { '#pool': 'pool', '#bundles': 'bundles', '#path': 'path', '#letters': 'letters', '#stats': 'stats', '#gever': 'gever', '#backup': 'backup' }[location.hash] || 'quizzes';
   setTab(tab);
   renderHome();
   if (tab === 'stats') loadStats();
@@ -152,11 +152,41 @@ function setTab(tab) {
   $('tab-letters').classList.toggle('hidden', tab !== 'letters');
   $('tab-stats').classList.toggle('hidden', tab !== 'stats');
   $('tab-gever').classList.toggle('hidden', tab !== 'gever');
+  $('tab-backup').classList.toggle('hidden', tab !== 'backup');
 }
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
   history.replaceState(null, '', t.dataset.tab === 'quizzes' ? location.pathname : `#${t.dataset.tab}`);
   route();
 }));
+
+// ---------- backup: everything, as one ZIP of folders, pictures and text ----------
+
+$('backup-btn').addEventListener('click', async () => {
+  const btn = $('backup-btn');
+  const status = $('backup-status');
+  btn.disabled = true;
+  try {
+    const { buildBackup } = await import('./backup.js?v=202611301102');
+    const { blob, filename, counts } = await buildBackup((msg) => { status.textContent = msg; });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    const mb = (blob.size / 1048576).toFixed(1);
+    const file = document.createElement('bdi');
+    file.textContent = `${filename} (${mb} MB)`;
+    status.replaceChildren('הגיבוי ירד למחשב: ', file,
+      `. בפנים ${counts.quizzes} חידונים, ${counts.riddles} חידות, ${counts.letters} מכתבים ו-${counts.bundles} מקבצים.`);
+  } catch (e) {
+    console.error(e);
+    status.textContent = `הגיבוי נכשל: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // ---------- home: the quiz gallery ----------
 

@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202611270728">
+<link rel="stylesheet" href="style.css?v=202611301102">
 </head>
 <body class="admin">
   <div id="app">
@@ -37,6 +37,7 @@
         <button class="tab" data-tab="letters" role="tab">מכתבים <span id="all-letters-count" class="count"></span></button>
         <button class="tab" data-tab="stats" role="tab">סטטיסטיקה <span id="stats-count" class="count"></span></button>
         <button class="tab" data-tab="gever" role="tab">גבר גבר <span id="gever-count" class="count"></span></button>
+        <button class="tab" data-tab="backup" role="tab">גיבוי</button>
       </nav>
 
       <div id="tab-letters" class="hidden">
@@ -89,6 +90,24 @@
           <div id="gever-error" class="feedback wrong hidden"></div>
         </form>
         <ul id="gever-list" class="gever-list"></ul>
+      </div>
+
+      <div id="tab-backup" class="hidden">
+        <p class="help">הורדה של כל מה שיש באפליקציה לקובץ ZIP אחד במחשב: כל החידונים, כל החידות, המכתבים, המקבצים, מה שהשחקנים כתבו ודירגו, והבקשות לגבר גבר. פותחים אותו כמו כל קובץ ZIP, ובפנים יש תיקיות רגילות עם תמונות וקבצי טקסט.</p>
+        <div class="pane backup-pane">
+          <button id="backup-btn" class="primary-btn">⬇ הורדת גיבוי מלא</button>
+          <p id="backup-status" class="help backup-status" aria-live="polite"></p>
+        </div>
+        <h2 class="stat-h stat-section">מה יש בתוך הקובץ</h2>
+        <ul class="backup-tree">
+          <li><b>חידונים</b>: תיקייה לכל חידון, ובה השער, קובץ "על החידון" (רמה, הגדרות, קישור לשליחה ורשימת החידות), ותיקייה לכל חידה לפי הסדר: התמונה, התשובה, השאלה והרמז.</li>
+          <li><b>מאגר החידות לפי קטגוריות</b>: כל החידות שנוצרו אי פעם, גם אלה שלא נמצאות באף חידון.</li>
+          <li><b>מכתבים</b>: תיקייה לכל מכתב, עם הטקסט והתמונה. גם מה שבארכיון.</li>
+          <li><b>מקבצים</b> ו<b>מה השחקן רואה</b>: אילו חידונים בכל אחד, לפי הסדר.</li>
+          <li><b>מה השחקנים עשו</b>: מה כתבו, איך דירגו את הקושי ומתי נכנסו, בטבלאות שנפתחות באקסל.</li>
+          <li><b>גבר גבר</b>: כל הבקשות והתשובות, עם צילומי המסך.</li>
+          <li><b>נתונים מלאים (לשחזור)</b>: כל המידע בקובץ אחד בשביל מחשב, אם יום אחד צריך לשחזר את האפליקציה.</li>
+        </ul>
       </div>
 
       <div id="tab-quizzes">
@@ -411,6 +430,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="admin.js?v=202611270728"></script>
+  <script type="module" src="admin.js?v=202611301102"></script>
 </body>
 </html>
