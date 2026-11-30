@@ -1859,6 +1859,29 @@ dialog { color: var(--text); font: inherit; }
 
 .msg-failed .error { font-size: 13.5px; }
 
+/* The message with its feelings under it. The feelings stand at the end of the bubble that is
+   further from the middle of the conversation, half on its edge. */
+.msg-stack { flex: 0 1 auto; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; }
+
+.msg-row.mine .msg-stack { align-items: flex-end; }
+
+.msg-stack .rx-summary.small { position: relative; margin: -6px 8px 0; }
+
+.msg-stack .rx-summary .rx-who { display: none; }
+
+.msg-stack .rx-summary.small .rx-chip { height: 26px; background: var(--card); box-shadow: 0 1px 2px rgba(116, 78, 28, 0.22); }
+
+/* Choosing a feeling, like removing, shows only beside the message the pointer or the finger is on. */
+.msg-row > .rx-holder { flex: none; visibility: hidden; }
+
+.msg-row:hover > .rx-holder, .msg-row:focus-within > .rx-holder, .msg-row.rx-open > .rx-holder { visibility: visible; }
+
+.msg-row > .rx-holder .rx-button { width: 32px; height: 32px; padding: 0; justify-content: center; color: var(--muted); border-radius: 50%; }
+
+.msg-row > .rx-holder .rx-button .label { display: none; }
+
+.msg-row > .rx-holder .rx-button .icon { width: 18px; height: 18px; }
+
 /* Removing shows only beside the message the pointer or the finger is on. */
 .msg-remove {
   flex: none;

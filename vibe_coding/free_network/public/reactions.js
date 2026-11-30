@@ -186,7 +186,8 @@ function recentEmoji(add) {
 }
 
 // The whole standard set, by group, with a search in Hebrew. Loaded the first time it is opened.
-function emojiPanel({ ui, onPick }) {
+// It also puts emoji into what a member writes in a private message.
+export function emojiPanel({ ui, onPick }) {
   const { el, icon } = ui;
   const box = el('dialog', { className: 'rx-all', 'aria-label': 'כל האימוג׳י' });
   const search = el('input', { type: 'search', placeholder: 'חיפוש: לב, עוגה, כלב…', 'aria-label': 'חיפוש אימוג׳י', enterKeyHint: 'search', dir: 'auto' });
@@ -376,7 +377,7 @@ export function feelings({ path, reactions, me, ui, small = false }) {
     picker.remove();
     picker = null;
     button.setAttribute('aria-expanded', 'false');
-    holder.closest('.card, .bubble')?.classList.remove('rx-open');
+    holder.closest('.card, .bubble, .msg-row')?.classList.remove('rx-open');
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', onKey, true);
   }
@@ -415,14 +416,16 @@ export function feelings({ path, reactions, me, ui, small = false }) {
     const gap = 10;
     const { width, height } = picker.getBoundingClientRect();
     const at = holder.getBoundingClientRect();
+    // Inside a conversation the list scrolls by itself, and whatever leaves it is cut off.
+    const frame = holder.closest('.chat-log')?.getBoundingClientRect() ?? { left: 0, right: document.documentElement.clientWidth, top: 0 };
     const left = getComputedStyle(holder).direction === 'rtl' ? at.right + gap - width : at.left - gap;
-    const shift = Math.max(edge, Math.min(left, document.documentElement.clientWidth - edge - width)) - left;
+    const shift = Math.max(frame.left + edge, Math.min(left, frame.right - edge - width)) - left;
     picker.style.setProperty('--rx-shift', `${shift}px`);
     const bar = document.querySelector('.topbar');
-    const roof = bar && getComputedStyle(bar).position !== 'static' ? bar.getBoundingClientRect().bottom : 0;
+    const roof = Math.max(frame.top, bar && getComputedStyle(bar).position !== 'static' ? bar.getBoundingClientRect().bottom : 0);
     if (at.top - edge - height < roof + edge) picker.classList.add('below');
     picker.classList.remove('measuring');
-    holder.closest('.card, .bubble')?.classList.add('rx-open');
+    holder.closest('.card, .bubble, .msg-row')?.classList.add('rx-open');
 
     button.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', outside, true);
@@ -437,5 +440,14 @@ export function feelings({ path, reactions, me, ui, small = false }) {
     open(e.detail === 0);
   });
   render();
-  return { button: holder, summary };
+  // What the other side felt arrives later, when the page asks for news. While the member is
+  // choosing, the choice is left alone.
+  const key = (list) => JSON.stringify(list.map((group) => [group.kind, group.count, group.mine]));
+  function set(next) {
+    if (picker || key(next) === key(groups)) return false;
+    groups = next;
+    render();
+    return true;
+  }
+  return { button: holder, summary, set };
 }

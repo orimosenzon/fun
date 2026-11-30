@@ -1377,7 +1377,7 @@ async function messagesPage(id) {
   const page = await messenger({
     me,
     withId: id ? Number(id) : null,
-    ui: { el, icon, avatar, link, api, ask, tell, prefs: () => me?.prefs ?? {}, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread: () => me?.unreadMessages ?? 0 },
+    ui: { el, icon, avatar, link, api, ask, tell, go, prefs: () => me?.prefs ?? {}, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread: () => me?.unreadMessages ?? 0 },
   });
   if (paint.stale()) {
     page.leave();

@@ -60,6 +60,49 @@ function think(prompt, conversation) {
     '--model', 'sonnet', '--max-budget-usd', '0.50', '--system-prompt', prompt], { cwd: ROOM, input: conversation, encoding: 'utf8', timeout: 180000 }).trim();
 }
 
+// With Ori, and only with him, Boti is a whole Claude Code session on this computer: every tool,
+// no permission prompts, the memory in ~/.claude, run from vibe_coding. Ori is known by the
+// member id the server gives the conversation, never by anything written in a message. The
+// session is kept in boti-ori-session and resumed, so each answer gets only the new messages.
+const ORI_ID = 1;
+const ORI_SESSION = join(HOME, 'boti-ori-session');
+const ORI_ROOM = join(homedir(), 'fun/vibe_coding');
+
+function thinkWithOri(text) {
+  const prompt = readFileSync(new URL('./boti_ori_prompt.md', import.meta.url), 'utf8');
+  let session = '';
+  try {
+    session = readFileSync(ORI_SESSION, 'utf8').trim();
+  } catch {}
+  const run = (resume) => JSON.parse(execFileSync(CLAUDE, ['-p', '--dangerously-skip-permissions', '--output-format', 'json',
+    '--max-budget-usd', '20', '--append-system-prompt', prompt, ...(resume ? ['--resume', resume] : [])],
+    { cwd: ORI_ROOM, input: text, encoding: 'utf8', timeout: 1800000, maxBuffer: 64 * 1024 * 1024 }));
+  let out;
+  try {
+    out = run(session);
+  } catch (error) {
+    if (!session) throw error;
+    out = run('');   // the kept session could not be resumed: a fresh one
+  }
+  if (out.session_id) writeFileSync(ORI_SESSION, out.session_id);
+  return String(out.result ?? '').trim() || 'לא הצלחתי לסיים את זה (אולי נגמר התקציב או הזמן). כתוב לי שוב ואמשיך מאותה נקודה.';
+}
+
+async function answerOri(member, shown, memory) {
+  const known = memory.upTo[member.id] ?? 0;
+  let resumed = false;
+  try {
+    resumed = Boolean(readFileSync(ORI_SESSION, 'utf8').trim());
+  } catch {}
+  const fresh = resumed ? shown.filter((message) => !message.mine && message.id > known) : shown.slice(-CONTEXT_MESSAGES);
+  const lines = fresh.map((message) => `${message.mine ? 'בוטי' : 'אורי'}: ${message.body}${message.image ? ' [צירף תמונה, שאינך רואה]' : ''}`);
+  const said = thinkWithOri(`${resumed ? 'הודעה חדשה מאורי ברשת:' : 'השיחה עם אורי ברשת עד עכשיו, מהישן לחדש. ענה על ההודעה האחרונה.'}\n\n${lines.join('\n\n')}`);
+  await call('POST', `/messages/${member.id}`, { body: said.slice(0, 50000) });
+  memory.upTo[member.id] = shown.at(-1).id;
+  writeFileSync(ANSWERED, JSON.stringify(memory));
+  console.log(`${member.name} (${member.id}): answered with every tool`);
+}
+
 async function answer() {
   const memory = remembered();
   const today = new Date().toISOString().slice(0, 10);
@@ -71,6 +114,10 @@ async function answer() {
     const shown = messages.filter((message) => !message.removed);
     const upTo = shown.at(-1)?.id ?? 0;
     if (!canSend || !shown.length || shown.at(-1).mine || upTo <= (memory.upTo[member.id] ?? 0)) continue;
+    if (Number(member.id) === ORI_ID) {
+      await answerOri(member, shown, memory);
+      continue;
+    }
     const day = memory.days[member.id]?.day === today ? memory.days[member.id] : { day: today, n: 0 };
     if (day.n >= ANSWERS_A_DAY) {
       console.log(`${member.name} (${member.id}): the day's answers are used up`);
@@ -102,7 +149,7 @@ if (process.argv[2] === 'watch') {
   for (;;) {
     try {
       const me = await call('GET', '/me');
-      if (me.user?.unreadMessages) execFileSync(cron, { stdio: 'inherit', timeout: 900000 });
+      if (me.user?.unreadMessages) execFileSync(cron, { stdio: 'inherit', timeout: 2400000 });   // a task of Ori's may take a while
     } catch (error) {
       console.error(`${new Date().toISOString()} ${error.message}`);
     }

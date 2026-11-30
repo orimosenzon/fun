@@ -4,6 +4,7 @@
 // while the page is hidden.
 
 import { keepWhole } from '/limit.js';
+import { emojiPanel, feelings } from '/reactions.js';
 
 const FAST_MS = 3000;
 const SLOW_MS = 12000;
@@ -136,6 +137,7 @@ export async function messenger({ me, withId, ui }) {
     let nextKey = 0;
     const pending = [];
     const nodes = new Map();
+    const feels = new Map();
     const firstUnread = list.find((item) => !item.mine && !item.removed && item.id > readUpTo)?.id ?? null;
     const coarse = matchMedia('(pointer: coarse)').matches;
     const draftKey = `draft:${me.id}:${other.id}`;
@@ -208,11 +210,16 @@ export async function messenger({ me, withId, ui }) {
           el('div', { className: 'msg removed' }, el('p', { className: 'text' }, item.mine ? 'מחקת את ההודעה' : 'ההודעה נמחקה'), time));
       }
       const removable = item.mine && !item.pending;
-      const box = el('div', { className: 'msg', ...(removable ? { tabIndex: 0 } : {}) });
+      const box = el('div', { className: 'msg', ...(item.pending ? {} : { tabIndex: 0 }) });
       if (item.image || item.preview) box.append(picture(item));
       if (item.body) box.append(richText(item.body));
       box.append(time);
-      const row = el('div', { className: `msg-row ${side}${item.pending ? ' pending' : ''}${item.failed ? ' failed' : ''}` }, box);
+      // A feeling hangs under the message, and the button that chooses one waits beside it, like
+      // the one that removes it.
+      const feel = item.pending ? null : feelings({ path: `/messages/${other.id}/${item.id}/reaction`, reactions: item.reactions ?? [], me, ui, small: true });
+      if (feel) feels.set(item.id, feel);
+      const row = el('div', { className: `msg-row ${side}${item.pending ? ' pending' : ''}${item.failed ? ' failed' : ''}` },
+        el('div', { className: 'msg-stack' }, box, feel?.summary), feel?.button);
       if (removable) {
         row.append(el('button', {
           className: 'msg-remove',
@@ -290,8 +297,9 @@ export async function messenger({ me, withId, ui }) {
     function erase(id) {
       const item = list.find((known) => known.id === id);
       if (!item || item.removed) return false;
-      Object.assign(item, { removed: true, body: null, image: null, preview: null });
+      Object.assign(item, { removed: true, body: null, image: null, preview: null, reactions: [] });
       nodes.delete(id);
+      feels.delete(id);
       return true;
     }
 
@@ -338,6 +346,16 @@ export async function messenger({ me, withId, ui }) {
         changed = true;
       }
       for (const id of data.removed) changed = erase(id) || changed;
+      let felt = false;
+      for (const { id, reactions } of data.felt ?? []) {
+        const item = list.find((known) => known.id === id);
+        if (item) item.reactions = reactions;
+        felt = (feels.get(id)?.set(reactions) ?? false) || felt;
+      }
+      if (felt) {
+        lastActivity = Date.now();
+        if (pinned) toBottom();
+      }
       if (!changed) return;
       list.sort((a, b) => a.id - b.id);
       if (data.messages.some((item) => !item.mine)) {
@@ -439,6 +457,14 @@ export async function messenger({ me, withId, ui }) {
         error.hidden = false;
       }
     }
+    // An emoji goes where the cursor was, and the writing goes on from after it.
+    function addEmoji(emoji) {
+      const { selectionStart: from, selectionEnd: to } = text;
+      text.setRangeText(emoji, from ?? text.value.length, to ?? text.value.length, 'end');
+      text.dispatchEvent(new Event('input'));
+      text.focus();
+    }
+
     const chooser = el('input', { type: 'file', accept: 'image/*', hidden: true });
     chooser.addEventListener('change', async () => {
       if (chooser.files[0]) await attach(chooser.files[0]);
@@ -495,6 +521,7 @@ export async function messenger({ me, withId, ui }) {
       },
     }, previews, chooser,
     el('button', { className: 'chat-attach', type: 'button', ariaLabel: 'צירוף תמונה', title: 'צירוף תמונה', onclick: () => chooser.click() }, icon('image')),
+    el('button', { className: 'chat-attach', type: 'button', ariaLabel: 'הוספת אימוג׳י', title: 'הוספת אימוג׳י', onclick: () => emojiPanel({ ui, onPick: addEmoji }) }, icon('feel')),
     text,
     el('button', { className: 'chat-send', type: 'submit', ariaLabel: 'שליחה', title: coarse ? 'שליחה' : ui.prefs().enterMessages ? 'שליחה (Enter). שורה חדשה: Shift+Enter' : 'שליחה (Ctrl+Enter)' }, icon('send')),
     error);

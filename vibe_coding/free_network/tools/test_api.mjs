@@ -1445,6 +1445,42 @@ test('a removed message leaves a mark for both sides, and its picture is really 
   assert.deepEqual((await talk(eli, dana, `?after=${sent.id}&since=${Date.now() + 60000}`)).removed, []);
 });
 
+test('a feeling on a message is seen by both sides, and reaches an open conversation', async () => {
+  const { dana, eli, stranger } = await threeForMessages('felt');
+  const sent = (await write(dana, eli, 'בדיחה')).data.message;
+  assert.deepEqual(sent.reactions, []);
+  const before = await talk(dana, eli);
+  const path = (other) => `/messages/${other.id}/${sent.id}/reaction`;
+
+  const felt = await eli.call('PUT', path(dana), { kind: 'funny' });
+  assert.equal(felt.status, 200);
+  assert.deepEqual(felt.data.reactions.map((group) => [group.kind, group.count, group.mine]), [['funny', 1, true]]);
+  assert.deepEqual((await talk(dana, eli)).messages[0].reactions.map((group) => [group.kind, group.mine, group.people[0].id]), [['funny', false, eli.id]]);
+  // Choosing again replaces, and any single emoji will do, also on one's own message. An emoji
+  // that is one of the drawn feelings counts as that feeling.
+  await eli.call('PUT', path(dana), { kind: '🎉' });
+  assert.equal((await dana.call('PUT', path(eli), { kind: '❤️' })).status, 200);
+  assert.deepEqual((await talk(eli, dana)).messages[0].reactions.map((group) => group.kind).sort(), ['love', '🎉'].sort());
+  assert.equal((await eli.call('PUT', path(dana), { kind: 'not a feeling' })).status, 400);
+
+  // Only the two of the conversation.
+  assert.equal((await stranger.call('PUT', path(dana), { kind: 'love' })).status, 404);
+  assert.equal((await stranger.call('PUT', path(eli), { kind: 'love' })).status, 404);
+
+  // An open conversation hears of it with the news, and not when nothing changed since.
+  const news = await talk(dana, eli, `?after=${sent.id}&since=${before.now}`);
+  assert.deepEqual(news.felt.map((item) => [item.id, item.reactions.length]), [[sent.id, 2]]);
+  assert.deepEqual((await talk(dana, eli, `?after=${sent.id}&since=${Date.now() + 60000}`)).felt, []);
+
+  assert.equal((await eli.call('DELETE', path(dana))).status, 200);
+  assert.deepEqual((await talk(dana, eli)).messages[0].reactions.map((group) => group.kind), ['love']);
+
+  // A removed message takes its feelings with it, and cannot be felt about.
+  await dana.call('DELETE', `/messages/${eli.id}/${sent.id}`);
+  assert.deepEqual((await talk(eli, dana)).messages[0].reactions, []);
+  assert.equal((await eli.call('PUT', path(dana), { kind: 'love' })).status, 404);
+});
+
 test('ending a friendship stops the writing, and what was written stays readable', async () => {
   const { dana, eli } = await threeForMessages('apart');
   await write(dana, eli, 'לפני');

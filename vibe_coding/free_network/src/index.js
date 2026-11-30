@@ -361,11 +361,11 @@ function feelingKind(value) {
 
 // What was felt about each of these posts (or comments), grouped by feeling, the most common
 // first. Whoever is not logged in sees the counts without the names.
-async function reactionsOf(db, column, ids, viewer) {
+async function reactionsOf(db, column, ids, viewer, table = 'reactions') {
   const byTarget = new Map(ids.map((id) => [id, []]));
   if (!ids.length) return byTarget;
   const { results } = await db
-    .prepare(`SELECT r.${column} AS target, r.kind, r.user_id, u.name FROM reactions r JOIN users u ON u.id = r.user_id
+    .prepare(`SELECT r.${column} AS target, r.kind, r.user_id, u.name FROM ${table} r JOIN users u ON u.id = r.user_id
       WHERE r.${column} IN (SELECT value FROM json_each(?)) ORDER BY r.created_at, r.rowid`)
     .bind(JSON.stringify(ids))
     .all();
@@ -475,7 +475,7 @@ const UNREAD_MESSAGES = `
     AND m.id > CASE WHEN k.low_id = ?1 THEN k.low_read ELSE k.high_read END
   WHERE (k.low_id = ?1 OR k.high_id = ?1) AND m.sender_id <> ?1 AND m.removed_at IS NULL`;
 
-function serializeMessage(row, viewerId) {
+function serializeMessage(row, viewerId, reactions) {
   return {
     id: row.id,
     mine: row.sender_id === viewerId,
@@ -483,8 +483,11 @@ function serializeMessage(row, viewerId) {
     image: row.image_id ?? null,
     at: row.created_at,
     removed: !!row.removed_at,
+    reactions: reactions?.get(row.id) ?? [],
   };
 }
+
+const messageReactions = (db, ids, viewer) => reactionsOf(db, 'message_id', ids, viewer, 'message_reactions');
 
 // Whoever joins by invitation starts as a friend of the person who invited them.
 async function befriend(db, inviter, joined, now) {
@@ -2132,16 +2135,29 @@ app.get('/api/messages/:userId', requireUser, async (c) => {
   const base = { user: person, canSend, now };
   if (!conversation) return c.json({ ...base, messages: [], removed: [], hasMore: false, readUpTo: 0 });
   base.readUpTo = conversation.low_id === me ? conversation.low_read : conversation.high_read;
-  const message = (row) => serializeMessage(row, me);
+  const viewer = c.get('user');
+  const shown = async (rows) => {
+    const feelings = await messageReactions(db, rows.map((row) => row.id), viewer);
+    return rows.map((row) => serializeMessage(row, me, feelings));
+  };
 
+  // Besides the new messages: the ones removed since "since", and the older ones whose feelings
+  // changed since then, with all their feelings as they are now.
   const after = parseId(c.req.query('after') ?? '');
   if (after !== null) {
     const since = (parseId(c.req.query('since') ?? '') ?? now) - REMOVAL_OVERLAP_MS;
-    const [fresh, gone] = await db.batch([
+    const [fresh, gone, felt] = await db.batch([
       db.prepare(`${MESSAGE_SELECT} WHERE m.conversation_id = ? AND m.id > ? ORDER BY m.id LIMIT ?`).bind(conversation.id, after, MESSAGES_PAGE * 4),
       db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND removed_at >= ? AND id <= ?').bind(conversation.id, since, after),
+      db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND felt_at >= ? AND id <= ? AND removed_at IS NULL LIMIT ?').bind(conversation.id, since, after, MESSAGES_PAGE * 4),
     ]);
-    return c.json({ ...base, messages: fresh.results.map(message), removed: gone.results.map((row) => row.id) });
+    const feelings = await messageReactions(db, felt.results.map((row) => row.id), viewer);
+    return c.json({
+      ...base,
+      messages: await shown(fresh.results),
+      removed: gone.results.map((row) => row.id),
+      felt: [...feelings].map(([id, reactions]) => ({ id, reactions })),
+    });
   }
 
   const before = parseId(c.req.query('before') ?? '') ?? Number.MAX_SAFE_INTEGER;
@@ -2149,7 +2165,7 @@ app.get('/api/messages/:userId', requireUser, async (c) => {
     .prepare(`${MESSAGE_SELECT} WHERE m.conversation_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`)
     .bind(conversation.id, before, MESSAGES_PAGE + 1)
     .all();
-  return c.json({ ...base, messages: results.slice(0, MESSAGES_PAGE).reverse().map(message), removed: [], hasMore: results.length > MESSAGES_PAGE });
+  return c.json({ ...base, messages: await shown(results.slice(0, MESSAGES_PAGE).reverse()), removed: [], felt: [], hasMore: results.length > MESSAGES_PAGE });
 });
 
 // Writing is between friends only. The first message opens the conversation.
@@ -2190,7 +2206,7 @@ app.post('/api/messages/:userId', requireUser, async (c) => {
   later(c, pushTo(c, person.id, 'messages', {
     title: c.get('user').name, body: body ? body.slice(0, 140) : 'תמונה', path: `/messages/${me}`, tag: `m${me}`,
   }));
-  return c.json({ message: { id: row.id, mine: true, body: body || null, image, at: now, removed: false } }, 201);
+  return c.json({ message: { id: row.id, mine: true, body: body || null, image, at: now, removed: false, reactions: [] } }, 201);
 });
 
 // Marks the conversation as seen, up to a message the reader's screen really showed. The mark
@@ -2222,6 +2238,7 @@ app.delete('/api/messages/:userId/:id', requireUser, async (c) => {
     .bind(Date.now(), id, c.get('user').id)
     .first());
   if (!removed) return c.json({ error: 'ההודעה לא נמצאה' }, 404);
+  await db.prepare('DELETE FROM message_reactions WHERE message_id = ?').bind(id).run();
 
   const image = await db.prepare('SELECT id FROM images WHERE message_id = ?').bind(id).first();
   if (image) {
@@ -2229,6 +2246,31 @@ app.delete('/api/messages/:userId/:id', requireUser, async (c) => {
     await db.prepare('DELETE FROM images WHERE id = ?').bind(image.id).run();
   }
   return c.json({ ok: true });
+});
+
+// A feeling about a message of the conversation, from either side of it, also about their own.
+// The other side finds it the next time their open conversation asks for news. No push is sent:
+// a feeling is not a reason to make a phone ring.
+app.on(['PUT', 'DELETE'], '/api/messages/:userId/:id/reaction', requireUser, async (c) => {
+  const db = c.env.DB;
+  const user = c.get('user');
+  const other = parseId(c.req.param('userId'));
+  const id = parseId(c.req.param('id'));
+  const conversation = other && other !== user.id && (await conversationOf(db, user.id, other));
+  const message = conversation && id && (await db
+    .prepare('SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND removed_at IS NULL').bind(id, conversation.id).first());
+  if (!message) return c.json({ error: 'ההודעה לא נמצאה' }, 404);
+
+  const now = Date.now();
+  const touch = db.prepare('UPDATE messages SET felt_at = ? WHERE id = ?').bind(now, id);
+  const clear = db.prepare('DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?').bind(id, user.id);
+  if (c.req.method === 'DELETE') await db.batch([clear, touch]);
+  else {
+    const kind = feelingKind((await readJson(c)).kind);
+    if (!kind) return c.json({ error: 'אפשר לבחור רגש אחד, או אימוג׳י אחד' }, 400);
+    await db.batch([clear, db.prepare('INSERT INTO message_reactions (message_id, user_id, kind, created_at) VALUES (?, ?, ?, ?)').bind(id, user.id, kind, now), touch]);
+  }
+  return c.json({ reactions: (await messageReactions(db, [id], user)).get(id) });
 });
 
 app.get('/api/admin/overview', requireAdmin, async (c) => {
