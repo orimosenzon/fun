@@ -2868,6 +2868,7 @@ html.page-full main { z-index: 100; }
 .tag-wrap { flex: 1; min-width: 0; }
 
 .tag-list li { justify-content: flex-start; align-items: center; gap: 10px; }
+.suggest-alt { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
 
 .notice-badge.mention { background: var(--a5); }
 
@@ -2905,3 +2906,19 @@ html.page-full main { z-index: 100; }
 .chat-bot-note { flex: none; margin: 0; padding: 6px 14px; color: var(--muted); font-size: 13px; text-align: center; background: var(--thread); border-bottom: 1px solid var(--line); }
 .bot-line { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 10px; color: var(--muted); font-size: 14.5px; }
 .bot-line .chip { flex: none; margin-top: 2px; }
+
+/* Groups. */
+.chip.group { color: var(--text); background: var(--hover); text-decoration: none; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.group-title h1 { margin: 0; overflow-wrap: anywhere; }
+.group-about { white-space: pre-wrap; margin: 8px 0 0; }
+.group-people { margin: 12px 0; }
+.group-people summary { display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--muted); }
+.group-people .faces { display: flex; }
+.group-people .faces > * { margin-inline-start: -6px; box-shadow: 0 0 0 2px var(--card, #fff); border-radius: 50%; }
+.group-people .faces > *:first-child { margin-inline-start: 0; }
+.group-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line, rgba(0,0,0,.08)); }
+.group-row a { display: flex; flex-direction: column; min-width: 0; text-decoration: none; color: inherit; }
+.group-name { font-weight: 600; }
+.group-row .person-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-form { display: grid; gap: 8px; margin-top: 12px; }

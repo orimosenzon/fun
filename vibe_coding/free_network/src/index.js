@@ -309,6 +309,7 @@ function serializePost(row, viewer, reactions) {
       framable: row.page_framable !== 0,
     } : null,
     audience: row.audience,
+    group: row.group_id ? { id: row.group_id, name: row.group_name } : null,
     createdAt: row.created_at,
     editedAt: row.edited_at ?? null,
     commentCount: row.comment_count,
@@ -440,11 +441,19 @@ const POST_SELECT = `
   SELECT p.*, u.name AS author_name, u.avatar_id AS author_avatar,
     (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comment_count,
     (SELECT deleted_at IS NOT NULL FROM posts WHERE id = p.shared_id) AS shared_gone,
-    (SELECT json_group_array(id) FROM (SELECT id FROM images WHERE post_id = p.id ORDER BY position)) AS image_ids
+    (SELECT json_group_array(id) FROM (SELECT id FROM images WHERE post_id = p.id ORDER BY position)) AS image_ids,
+    (SELECT name FROM network_groups WHERE id = p.group_id) AS group_name
   FROM posts p JOIN users u ON u.id = p.author_id`;
 
-// Whether the viewer (?1) may read the post p: it is public, their own, or written by a friend.
-const VISIBLE_TO = `(p.audience = 'public' OR p.author_id = ?1 OR p.author_id IN (${FRIEND_IDS}))`;
+// Whether the viewer (?1) may read the post p: a post in a group, when they are in the group;
+// any other post when it is public, their own, or written by a friend.
+const IN_GROUP = (group) => `${group} IN (SELECT group_id FROM group_members WHERE user_id = ?1)`;
+const VISIBLE_TO = `(CASE WHEN p.group_id IS NOT NULL THEN ${IN_GROUP('p.group_id')}
+  ELSE (p.audience = 'public' OR p.author_id = ?1 OR p.author_id IN (${FRIEND_IDS})) END)`;
+
+async function inGroup(db, group, user) {
+  return !!(user && await db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').bind(group, user).first());
+}
 
 async function areFriends(db, a, b) {
   const row = await db
@@ -503,6 +512,7 @@ async function loadVisiblePost(c, id) {
   const viewer = c.get('user');
   const post = await db.prepare(`${POST_SELECT} WHERE p.id = ? AND p.deleted_at IS NULL`).bind(id).first();
   if (!post) return null;
+  if (post.group_id) return (await inGroup(db, post.group_id, viewer?.id)) ? post : null;
   if (post.audience === 'public' || viewer?.id === post.author_id) return post;
   return viewer && (await areFriends(db, viewer.id, post.author_id)) ? post : null;
 }
@@ -696,6 +706,13 @@ async function notify(c, actor, notices) {
 // Of these members, those who may read the post: everyone when it is public, and otherwise its
 // writer and the writer's friends. Nobody is told about words they are not allowed to open.
 async function readersOf(db, post, ids) {
+  if (post.group_id && ids.length) {
+    const { results } = await db
+      .prepare('SELECT user_id AS id FROM group_members WHERE group_id = ?1 AND user_id IN (SELECT value FROM json_each(?2))')
+      .bind(post.group_id, JSON.stringify(ids))
+      .all();
+    return results.map((row) => row.id);
+  }
   if (post.audience === 'public' || !ids.length) return ids;
   const { results } = await db
     .prepare(`SELECT value AS id FROM json_each(?2) WHERE value = ?1 OR value IN (${FRIEND_IDS})`)
@@ -886,7 +903,7 @@ async function sessionUser(c) {
   const hash = await sha256(token);
   const now = Date.now();
   const user = await c.env.DB
-    .prepare(`SELECT u.id, u.name, u.email, u.avatar_id, u.cover_id, u.google_sub, u.lat, u.lng, u.status_text, u.status_at, u.notices_seen_at, u.push_muted, u.prefs, s.seen_at AS session_seen
+    .prepare(`SELECT u.id, u.name, u.email, u.avatar_id, u.cover_id, u.google_sub, u.lat, u.lng, u.status_text, u.status_at, u.notices_seen_at, u.push_muted, u.prefs, u.bot, u.name_alts, u.name_alts_by_hand, s.seen_at AS session_seen
       FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > ?`)
     .bind(hash, now)
@@ -1136,6 +1153,8 @@ app.get('/api/me', async (c) => {
       googleLinked: !!user.google_sub,
       place: place(user),
       status: status(user),
+      nameAlts: user.name_alts ?? '',
+      nameAltsByHand: !!user.name_alts_by_hand,
     } : null,
     inviteOnly: c.env.INVITE_ONLY === '1',
     googleLogin: !!c.env.GOOGLE_CLIENT_ID,
@@ -1147,8 +1166,60 @@ app.get('/api/me', async (c) => {
 app.put('/api/me', requireUser, async (c) => {
   const name = cleanText((await readJson(c)).name, MAX_NAME);
   if (!name) return c.json({ error: 'צריך שם, עד 60 תווים' }, 400);
-  await c.env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, c.get('user').id).run();
+  // A new name needs its other spellings written again, by the bot or by hand.
+  await c.env.DB.prepare(`UPDATE users SET name = ?1,
+      name_alts = CASE WHEN name = ?1 THEN name_alts END, name_alts_by_hand = CASE WHEN name = ?1 THEN name_alts_by_hand ELSE 0 END
+    WHERE id = ?2`).bind(name, c.get('user').id).run();
   return c.json({ ok: true });
+});
+
+// ---------- The name in other languages ----------
+//
+// Other spellings of a member's name, used only to find them when tagging ("@שרי" finds Sarig
+// Sela). Up to a few, separated by commas. The member may write them; otherwise the bot does.
+const MAX_NAME_ALTS = 200;
+
+function cleanAlts(value) {
+  if (typeof value !== 'string') return null;
+  const parts = [...new Set(value.split(/[,\n]/).map((part) => part.trim().replace(/\s+/g, ' ')).filter(Boolean))];
+  const alts = parts.join(', ');
+  return alts.length <= MAX_NAME_ALTS && parts.every((part) => part.length <= MAX_NAME) ? alts : null;
+}
+
+app.put('/api/me/name-alts', requireUser, async (c) => {
+  const alts = cleanAlts((await readJson(c)).alts);
+  if (alts === null) return c.json({ error: `עד ${MAX_NAME_ALTS} תווים, מופרדים בפסיקים` }, 400);
+  await c.env.DB.prepare('UPDATE users SET name_alts = ?, name_alts_by_hand = 1 WHERE id = ?').bind(alts, c.get('user').id).run();
+  return c.json({ nameAlts: alts });
+});
+
+async function requireBot(c, next) {
+  if (!c.get('user')) return c.json({ error: 'צריך להתחבר' }, 401);
+  if (!c.get('user').bot) return c.json({ error: 'אין הרשאה' }, 403);
+  await next();
+}
+
+// The names the bot has not written other spellings for yet.
+app.get('/api/bot/name-alts', requireBot, async (c) => {
+  const { results } = await c.env.DB
+    .prepare(`SELECT id, name FROM users WHERE name <> '' AND name_alts IS NULL ORDER BY id LIMIT 50`)
+    .all();
+  return c.json({ people: results });
+});
+
+// The bot writes them. A name that changed meanwhile, or that has spellings already, is left alone.
+app.put('/api/bot/name-alts', requireBot, async (c) => {
+  const input = await readJson(c);
+  const people = Array.isArray(input?.people) ? input.people.slice(0, 50) : [];
+  const writes = [];
+  for (const { id, name, alts } of people) {
+    const clean = cleanAlts(alts);
+    if (Number.isInteger(id) && typeof name === 'string' && clean !== null) {
+      writes.push(c.env.DB.prepare('UPDATE users SET name_alts = ? WHERE id = ? AND name = ? AND name_alts IS NULL').bind(clean, id, name));
+    }
+  }
+  const done = writes.length ? await c.env.DB.batch(writes) : [];
+  return c.json({ written: done.reduce((sum, result) => sum + (result.meta?.changes ?? 0), 0) });
 });
 
 // The member changes one preference or several. Only the known ones, each of its own kind.
@@ -1304,10 +1375,100 @@ app.get('/api/feed', requireUser, async (c) => {
   const before = parseId(c.req.query('before') ?? '') ?? Number.MAX_SAFE_INTEGER;
   const { results } = await c.env.DB
     .prepare(`${POST_SELECT}
-      WHERE p.deleted_at IS NULL AND p.id < ?2
+      WHERE p.deleted_at IS NULL AND p.id < ?2 AND p.group_id IS NULL
         AND (p.author_id = ?1 OR p.author_id IN (${FRIEND_IDS}))
       ORDER BY p.id DESC LIMIT ?3`)
     .bind(user.id, before, PAGE_SIZE)
+    .all();
+  return c.json({ posts: await showPosts(c.env.DB, results, user), hasMore: results.length === PAGE_SIZE });
+});
+
+// ---------- Groups ----------
+//
+// A group is a name, a few words about it, and whoever joined. Every member of the network sees
+// the groups and who is in them, and may join; only those who joined read and write the posts.
+// Whoever opened a group may rename it and change its words.
+const MAX_GROUP_ABOUT = 500;
+const GROUP_SELECT = `SELECT g.id, g.name, g.about, g.created_by AS createdBy, g.created_at AS createdAt,
+    (SELECT COUNT(*) FROM group_members WHERE group_id = g.id) AS members,
+    EXISTS (SELECT 1 FROM group_members WHERE group_id = g.id AND user_id = ?1) AS joined,
+    (SELECT MAX(created_at) FROM posts WHERE group_id = g.id AND deleted_at IS NULL) AS lastPostAt
+  FROM network_groups g`;
+const groupOut = (row) => row && { ...row, joined: !!row.joined };
+
+function groupWords(input) {
+  const name = cleanText(input?.name, MAX_NAME);
+  const about = typeof input?.about === 'string' ? input.about.trim() : '';
+  return name && about.length <= MAX_GROUP_ABOUT ? { name, about } : null;
+}
+const GROUP_PROBLEM = `לקבוצה צריך שם עד ${MAX_NAME} תווים, ותיאור עד ${MAX_GROUP_ABOUT}`;
+
+app.get('/api/groups', requireUser, async (c) => {
+  const { results } = await c.env.DB
+    .prepare(`${GROUP_SELECT} ORDER BY joined DESC, COALESCE(lastPostAt, g.created_at) DESC LIMIT 500`)
+    .bind(c.get('user').id)
+    .all();
+  return c.json({ groups: results.map(groupOut) });
+});
+
+app.post('/api/groups', requireUser, async (c) => {
+  const words = groupWords(await readJson(c));
+  if (!words) return c.json({ error: GROUP_PROBLEM }, 400);
+  const user = c.get('user');
+  const now = Date.now();
+  const row = await c.env.DB.prepare('INSERT INTO network_groups (name, about, created_by, created_at) VALUES (?, ?, ?, ?) RETURNING id')
+    .bind(words.name, words.about, user.id, now).first();
+  await c.env.DB.prepare('INSERT INTO group_members (group_id, user_id, joined_at) VALUES (?, ?, ?)').bind(row.id, user.id, now).run();
+  return c.json({ id: row.id }, 201);
+});
+
+app.get('/api/groups/:id', requireUser, async (c) => {
+  const id = parseId(c.req.param('id'));
+  const user = c.get('user');
+  const group = id && groupOut(await c.env.DB.prepare(`${GROUP_SELECT} WHERE g.id = ?2`).bind(user.id, id).first());
+  if (!group) return c.json({ error: 'הקבוצה לא נמצאה' }, 404);
+  const { results: people } = await c.env.DB
+    .prepare(`SELECT u.id, u.name, u.avatar_id AS avatar FROM group_members m JOIN users u ON u.id = m.user_id
+      WHERE m.group_id = ? AND u.name <> '' ORDER BY m.joined_at`)
+    .bind(id)
+    .all();
+  return c.json({ group, people });
+});
+
+app.put('/api/groups/:id', requireUser, async (c) => {
+  const id = parseId(c.req.param('id'));
+  const words = groupWords(await readJson(c));
+  if (!words) return c.json({ error: GROUP_PROBLEM }, 400);
+  const done = id && await c.env.DB.prepare('UPDATE network_groups SET name = ?, about = ? WHERE id = ? AND created_by = ?')
+    .bind(words.name, words.about, id, c.get('user').id).run();
+  if (!done?.meta.changes) return c.json({ error: 'רק מי שפתח את הקבוצה משנה אותה' }, 403);
+  return c.json({ ok: true });
+});
+
+// Joining and leaving. Whoever leaves stops reading the group, and what they wrote stays in it.
+app.post('/api/groups/:id/members', requireUser, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id || !(await c.env.DB.prepare('SELECT 1 FROM network_groups WHERE id = ?').bind(id).first())) return c.json({ error: 'הקבוצה לא נמצאה' }, 404);
+  await c.env.DB.prepare('INSERT INTO group_members (group_id, user_id, joined_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+    .bind(id, c.get('user').id, Date.now()).run();
+  return c.json({ joined: true });
+});
+
+app.delete('/api/groups/:id/members', requireUser, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (id) await c.env.DB.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').bind(id, c.get('user').id).run();
+  return c.json({ joined: false });
+});
+
+// The posts of a group, newest first, for its members.
+app.get('/api/groups/:id/posts', requireUser, async (c) => {
+  const id = parseId(c.req.param('id'));
+  const user = c.get('user');
+  if (!id || !(await inGroup(c.env.DB, id, user.id))) return c.json({ error: 'רק מי שבקבוצה רואה מה כותבים בה' }, 403);
+  const before = parseId(c.req.query('before') ?? '') ?? Number.MAX_SAFE_INTEGER;
+  const { results } = await c.env.DB
+    .prepare(`${POST_SELECT} WHERE p.deleted_at IS NULL AND p.group_id = ?1 AND p.id < ?2 ORDER BY p.id DESC LIMIT ?3`)
+    .bind(id, before, PAGE_SIZE)
     .all();
   return c.json({ posts: await showPosts(c.env.DB, results, user), hasMore: results.length === PAGE_SIZE });
 });
@@ -1335,7 +1496,10 @@ app.post('/api/posts', requireUser, async (c) => {
   if (!page) return c.json({ error: PAGE_PROBLEM }, 400);
   if (!body && !imageIds.length && !page.url) return c.json({ error: 'הפוסט ריק' }, 400);
   if (imageIds.length > MAX_IMAGES_PER_POST) return c.json({ error: 'עד 4 תמונות בפוסט' }, 400);
-  if (!['friends', 'public'].includes(input.audience)) return c.json({ error: 'קהל לא תקין' }, 400);
+  // A post in a group is read by the group, whatever audience is sent with it.
+  const group = input.groupId === undefined || input.groupId === null ? null : parseId(String(input.groupId));
+  if (input.groupId != null && !(group && await inGroup(c.env.DB, group, user.id))) return c.json({ error: 'אפשר לכתוב רק בקבוצה שהצטרפת אליה' }, 403);
+  if (!group && !['friends', 'public'].includes(input.audience)) return c.json({ error: 'קהל לא תקין' }, 400);
 
   for (const imageId of imageIds) {
     const owned = typeof imageId === 'string' && await c.env.DB.prepare(UNUSED_IMAGE).bind(imageId, user.id).first();
@@ -1343,9 +1507,9 @@ app.post('/api/posts', requireUser, async (c) => {
   }
 
   const row = await c.env.DB
-    .prepare(`INSERT INTO posts (author_id, body, youtube_id, audience, created_at, page_url, page_title, page_text, page_picture, page_framable)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
-    .bind(user.id, body, findYoutubeId(body), input.audience, Date.now(), ...pageColumns(page))
+    .prepare(`INSERT INTO posts (author_id, body, youtube_id, audience, created_at, page_url, page_title, page_text, page_picture, page_framable, group_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+    .bind(user.id, body, findYoutubeId(body), group ? 'friends' : input.audience, Date.now(), ...pageColumns(page), group)
     .first();
   if (imageIds.length) {
     await c.env.DB.batch(imageIds.map((imageId, position) => c.env.DB
@@ -1353,7 +1517,8 @@ app.post('/api/posts', requireUser, async (c) => {
       .bind(row.id, position, imageId)));
   }
   const tagged = await setMentions(c.env.DB, user.id, { post: row.id }, body, input.mentions ?? []);
-  await notify(c, user, tagged.map((friend) => ({ user: friend, kind: 'mention', post: row.id, words: body.slice(0, 140) })));
+  const told = await readersOf(c.env.DB, { group_id: group, audience: 'friends', author_id: user.id }, tagged);
+  await notify(c, user, told.map((friend) => ({ user: friend, kind: 'mention', post: row.id, words: body.slice(0, 140) })));
   return c.json({ id: row.id }, 201);
 });
 
@@ -1431,7 +1596,7 @@ app.put('/api/posts/:id', requireUser, async (c) => {
   }
   // Whoever was tagged in the rewriting is told. Whoever was tagged before is not told again.
   const tagged = await setMentions(c.env.DB, user.id, { post: id }, body, input.mentions);
-  await notify(c, user, tagged.map((friend) => ({ user: friend, kind: 'mention', post: id, words: body.slice(0, 140) })));
+  await notify(c, user, (await readersOf(c.env.DB, post, tagged)).map((friend) => ({ user: friend, kind: 'mention', post: id, words: body.slice(0, 140) })));
   if (page !== undefined) {
     const [url, title, text, picture, framed] = pageColumns(page);
     Object.assign(post, { page_url: url, page_title: title, page_text: text, page_picture: picture, page_framable: framed });
@@ -1483,6 +1648,7 @@ app.post('/api/posts/:id/share', requireUser, async (c) => {
   const found = id && (await loadVisiblePost(c, id));
   const original = found?.shared_id ? await loadVisiblePost(c, found.shared_id) : found;
   if (!original) return c.json({ error: 'הפוסט לא נמצא' }, 404);
+  if (original.group_id) return c.json({ error: 'פוסט בקבוצה נשאר בקבוצה, ואי אפשר לשתף אותו' }, 400);
   if (original.author_id === user.id) return c.json({ error: 'הפוסט הזה שלך, הוא כבר על הקיר שלך' }, 400);
 
   // Sharing a post that the member already shared changes nothing.
@@ -1647,7 +1813,7 @@ app.put('/api/comments/:id', requireUser, async (c) => {
   const id = parseId(c.req.param('id'));
   const user = c.get('user');
   const comment = id && (await c.env.DB
-    .prepare(`SELECT m.body, m.post_id, p.audience, p.author_id, (SELECT id FROM images WHERE comment_id = m.id) AS image_id FROM comments m
+    .prepare(`SELECT m.body, m.post_id, p.audience, p.author_id, p.group_id, (SELECT id FROM images WHERE comment_id = m.id) AS image_id FROM comments m
       JOIN posts p ON p.id = m.post_id WHERE m.id = ? AND m.author_id = ? AND m.removed_by IS NULL AND p.deleted_at IS NULL`)
     .bind(id, user.id)
     .first());
@@ -1658,7 +1824,7 @@ app.put('/api/comments/:id', requireUser, async (c) => {
   if (body.length > MAX_COMMENT || (!body && !comment.image_id)) return c.json({ error: 'התגובה ריקה או ארוכה מדי' }, 400);
   if (body !== (comment.body ?? '')) await c.env.DB.prepare('UPDATE comments SET body = ?, edited_at = ? WHERE id = ?').bind(body, Date.now(), id).run();
   const tagged = await setMentions(c.env.DB, user.id, { post: comment.post_id, comment: id }, body, input.mentions);
-  const readers = await readersOf(c.env.DB, { audience: comment.audience, author_id: comment.author_id }, tagged);
+  const readers = await readersOf(c.env.DB, { audience: comment.audience, author_id: comment.author_id, group_id: comment.group_id }, tagged);
   await notify(c, user, readers.map((reader) => ({ user: reader, kind: 'mention', post: comment.post_id, comment: id, words: body.slice(0, 140) })));
   return c.json({ ok: true });
 });
@@ -1807,7 +1973,7 @@ app.get('/api/users/:id', requireUser, async (c) => {
   const seesAll = friendship === 'self' || friendship === 'friends';
   const { results } = await c.env.DB
     .prepare(`${POST_SELECT}
-      WHERE p.deleted_at IS NULL AND p.author_id = ?1 AND p.id < ?2 AND (?3 OR p.audience = 'public')
+      WHERE p.deleted_at IS NULL AND p.author_id = ?1 AND p.id < ?2 AND p.group_id IS NULL AND (?3 OR p.audience = 'public')
       ORDER BY p.id DESC LIMIT ?4`)
     .bind(id, before, seesAll ? 1 : 0, PAGE_SIZE)
     .all();
@@ -1853,7 +2019,7 @@ app.get('/api/users/:id/friends', requireUser, async (c) => {
 
 app.get('/api/friends', requireUser, async (c) => {
   const { results } = await c.env.DB
-    .prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, f.status, f.requester_id = ?1 AS outgoing
+    .prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, u.name_alts AS alts, f.status, f.requester_id = ?1 AS outgoing
       FROM friendships f
       JOIN users u ON u.id = CASE WHEN f.requester_id = ?1 THEN f.addressee_id ELSE f.requester_id END
       WHERE (f.requester_id = ?1 OR f.addressee_id = ?1) AND u.name <> ''
@@ -1862,7 +2028,8 @@ app.get('/api/friends', requireUser, async (c) => {
     .all();
   const person = ({ id, name, avatar }) => ({ id, name, avatar });
   return c.json({
-    friends: results.filter((r) => r.status === 'accepted').map(person),
+    // Friends come with the other spellings of their names, for tagging.
+    friends: results.filter((r) => r.status === 'accepted').map((r) => ({ ...person(r), alts: r.alts ? r.alts.split(', ') : [] })),
     incoming: results.filter((r) => r.status === 'pending' && !r.outgoing).map(person),
     outgoing: results.filter((r) => r.status === 'pending' && r.outgoing).map(person),
   });
@@ -1925,7 +2092,7 @@ app.get('/api/update', requireUser, async (c) => {
     db.prepare(`SELECT g.*, SUBSTR(last.body, 1, ${UPDATE_WORDS}) AS words FROM (
         SELECT u.id, u.name, u.avatar_id AS avatar, COUNT(*) AS n, MAX(p.id) AS newest
         FROM posts p JOIN users u ON u.id = p.author_id
-        WHERE ${friend} AND p.deleted_at IS NULL AND p.created_at > ?2 AND p.id > ?3
+        WHERE ${friend} AND p.deleted_at IS NULL AND p.group_id IS NULL AND p.created_at > ?2 AND p.id > ?3
         GROUP BY u.id) g JOIN posts last ON last.id = g.newest
       ORDER BY g.newest DESC LIMIT 8`).bind(me, now - (seen ? 14 : 3) * DAY_MS, seen ?? 0),
     db.prepare(`SELECT u.id, u.name, u.avatar_id AS avatar, u.lat, u.lng, u.place_at FROM users u

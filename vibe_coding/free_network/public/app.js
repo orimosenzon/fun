@@ -58,6 +58,7 @@ const ICONS = {
   expand: 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3',
   shrink: 'M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3',
   external: 'M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+  group: 'M12 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6M5 14a3 3 0 1 0 0 6a3 3 0 0 0 0-6M19 14a3 3 0 1 0 0 6a3 3 0 0 0 0-6M9.5 8.5L6.5 14M14.5 8.5l3 5.5M8 17h8',
   at: 'M16 12a4 4 0 1 0-8 0a4 4 0 0 0 8 0zM16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94',
   square: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 8v8M8 12h8',
 };
@@ -527,6 +528,11 @@ function friendsToTag() {
   return friendsKept.list;
 }
 
+// A name made plain for matching: lower case, and Hebrew final letters as their usual forms, so
+// that what is half typed still matches.
+const FINALS = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+const plainName = (name) => name.toLowerCase().replace(/[ךםןףץ]/g, (letter) => FINALS[letter]);
+
 // Tagging a friend while writing: "@" opens the list of friends, letters narrow it, and a choice
 // writes the name in. Returns the box wrapped with its list, and the friends whose tag still
 // stands in the words. `tagged` are the tags the words already hold, when they are being edited.
@@ -590,13 +596,23 @@ function tagging(box, tagged = []) {
     const word = now.word.toLowerCase();
     // A whole name that is already written is a finished tag, and the words go on after it.
     if (friends.some((friend) => word.startsWith(`${friend.name.toLowerCase()} `) || word === friend.name.toLowerCase())) return hide();
-    const asked = word.trim();
+    const asked = plainName(word.trim());
+    // The name as written, and then its spellings in other languages ("@שרי" finds Sarig Sela).
+    // A spelling that found the friend is shown under the name; the name itself is what is written.
     const starts = [];
     const holds = [];
+    const via = new Map();
     for (const friend of friends) {
-      const name = friend.name.toLowerCase();
-      if (name.startsWith(asked) || name.split(/\s+/).some((part) => part.startsWith(asked))) starts.push(friend);
-      else if (asked.length > 1 && name.includes(asked)) holds.push(friend);
+      const spellings = [friend.name, ...(friend.alts ?? [])];
+      const start = spellings.find((spelling) => {
+        const name = plainName(spelling);
+        return name.startsWith(asked) || name.split(/\s+/).some((part) => part.startsWith(asked));
+      });
+      const hold = start ?? (asked.length > 1 ? spellings.find((spelling) => plainName(spelling).includes(asked)) : undefined);
+      if (start !== undefined) starts.push(friend);
+      else if (hold !== undefined) holds.push(friend);
+      const found = start ?? hold;
+      if (asked && found !== undefined && found !== friend.name) via.set(friend.id, found);
     }
     shown = [...starts, ...holds].slice(0, 8);
     if (!shown.length) return hide();
@@ -606,7 +622,8 @@ function tagging(box, tagged = []) {
       role: 'option',
       onpointerdown: (e) => e.preventDefault(),
       onclick: () => pick(friend),
-    }, avatar(friend, { small: true }), el('span', { className: 'suggest-name', dir: 'auto' }, friend.name))));
+    }, avatar(friend, { small: true }), el('span', { className: 'suggest-name', dir: 'auto' }, friend.name,
+      via.has(friend.id) ? el('small', { className: 'suggest-alt', dir: 'auto' }, via.get(friend.id)) : null))));
     list.hidden = false;
     box.setAttribute('aria-expanded', 'true');
     mark();
@@ -892,6 +909,15 @@ function audienceChip(audience) {
   }, icon(open ? 'globe' : 'users'), open ? 'ציבורי' : 'חברים');
 }
 
+// A post in a group says which, and leads there. Only the group's members read it.
+function groupChip(group) {
+  const chip = link(`/g/${group.id}`, icon('group'), group.name);
+  chip.className = 'chip group';
+  chip.title = 'פוסט בקבוצה: רק מי שבקבוצה רואה אותו';
+  chip.dir = 'auto';
+  return chip;
+}
+
 // Tells the reader that the words are not the first ones. The tooltip says when they changed.
 function editedMark(ms) {
   if (!ms) return null;
@@ -1094,7 +1120,7 @@ function postCard(post, options = {}) {
   const count = !post.commentCount ? 'להגיב' : commentsLabel(post.commentCount);
   // What people felt about the post. Only members who chose a name can add a feeling of their own.
   const feel = feelings({ path: `/posts/${post.id}/reaction`, reactions: post.reactions, me: me?.name ? me : null, ui: feelingUi() });
-  const share = sharing(post, onDeleted);
+  const share = post.group ? {} : sharing(post, onDeleted);
   const actions = el('div', { className: 'actions' }, me?.name ? feel.button : null, link(url, labelled('comment', count)), share.button ?? null);
   if (post.audience === 'public') {
     // Sending the address of a public post outside the network, to WhatsApp for example.
@@ -1123,7 +1149,7 @@ function postCard(post, options = {}) {
     profileLink(post.author, el('span', { className: 'author', dir: 'auto' }, post.author.name)),
     el('span', { className: 'meta' },
       post.shared ? el('span', { className: 'shared-mark' }, icon('repost'), 'שיתוף') : null,
-      link(url, when(post.createdAt)), audienceChip(post.audience), editedMark(post.editedAt))));
+      link(url, when(post.createdAt)), post.group ? groupChip(post.group) : audienceChip(post.audience), editedMark(post.editedAt))));
   const card = el('article', { className: `card post${post.shared ? ' is-share' : ''}` },
     head,
     words,
@@ -1169,11 +1195,12 @@ function postCard(post, options = {}) {
   return card;
 }
 
-async function composer(onPosted) {
-  // The audience starts from the one chosen for the last post, on any device.
-  const { friends, last } = await api('/audience');
+async function composer(onPosted, group = null) {
+  // The audience starts from the one chosen for the last post, on any device. In a group, the
+  // group is the audience.
+  const { friends, last } = group ? { friends: 0, last: null } : await api('/audience');
   const text = el('textarea', {
-    placeholder: 'מה חדש?',
+    placeholder: group ? 'מה כותבים בקבוצה?' : 'מה חדש?',
     dir: 'auto',
     onfocus: () => text.closest('form').classList.add('open'),
     onkeydown: (e) => {
@@ -1193,6 +1220,10 @@ async function composer(onPosted) {
   }
 
   function explain() {
+    if (group) {
+      note.textContent = `${group.members === 1 ? 'כרגע אין בקבוצה אף אחד מלבדך.' : `רק ${group.members} האנשים שבקבוצה יראו את זה.`} זה לא יופיע בפיד ולא בדף האישי.`;
+      return;
+    }
     const who = friends === 1 ? 'החבר היחיד שלך' : `${friends} החברים שלך`;
     const reach = friends ? `יופיע בפיד של ${who}, בלי סינון ובלי דירוג.` : 'עוד אין לך חברים, אז הפוסט יופיע רק אצלך.';
     note.textContent = audience() === 'public' ? `${reach} כל מי שיש לו את הקישור יוכל לקרוא אותו.` : reach;
@@ -1238,7 +1269,7 @@ async function composer(onPosted) {
       try {
         const uploads = photos.map((photo) => api('/images', { method: 'POST', body: photo }));
         const images = (await Promise.all(uploads)).map((upload) => upload.id);
-        await api('/posts', { method: 'POST', body: { body: text.value, audience: audience(), images, page: live.value(), mentions: tags.ids() } });
+        await api('/posts', { method: 'POST', body: { body: text.value, ...(group ? { groupId: group.id } : { audience: audience() }), images, page: live.value(), mentions: tags.ids() } });
         onPosted();
       } catch (err) {
         error.textContent = err.message;
@@ -1249,7 +1280,7 @@ async function composer(onPosted) {
     },
   }, el('div', { className: 'composer-top' }, avatar(me), tags.wrap),
   el('div', { className: 'composer-more' }, previews, picker, live.field,
-    el('div', { className: 'composer-bar' }, choices, addPhoto, live.button, addTag, submit),
+    el('div', { className: 'composer-bar' }, group ? null : choices, addPhoto, live.button, addTag, submit),
     el('p', { className: 'reach' }, icon('eye'), note), error));
 }
 
@@ -1667,6 +1698,34 @@ function takeOut() {
 
 // The preferences: one place where the member decides how the network behaves for them. A
 // change is saved at once, and follows them to every device.
+// Other spellings of the member's own name, so friends find them when tagging in another
+// language. The bot fills it once; whatever the member writes stays.
+function nameAltsField() {
+  const input = el('input', { type: 'text', value: me.nameAlts ?? '', dir: 'auto', maxLength: 200, placeholder: 'למשל: Sarig Sela, סריג סלע', ariaLabel: 'השם שלך בשפות אחרות' });
+  const said = el('p', { className: 'note', ariaLive: 'polite' });
+  const tell = () => {
+    said.className = 'note';
+    said.textContent = me.nameAltsByHand ? 'כתבת את זה בעצמך, ובוטי לא ישנה את זה.'
+      : me.nameAlts ? 'בוטי כתב את זה. אפשר לתקן, ואז זה נשאר כמו שכתבת.' : 'בוטי ימלא את זה בקרוב. אפשר גם לכתוב בעצמך.';
+  };
+  tell();
+  input.addEventListener('change', async () => {
+    try {
+      ({ nameAlts: me.nameAlts } = await api('/me/name-alts', { method: 'PUT', body: { alts: input.value } }));
+      me.nameAltsByHand = true;
+      input.value = me.nameAlts;
+      tell();
+      said.textContent = `נשמר. ${said.textContent}`;
+    } catch (err) {
+      said.className = 'note error';
+      said.textContent = err.message;
+    }
+  });
+  return el('div', { className: 'pref' },
+    el('p', { className: 'note' }, 'כשחבר מתייג עם @ ומקליד את השם שלך בשפה אחרת, הוא ימצא אותך גם לפי מה שכתוב כאן. כמה כתיבים מפרידים בפסיק.'),
+    input, said);
+}
+
 function settingsPage() {
   const error = el('p', { className: 'error', hidden: true });
   const choice = (name, label, detail) => {
@@ -1693,6 +1752,8 @@ function settingsPage() {
     choice('enterMessages', 'Enter שולח הודעה פרטית', 'כשזה פועל, Enter שולח ו-Shift+Enter יורד שורה. כשזה כבוי, Enter יורד שורה ו-Ctrl+Enter שולח.'),
     el('p', { className: 'note' }, 'בטלפון, בלי מקלדת, Enter תמיד יורד שורה והכפתור שולח.'),
     error,
+    el('h2', {}, 'השם שלך בשפות אחרות'),
+    nameAltsField(),
     el('h2', {}, 'המידע שלך'),
     el('p', { className: 'note' }, 'כל מה שיש לך כאן יורד למחשב כקובץ אחד: הפוסטים שלך עם התגובות עליהם, תגובות שכתבת אצל אחרים, ההודעות הפרטיות, התמונות ורשימת החברים. בקובץ יש דף שנקרא בלי הרשת, ואותו מידע בפורמט פתוח, למי שרוצה לעבור למקום אחר.'),
     takeOut(),
@@ -1701,6 +1762,161 @@ function settingsPage() {
       el('li', {}, link('/notices', 'התראות'), ': על מה להתריע במכשיר הזה.'),
       el('li', {}, link(`/u/${me.id}`, 'הדף שלי'), ': השם, התמונות וחיבור חשבון Google.'),
       el('li', {}, link('/globe', 'גלובוס'), ': האם לשתף מקום, ואיפה.'))));
+}
+
+// ---------- Groups ----------
+
+const membersLabel = (n) => (n === 1 ? 'חבר אחד' : `${n} חברים`);
+
+// The words of a group, for opening one or for changing it. `save` gets { name, about }.
+function groupForm({ name = '', about = '', label, save, cancel }) {
+  const nameBox = el('input', { type: 'text', value: name, maxLength: 60, dir: 'auto', required: true, placeholder: 'שם הקבוצה', ariaLabel: 'שם הקבוצה' });
+  const aboutBox = el('textarea', { value: about, maxLength: 500, dir: 'auto', rows: 3, placeholder: 'במה עוסקת הקבוצה? (לא חובה)', ariaLabel: 'על הקבוצה' });
+  const error = el('p', { className: 'error', hidden: true });
+  const submit = el('button', { type: 'submit' }, label);
+  return el('form', {
+    className: 'group-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      error.hidden = true;
+      try {
+        await save({ name: nameBox.value, about: aboutBox.value });
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        submit.disabled = false;
+      }
+    },
+  }, nameBox, aboutBox, error, el('div', { className: 'row' }, submit,
+    cancel ? el('button', { className: 'ghost', type: 'button', onclick: cancel }, 'ביטול') : null));
+}
+
+function groupRow(group) {
+  const join = group.joined ? null : el('button', {
+    className: 'ghost',
+    type: 'button',
+    onclick: async () => {
+      join.disabled = true;
+      try {
+        await api(`/groups/${group.id}/members`, { method: 'POST' });
+        go(`/g/${group.id}`);
+      } catch (err) {
+        tell(err.message);
+        join.disabled = false;
+      }
+    },
+  }, 'הצטרפות');
+  return el('div', { className: 'group-row' },
+    link(`/g/${group.id}`, el('span', { className: 'group-name', dir: 'auto' }, group.name),
+      el('span', { className: 'person-note', dir: 'auto' }, [membersLabel(group.members), group.about].filter(Boolean).join(' · '))),
+    join);
+}
+
+async function groupsPage() {
+  const paint = painter();
+  const { groups } = await api('/groups');
+  const opening = el('div', { hidden: true });
+  const open = el('button', {
+    type: 'button',
+    onclick: () => {
+      open.hidden = true;
+      opening.hidden = false;
+      opening.querySelector('input').focus();
+    },
+  }, labelled('plus', 'פתיחת קבוצה'));
+  opening.append(groupForm({
+    label: 'פתיחה',
+    save: async (words) => {
+      const { id } = await api('/groups', { method: 'POST', body: words });
+      go(`/g/${id}`);
+    },
+    cancel: () => {
+      opening.hidden = true;
+      open.hidden = false;
+    },
+  }));
+  const mine = groups.filter((group) => group.joined);
+  const others = groups.filter((group) => !group.joined);
+  paint(el('section', { className: 'card people groups' },
+    el('h1', {}, 'קבוצות'),
+    el('p', { className: 'muted' }, 'קבוצה היא מקום משותף לכמה אנשים. מה שכותבים בה נשאר בה: רק מי שהצטרף רואה אותו, והוא לא מופיע בפיד. כל אחד ברשת רואה את שם הקבוצה ומי בה, ויכול להצטרף.'),
+    el('div', { className: 'row' }, open),
+    opening,
+    mine.length ? el('h2', {}, 'הקבוצות שלי') : null,
+    ...mine.map(groupRow),
+    others.length ? el('h2', {}, mine.length ? 'עוד קבוצות' : 'הקבוצות ברשת') : null,
+    ...others.map(groupRow),
+    groups.length ? null : el('p', { className: 'note' }, 'עוד אין קבוצות. אפשר לפתוח את הראשונה.')));
+}
+
+async function groupPage(id) {
+  const paint = painter();
+  const { group, people } = await api(`/groups/${id}`);
+  const head = el('section', { className: 'card group-head' });
+  const showHead = () => {
+    const leave = el('button', {
+      className: 'ghost',
+      type: 'button',
+      onclick: async () => {
+        if (!await ask(`לצאת מהקבוצה "${group.name}"? מה שכתבת בה יישאר בה.`, 'יציאה')) return;
+        await api(`/groups/${id}/members`, { method: 'DELETE' });
+        route();
+      },
+    }, 'יציאה מהקבוצה');
+    const join = el('button', {
+      type: 'button',
+      onclick: async () => {
+        join.disabled = true;
+        await api(`/groups/${id}/members`, { method: 'POST' });
+        route();
+      },
+    }, labelled('plus', 'הצטרפות'));
+    const edit = group.createdBy === me.id ? el('button', {
+      className: 'plain',
+      type: 'button',
+      onclick: () => head.replaceChildren(el('h1', {}, 'עריכת הקבוצה'), groupForm({
+        name: group.name,
+        about: group.about,
+        label: 'שמירה',
+        save: async (words) => {
+          await api(`/groups/${id}`, { method: 'PUT', body: words });
+          route();
+        },
+        cancel: showHead,
+      })),
+    }, labelled('edit', 'עריכה')) : null;
+    head.replaceChildren(
+      el('div', { className: 'group-title' }, el('h1', { dir: 'auto' }, group.name), edit),
+      group.about ? el('p', { className: 'group-about', dir: 'auto' }, group.about) : null,
+      el('details', { className: 'group-people' },
+        el('summary', {}, el('span', { className: 'faces' }, ...people.slice(0, 8).map((user) => avatar(user, { small: true }))), membersLabel(group.members)),
+        ...people.map((user) => person(user))),
+      el('div', { className: 'row' }, group.joined ? leave : join, link('/groups', 'כל הקבוצות')));
+  };
+  showHead();
+  if (!group.joined) {
+    paint(head, el('div', { className: 'card empty' },
+      el('p', { className: 'muted' }, 'רק מי שבקבוצה רואה מה כותבים בה. אחרי ההצטרפות יופיעו כאן הפוסטים, ואפשר יהיה לכתוב.')));
+    return;
+  }
+  const list = el('div', { className: 'feed' });
+  const more = el('button', { className: 'ghost more', type: 'button', hidden: true }, 'פוסטים ישנים יותר');
+  let oldest = null;
+  async function load() {
+    const { posts, hasMore } = await api(`/groups/${id}/posts${oldest ? `?before=${oldest}` : ''}`);
+    list.append(...posts.map((post) => postCard(post, { onDeleted: route })));
+    if (posts.length) oldest = posts.at(-1).id;
+    more.hidden = !hasMore;
+    if (!list.children.length) list.append(el('div', { className: 'card empty' }, el('p', { className: 'muted' }, 'עוד לא כתבו כאן כלום. אפשר להתחיל.')));
+  }
+  more.addEventListener('click', async () => {
+    more.disabled = true;
+    await load().catch((err) => tell(err.message));
+    more.disabled = false;
+  });
+  await load();
+  paint(head, await composer(route, group), list, more);
 }
 
 async function friendsPage() {
@@ -1734,7 +1950,7 @@ async function friendsPage() {
   });
 
   const card = el('section', { className: 'card people' },
-    el('h1', {}, 'חברים'),
+    el('div', { className: 'group-title' }, el('h1', {}, 'חברים'), link('/groups', labelled('group', 'קבוצות'))),
     el('label', { className: 'search' }, icon('search'), search),
     results);
   if (incoming.length) {
@@ -2662,8 +2878,10 @@ function renderNav() {
   document.title = waiting ? `(${waiting}) ${TITLE}` : TITLE;
   navigator.setAppBadge?.(waiting).catch(() => {});
   const world = link('/globe', labelled('globe', 'גלובוס'));
+  const groups = link('/groups', labelled('group', 'קבוצות'));
+  groups.classList.add('desktop-only');
   const news = link('/update', labelled('sun', 'העדכון'));
-  nav.replaceChildren(...[home, bell, mail, news, mine, friends, world, prefs, admin, getApp, why, el('button', {
+  nav.replaceChildren(...[home, bell, mail, news, mine, friends, groups, world, prefs, admin, getApp, why, el('button', {
     className: 'plain desktop-only',
     type: 'button',
     onclick: logout,
@@ -2674,7 +2892,8 @@ function renderNav() {
 function markNav() {
   const here = location.pathname;
   for (const item of nav.querySelectorAll('a')) {
-    item.classList.toggle('active', item.pathname === here || (item.pathname === '/messages' && here.startsWith('/messages/')));
+    item.classList.toggle('active', item.pathname === here || (item.pathname === '/messages' && here.startsWith('/messages/'))
+      || (item.pathname === '/groups' && here.startsWith('/g/')));
   }
 }
 
@@ -2698,8 +2917,9 @@ async function route() {
   const profile = location.pathname.match(/^\/u\/(\d+)$/);
   const friendsOf = location.pathname.match(/^\/u\/(\d+)\/friends$/);
   const messages = location.pathname.match(/^\/messages(?:\/(\d+))?$/);
+  const group = location.pathname.match(/^\/g\/(\d+)$/);
   try {
-    await show(post, profile, messages, friendsOf);
+    await show(post, profile, messages, friendsOf, group);
   } catch (err) {
     paint(el('div', { className: 'card empty' }, el('p', { className: 'error' }, err.message),
       el('div', { className: 'row center' }, el('button', { className: 'ghost', type: 'button', onclick: route }, 'לנסות שוב'))));
@@ -2709,7 +2929,7 @@ async function route() {
   }
 }
 
-async function show(post, profile, messages, friendsOf) {
+async function show(post, profile, messages, friendsOf, group) {
   if (post) await postPage(post[1]);
   else if (location.pathname === '/app') appPage();
   else if (!me) loginPage();
@@ -2719,6 +2939,8 @@ async function show(post, profile, messages, friendsOf) {
   else if (messages) await messagesPage(messages[1]);
   else if (location.pathname === '/notices') await noticesRoute();
   else if (location.pathname === '/friends') await friendsPage();
+  else if (location.pathname === '/groups') await groupsPage();
+  else if (group) await groupPage(group[1]);
   else if (location.pathname === '/globe') await globePage();
   else if (location.pathname === '/update') updatePage();
   else if (location.pathname === '/settings') settingsPage();

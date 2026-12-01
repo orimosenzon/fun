@@ -997,6 +997,37 @@ test('the bot of the network writes with every member, is marked as a bot, and r
   assert.equal((await bot.call('GET', '/feed')).data.posts.length, 0);
 });
 
+test('names in other languages: the bot writes them once, the member may write them instead, and friends get them for tagging', async () => {
+  const [bot, sarig, friend] = [await signUp('alts-bot'), await signUp('alts-sarig'), await signUp('alts-friend')];
+  await sarig.call('PUT', '/me', { name: 'Sarig Sela' });
+  await sarig.call('POST', `/friends/${friend.id}`);
+  await friend.call('POST', `/friends/${sarig.id}`);
+  assert.equal((await sarig.call('GET', '/bot/name-alts')).status, 403);
+  execFileSync('npx', ['wrangler', 'd1', 'execute', 'free-network', '--local', '--persist-to', join(root, String(PORT)), '--command', `UPDATE users SET bot = 1 WHERE id = ${bot.id}`],
+    { stdio: 'ignore', env: { ...process.env, CI: '1' } });
+  const waiting = (await bot.call('GET', '/bot/name-alts')).data.people;
+  assert.ok(waiting.some((person) => person.id === sarig.id && person.name === 'Sarig Sela'));
+  // An answer about a name that has changed meanwhile is dropped.
+  assert.equal((await bot.call('PUT', '/bot/name-alts', { people: [{ id: sarig.id, name: 'Someone Else', alts: 'x' }] })).data.written, 0);
+  assert.equal((await bot.call('PUT', '/bot/name-alts', { people: [{ id: sarig.id, name: 'Sarig Sela', alts: ' שריג סלע ,סריג  סלע, שריג סלע' }] })).data.written, 1);
+  assert.ok(!(await bot.call('GET', '/bot/name-alts')).data.people.some((person) => person.id === sarig.id));
+  const tagged = (await friend.call('GET', '/friends')).data.friends.find((person) => person.id === sarig.id);
+  assert.deepEqual(tagged.alts, ['שריג סלע', 'סריג סלע']);
+  assert.equal((await sarig.call('GET', '/me')).data.user.nameAltsByHand, false);
+  // Written by hand, it stays: the bot writes only where nothing is written.
+  assert.equal((await sarig.call('PUT', '/me/name-alts', { alts: 'שריג' })).data.nameAlts, 'שריג');
+  assert.equal((await sarig.call('PUT', '/me/name-alts', { alts: 'א'.repeat(300) })).status, 400);
+  assert.equal((await bot.call('PUT', '/bot/name-alts', { people: [{ id: sarig.id, name: 'Sarig Sela', alts: 'אחר' }] })).data.written, 0);
+  assert.equal((await sarig.call('GET', '/me')).data.user.nameAlts, 'שריג');
+  // The same name again changes nothing; a new name starts over, for the bot to write again.
+  await sarig.call('PUT', '/me', { name: 'Sarig Sela' });
+  assert.equal((await sarig.call('GET', '/me')).data.user.nameAltsByHand, true);
+  await sarig.call('PUT', '/me', { name: 'Sarig Sela Levi' });
+  const renamed = (await sarig.call('GET', '/me')).data.user;
+  assert.deepEqual([renamed.nameAlts, renamed.nameAltsByHand], ['', false]);
+  assert.ok((await bot.call('GET', '/bot/name-alts')).data.people.some((person) => person.id === sarig.id));
+});
+
 test('a reply to a reply stays at the second level, and replies cannot cross posts', async () => {
   const omer = await signUp('omer');
   const { data: { id: postId } } = await omer.call('POST', '/posts', { body: 'x', audience: 'public' });
@@ -2128,6 +2159,49 @@ test('logging out silences the device, and it is told again only after it asks a
   await oded.call('POST', `/posts/${navaPost}/comments`, { body: 'אחרי הכיבוי' });
   await new Promise((resolve) => setTimeout(resolve, 600));
   assert.equal(phone.count(), start);
+});
+
+test('a group: everyone sees it and may join, only who joined reads and writes there, and its posts stay in it', async () => {
+  const [opener, friend, joiner, outsider] = await Promise.all(['grp-opener', 'grp-friend', 'grp-joiner', 'grp-outsider'].map((name) => signUp(name)));
+  await opener.call('POST', `/friends/${friend.id}`);
+  await friend.call('POST', `/friends/${opener.id}`);
+  assert.equal((await opener.call('POST', '/groups', { name: '', about: '' })).status, 400);
+  const { id: group } = (await opener.call('POST', '/groups', { name: 'גינה קהילתית', about: 'מי משקה מחר?' })).data;
+  const listed = (await outsider.call('GET', '/groups')).data.groups.find((item) => item.id === group);
+  assert.deepEqual([listed.name, listed.members, listed.joined], ['גינה קהילתית', 1, false]);
+  assert.equal((await opener.call('GET', '/groups')).data.groups[0].id, group);
+
+  // Only a member writes in the group, and a group post is read only there.
+  assert.equal((await joiner.call('POST', '/posts', { body: 'אני לא בפנים', groupId: group })).status, 403);
+  const { id: post } = (await opener.call('POST', '/posts', { body: 'השקיה בשש, @grp-friend', groupId: group, mentions: [friend.id] })).data;
+  assert.equal((await opener.call('GET', `/posts/${post}`)).data.post.group.name, 'גינה קהילתית');
+  assert.equal((await joiner.call('GET', `/groups/${group}/posts`)).status, 403);
+  assert.equal((await joiner.call('GET', `/posts/${post}`)).status, 404);
+  assert.equal((await friend.call('GET', `/posts/${post}`)).status, 404, 'a friend of the writer who is not in the group');
+  assert.ok(!(await noticesOf(friend)).notices.some((item) => item.kind === 'mention'), 'a tag does not reach outside the group');
+  assert.ok(!(await friend.call('GET', '/feed')).data.posts.some((item) => item.id === post));
+  assert.ok(!(await friend.call('GET', `/users/${opener.id}`)).data.posts.some((item) => item.id === post));
+  assert.ok(!(await opener.call('GET', '/feed')).data.posts.some((item) => item.id === post), 'not even in the feed of the writer');
+
+  // Joining opens it all, and the group post cannot be shared out.
+  assert.equal((await joiner.call('POST', `/groups/${group}/members`)).data.joined, true);
+  assert.equal((await joiner.call('POST', `/groups/${group}/members`)).status, 200, 'joining twice changes nothing');
+  const { group: seen, people } = (await joiner.call('GET', `/groups/${group}`)).data;
+  assert.deepEqual([seen.members, seen.joined, people.map((person) => person.name)], [2, true, ['grp-opener', 'grp-joiner']]);
+  assert.deepEqual((await joiner.call('GET', `/groups/${group}/posts`)).data.posts.map((item) => item.id), [post]);
+  assert.equal((await joiner.call('POST', `/posts/${post}/comments`, { body: 'אני אביא צינור' })).status, 201);
+  assert.equal((await joiner.call('POST', `/posts/${post}/share`)).status, 400);
+  const { id: second } = (await joiner.call('POST', '/posts', { body: 'גם אני כותב', groupId: group, audience: 'public' })).data;
+  assert.equal((await anon('GET', `/posts/${second}`)).status, 404, 'a public audience does not open a group post');
+
+  // Only the opener renames it. Whoever leaves stops reading, and what they wrote stays.
+  assert.equal((await joiner.call('PUT', `/groups/${group}`, { name: 'שלי', about: '' })).status, 403);
+  assert.equal((await opener.call('PUT', `/groups/${group}`, { name: 'הגינה', about: '' })).status, 200);
+  await joiner.call('DELETE', `/groups/${group}/members`);
+  assert.equal((await joiner.call('GET', `/posts/${post}`)).status, 404);
+  assert.deepEqual((await opener.call('GET', `/groups/${group}/posts`)).data.posts.map((item) => item.id), [second, post]);
+  assert.equal((await opener.call('GET', `/groups/${group}`)).data.group.name, 'הגינה');
+  assert.equal((await outsider.call('GET', '/groups/999999')).status, 404);
 });
 
 test('a tagged friend becomes a link and is told, and only a friend whose name stands in the words is tagged', async () => {
