@@ -1422,6 +1422,38 @@
           ]
         },
         {
+          "title": "למה חזייה?",
+          "icon": "🔬",
+          "theme": "t-blue",
+          "dir": "hazia",
+          "tags": [
+            "מחקר",
+            "סימולציה",
+            "היסטוריה"
+          ],
+          "desc": "<strong style=\"color:#e0a640\">למה נשים לובשות חזייה?</strong><br> ארבע סיבות, ורק לאחת ראיות מדעיות חזקות. סימולטור פיזיקלי של תנועת השד בריצה, מכויל למחקרי אוניברסיטת פורטסמות, עם גודל כוס, פעילות, סוג חזייה והתאמת מידה. ציר זמן של 3,600 שנה, מיתוס או עובדה, ומחשבון מידות שמראה איך אותו גוף מקבל ארבע מידות שונות.",
+          "links": [
+            {
+              "href": "hazia/index.html",
+              "style": "live",
+              "label": "▶ לדף",
+              "external": false
+            },
+            {
+              "href": "https://github.com/orimosenzon/fun/tree/master/vibe_coding/hazia",
+              "style": "secondary",
+              "label": "📁 קוד מקור",
+              "external": true
+            }
+          ],
+          "badges": [
+            {
+              "type": "live",
+              "label": "LIVE"
+            }
+          ]
+        },
+        {
           "title": "מי יקים את הממשלה?",
           "icon": "🏛️",
           "theme": "t-orange",

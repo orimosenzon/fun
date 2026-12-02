@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>למה חזייה? מחקר אינטראקטיבי</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f1ea; --paper:#fffaf4; --ink:#2a2220; --muted:#76665f; --line:#e5d8cb;
+  --rose:#b5476a; --rose-soft:#f3d9e0; --teal:#2f7f86; --teal-soft:#d6ebec;
+  --gold:#b8862b; --gold-soft:#f3e5c8; --plum:#6a4c93; --plum-soft:#e6ddf1;
+  --radius:16px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.7 Heebo,system-ui,sans-serif}
+h1,h2,h3{font-family:"Frank Ruhl Libre",serif;line-height:1.2;margin:0 0 .4em}
+a{color:var(--rose)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+nav.top{position:sticky;top:0;z-index:10;background:rgba(247,241,234,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav.top .wrap{display:flex;gap:18px;align-items:center;height:52px;overflow-x:auto;white-space:nowrap}
+nav.top a{color:var(--muted);text-decoration:none;font-size:15px}
+nav.top a:hover{color:var(--rose)}
+nav.top b{font-family:"Frank Ruhl Libre",serif;color:var(--ink);font-size:18px;margin-left:10px}
+
+header.hero{padding:70px 0 40px}
+.hero h1{font-size:clamp(40px,7vw,76px);font-weight:900;letter-spacing:-.5px}
+.hero h1 span{color:var(--rose)}
+.hero p.lead{font-size:20px;max-width:720px;color:#4a3d38}
+.answer{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:30px}
+.answer .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:18px 18px 14px}
+.answer .card h3{font-size:21px;margin-bottom:4px}
+.answer .card p{margin:0;font-size:15.5px;color:#4f433e}
+.ev{display:inline-flex;gap:3px;margin:6px 0 8px;align-items:center;font-size:13px;color:var(--muted)}
+.ev i{width:16px;height:6px;border-radius:3px;background:var(--line)}
+.ev i.on{background:var(--teal)}
+
+section{padding:56px 0;border-top:1px solid var(--line)}
+section > .wrap > h2{font-size:clamp(30px,4.4vw,44px)}
+.sub{color:var(--muted);max-width:760px;margin-top:-4px}
+
+/* ---------- simulator ---------- */
+.sim{display:grid;grid-template-columns:330px 1fr;gap:22px;margin-top:26px}
+@media (max-width:860px){.sim{grid-template-columns:1fr}}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.ctl{margin-bottom:18px}
+.ctl label{display:flex;justify-content:space-between;font-weight:500;margin-bottom:6px}
+.ctl label output{color:var(--rose);font-weight:700}
+.ctl small{display:block;color:var(--muted);font-size:13px;line-height:1.45;margin-top:4px}
+input[type=range]{width:100%;accent-color:var(--rose)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 10px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}
+.seg button.on{background:var(--rose);border-color:var(--rose);color:#fff}
+.seg.v button{flex:1 1 100%;text-align:right;border-radius:10px}
+.stage{display:flex;flex-direction:column;gap:14px;align-self:start}
+.view canvas{height:360px}
+.view{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:560px){.view{grid-template-columns:1fr}}
+canvas{width:100%;display:block;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media (max-width:700px){.metrics{grid-template-columns:repeat(2,1fr)}}
+.metric{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.metric .k{font-size:13px;color:var(--muted)}
+.metric .v{font:700 26px/1.2 "Frank Ruhl Libre",serif}
+.metric .d{font-size:12.5px;color:var(--muted)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px}
+.bar > div{height:100%;background:var(--teal);transition:width .3s}
+.note{font-size:14px;color:var(--muted);background:var(--gold-soft);border-radius:12px;padding:10px 14px}
+.insight{background:var(--teal-soft);border-radius:12px;padding:12px 16px;font-size:15.5px}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--muted);margin-top:-6px}
+.legend span::before{content:"";display:inline-block;width:18px;height:3px;vertical-align:middle;margin-left:6px;background:currentColor}
+
+/* ---------- timeline ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 14px;cursor:pointer;font:inherit;font-size:14px}
+.chip.on{color:#fff}
+.chip[data-c=all].on{background:var(--ink);border-color:var(--ink)}
+.chip[data-c=support].on{background:var(--teal);border-color:var(--teal)}
+.chip[data-c=fashion].on{background:var(--rose);border-color:var(--rose)}
+.chip[data-c=tech].on{background:var(--gold);border-color:var(--gold)}
+.chip[data-c=society].on{background:var(--plum);border-color:var(--plum)}
+.tl{position:relative;padding-right:28px}
+.tl::before{content:"";position:absolute;right:8px;top:0;bottom:0;width:2px;background:var(--line)}
+.ev-item{position:relative;margin-bottom:12px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 16px;cursor:pointer;transition:transform .15s}
+.ev-item:hover{transform:translateX(-3px)}
+.ev-item::before{content:"";position:absolute;right:-26px;top:18px;width:12px;height:12px;border-radius:50%;background:var(--c);border:3px solid var(--bg)}
+.ev-item .yr{font:700 15px "Frank Ruhl Libre",serif;color:var(--c)}
+.ev-item h3{font-size:19px;margin:2px 0 0}
+.ev-item .more{display:none;margin-top:8px;font-size:15.5px;color:#4f433e}
+.ev-item.open .more{display:block}
+.ev-item .tag{font-size:12px;color:var(--c);border:1px solid var(--c);border-radius:999px;padding:0 8px;margin-right:8px;vertical-align:2px}
+.ev-item.hide{display:none}
+.c-support{--c:var(--teal)} .c-fashion{--c:var(--rose)} .c-tech{--c:var(--gold)} .c-society{--c:var(--plum)}
+
+/* ---------- myths ---------- */
+.myths{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:24px}
+.myth{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.myth h3{font-size:20px}
+.myth .btns{display:flex;gap:8px;margin:8px 0}
+.myth .btns button{flex:1;border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px;font:inherit;cursor:pointer}
+.myth .verdict{display:none;font-size:15.5px}
+.myth.done .verdict{display:block}
+.myth.done .btns button{opacity:.5;pointer-events:none}
+.myth .btns button.picked{opacity:1;border-width:2px;border-color:var(--ink)}
+.v-badge{display:inline-block;font-weight:700;border-radius:8px;padding:1px 10px;margin-bottom:6px;font-size:14px}
+.v-false{background:var(--rose-soft);color:var(--rose)}
+.v-true{background:var(--teal-soft);color:var(--teal)}
+.v-unclear{background:var(--gold-soft);color:#8a6412}
+.score{margin-top:16px;font-weight:500}
+
+/* ---------- fit ---------- */
+.fit{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:24px}
+@media (max-width:760px){.fit{grid-template-columns:1fr}}
+.sizes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}
+.size{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.size .sys{font-size:13px;color:var(--muted)}
+.size .val{font:700 28px "Frank Ruhl Libre",serif;direction:ltr}
+.size.warn{background:var(--rose-soft)}
+.sister{direction:ltr;text-align:right;font-weight:500;letter-spacing:.5px}
+button.cta{background:var(--rose);color:#fff;border:0;border-radius:999px;padding:9px 18px;font:inherit;font-weight:500;cursor:pointer}
+
+/* ---------- today ---------- */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:24px}
+.stat{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.stat .n{font:900 36px/1.1 "Frank Ruhl Libre",serif;color:var(--rose)}
+.stat p{margin:6px 0 0;font-size:15px;color:#4f433e}
+.trends{columns:2 320px;column-gap:28px;margin-top:26px}
+.trends div{break-inside:avoid;margin-bottom:16px}
+.trends h3{font-size:20px;margin-bottom:2px}
+.trends p{margin:0;color:#4f433e;font-size:15.5px}
+
+.sources ol{font-size:14.5px;color:#4f433e;padding-right:20px}
+.sources li{margin-bottom:5px}
+footer{padding:30px 0 60px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+
+<nav class="top"><div class="wrap">
+  <b>למה חזייה?</b>
+  <a href="#sim">הסימולטור</a>
+  <a href="#history">היסטוריה</a>
+  <a href="#myths">מיתוס או עובדה</a>
+  <a href="#size">מידה</a>
+  <a href="#today">היום</a>
+  <a href="#sources">מקורות</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <h1>למה נשים לובשות <span>חזייה</span>?</h1>
+  <p class="lead">התשובה הקצרה: בגלל ארבע סיבות שונות מאוד שמתערבבות זו בזו. אחת פיזיקלית, אחת של נוחות, אחת חברתית ואחת אופנתית. רק לראשונה יש ראיות מדעיות חזקות, ורק בזמן תנועה. כל השאר הוא בעיקר תרבות, הרגל ושוק.</p>
+  <div class="answer">
+    <div class="card">
+      <h3>תמיכה בתנועה</h3>
+      <div class="ev">ראיות <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+      <p>בריצה השד זז עד כ־15 ס"מ במסלול של "שמונה". חזיית ספורט טובה מקטינה את זה ב־36% עד 74%, ומפחיתה כאב.</p>
+    </div>
+    <div class="card">
+      <h3>נוחות וכאב</h3>
+      <div class="ev">ראיות <i class="on"></i><i class="on"></i><i></i><i></i></div>
+      <p>לחזה גדול חזייה מתאימה מחלקת את המשקל ויכולה להקל. אבל חזייה במידה לא נכונה, וזה המצב השכיח, גורמת לכאב בעצמה.</p>
+    </div>
+    <div class="card">
+      <h3>נורמה חברתית</h3>
+      <div class="ev">ראיות <i class="on"></i><i class="on"></i><i class="on"></i><i></i></div>
+      <p>צניעות, פטמות שנראות דרך הבגד, קודי לבוש בעבודה ובבית הספר. כשהמבט החיצוני נעלם, בסגר של 2020, הרבה נשים הורידו אותה.</p>
+    </div>
+    <div class="card">
+      <h3>אופנה וצורה</h3>
+      <div class="ev">ראיות <i class="on"></i><i class="on"></i><i class="on"></i><i></i></div>
+      <p>החזייה ירשה את המחוך: כלי לעיצוב צללית. כל עשור דרש חזה אחר: שטוח בשנות ה־20, מחודד בשנות ה־50, מורם בשנות ה־90.</p>
+    </div>
+  </div>
+  <p class="sub" style="margin-top:18px">ומה שהיא <b>לא</b> עושה, לפי מה שידוע: לא גורמת לסרטן, ואין הוכחה שהיא מונעת צניחה לאורך שנים (וגם לא שהיא גורמת לה).</p>
+</div></header>
+
+<!-- ======================= SIMULATOR ======================= -->
+<section id="sim"><div class="wrap">
+  <h2>הסימולטור: מה החזייה עושה פיזיקלית</h2>
+  <p class="sub">השד הוא בעיקר שומן ובלוטות, בלי שריר. מה שמחזיק אותו הם העור ו<b>רצועות קופר</b>, רקמת חיבור דקה וגמישה. בכל צעד הגו עולה ויורד, והשד "מפגר" אחריו כמו משקולת על קפיץ. כאן אפשר לשחק בפרמטרים ולראות מה קורה.</p>
+
+  <div class="sim">
+    <div class="panel">
+      <div class="ctl">
+        <label>גודל כוס <output id="cupOut">D</output></label>
+        <input type="range" id="cup" min="0" max="7" step="1" value="3">
+        <small id="massOut"></small>
+      </div>
+      <div class="ctl">
+        <label>פעילות</label>
+        <div class="seg" id="act"></div>
+      </div>
+      <div class="ctl">
+        <label>סוג תמיכה</label>
+        <div class="seg v" id="bra"></div>
+      </div>
+      <div class="ctl">
+        <label>התאמת מידה <output id="fitOut">מדויקת</output></label>
+        <input type="range" id="fit" min="0" max="1" step="0.05" value="1">
+        <small>רוב הנשים לובשות מידה לא נכונה. חזייה רפויה או לא מתאימה מאבדת חלק גדול מהתמיכה.</small>
+      </div>
+      <div class="ctl">
+        <label>דקות פעילות <output id="minOut">0</output></label>
+        <input type="range" id="min" min="0" max="90" step="5" value="0">
+        <small>הבד נמתח: במחקר, חזיית ספורט שהפחיתה 67% מהתנועה בתחילת ריצה הפחיתה רק 57% בקילומטר החמישי.</small>
+      </div>
+      <div class="note">מודל צעצוע: מסה, קפיץ ומשכך, מכויל לסדרי הגודל שנמדדו במעבדה בפורטסמות. המספרים להמחשה, לא לאבחון.</div>
+    </div>
+
+    <div class="stage">
+      <div class="view">
+        <canvas id="body" height="360"></canvas>
+        <canvas id="trace" height="360"></canvas>
+      </div>
+      <div class="legend"><span style="color:#b5476a">עם התמיכה שנבחרה</span><span style="color:#c9b7aa">בלי חזייה (להשוואה)</span><span style="color:#2f7f86">תנועת הגו</span></div>
+      <div class="metrics">
+        <div class="metric"><div class="k">טווח תנועה אנכי</div><div class="v" id="mP2p">-</div><div class="d" id="mP2pD"></div></div>
+        <div class="metric"><div class="k">הפחתה לעומת בלי חזייה</div><div class="v" id="mRed">-</div><div class="bar"><div id="mRedBar"></div></div></div>
+        <div class="metric"><div class="k">מהירות שיא של השד</div><div class="v" id="mVel">-</div><div class="d">יחסית לגו</div></div>
+        <div class="metric"><div class="k">כוח שיא על הרקמה</div><div class="v" id="mF">-</div><div class="d" id="mFD"></div></div>
+      </div>
+      <div class="insight" id="insight"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ======================= HISTORY ======================= -->
+<section id="history"><div class="wrap">
+  <h2>3,600 שנה של תמיכה, הסתרה והבלטה</h2>
+  <p class="sub">לחצו על אירוע כדי לפתוח. אפשר לסנן לפי החוט שמעניין אתכם.</p>
+  <div class="chips" id="chips">
+    <button class="chip on" data-c="all">הכל</button>
+    <button class="chip" data-c="support">תמיכה וגוף</button>
+    <button class="chip" data-c="fashion">אופנה וצללית</button>
+    <button class="chip" data-c="tech">המצאות ותעשייה</button>
+    <button class="chip" data-c="society">חברה ופוליטיקה</button>
+  </div>
+  <div class="tl" id="tl"></div>
+</div></section>
+
+<!-- ======================= MYTHS ======================= -->
+<section id="myths"><div class="wrap">
+  <h2>מיתוס או עובדה?</h2>
+  <p class="sub">נחשו קודם, ואז תראו מה הראיות אומרות.</p>
+  <div class="myths" id="mythList"></div>
+  <div class="score" id="score"></div>
+</div></section>
+
+<!-- ======================= FIT ======================= -->
+<section id="size"><div class="wrap">
+  <h2>למה כל כך הרבה נשים במידה הלא נכונה?</h2>
+  <p class="sub">חלק מהתשובה: אין שיטה אחת. אותו גוף מקבל מידות שונות לפי שיטת המדידה, היצרן והמדינה. הזינו שתי מדידות וראו.</p>
+  <div class="fit">
+    <div class="panel">
+      <div class="ctl">
+        <label>היקף מתחת לחזה <output id="ubOut">75 ס"מ</output></label>
+        <input type="range" id="ub" min="60" max="120" step="1" value="75">
+        <small>צמוד, על הצלעות, מתחת לשד.</small>
+      </div>
+      <div class="ctl">
+        <label>היקף החזה בנקודה המלאה <output id="bOut">93 ס"מ</output></label>
+        <input type="range" id="bust" min="65" max="150" step="1" value="93">
+        <small>לא צמוד, בקו הפטמות.</small>
+      </div>
+      <p style="margin:0;font-size:15px;color:var(--muted)">הכוס היא לא גודל מוחלט אלא <b>הפרש</b> בין שתי המדידות. D על היקף 65 הוא שד קטן בהרבה מ־D על היקף 100.</p>
+    </div>
+    <div class="panel">
+      <div class="sizes">
+        <div class="size"><div class="sys">אירופה (ס"מ)</div><div class="val" id="sEU"></div></div>
+        <div class="size"><div class="sys">בריטניה/ארה"ב, המרה רגילה</div><div class="val" id="sConv"></div></div>
+        <div class="size warn"><div class="sys">שיטת "+4" הישנה</div><div class="val" id="sOld"></div></div>
+        <div class="size"><div class="sys">מדידה ישירה באינץ'</div><div class="val" id="sUK"></div></div>
+      </div>
+      <p style="margin:0 0 6px">מידות "אחיות" (אותו נפח כוס, היקף אחר):</p>
+      <p class="sister" id="sister"></p>
+      <p id="fitMsg" style="font-size:15px;color:#4f433e"></p>
+      <button class="cta" id="toSim">הכניסו את הגודל הזה לסימולטור ↑</button>
+    </div>
+  </div>
+</div></section>
+
+<!-- ======================= TODAY ======================= -->
+<section id="today"><div class="wrap">
+  <h2>מה קורה היום</h2>
+  <p class="sub">החזייה עברה בעשור האחרון מעבר מ"להיראות" ל"להרגיש": פחות קשתיות וריפוד, יותר בחירה, ויותר נשים שמוותרות עליה, לפחות חלק מהזמן.</p>
+  <div class="stats">
+    <div class="stat"><div class="n">26–40</div><p>מיליארד דולר בשנה: הערכות שוק החזיות העולמי ל־2025. הפער נובע מהגדרות שונות של "שוק".</p></div>
+    <div class="stat"><div class="n">64–85%</div><p>מהנשים לובשות מידה לא נכונה, לפי סקרים ומחקרים שונים. במחקר קליני אחד: כל 102 המטופלות.</p></div>
+    <div class="stat"><div class="n">3% → 7%</div><p>נשים בצרפת שכמעט לא לובשות חזייה, לפני הסגר ואחריו (Ifop, 2020). בקרב צעירות מתחת ל־25: 18%.</p></div>
+    <div class="stat"><div class="n">34%</div><p>מהנשים בבריטניה אמרו שהסגר היה הזדמנות לוותר על החזייה (YouGov, 2020).</p></div>
+    <div class="stat"><div class="n">17%</div><p>מהנשים אמרו שהשד הוא מחסום לפעילות גופנית: אין חזיית ספורט מתאימה, ומבוכה מהתנועה.</p></div>
+    <div class="stat"><div class="n">36–74%</div><p>ההפחתה בתנועת השד ב־98 חזיות ספורט שנבדקו. 31% מהחזיות שנמכרו כ"תמיכה גבוהה" לא עמדו בזה.</p></div>
+  </div>
+  <div class="trends">
+    <div><h3>מנוחות לנוחות</h3><p>ברלטים, חזיות בלי קשתית ובלי ריפוד, ובדים נמתחים תפסו נתח גדול. הקורונה האיצה מגמה שהתחילה לפני כן.</p></div>
+    <div><h3>חזיית הספורט כבגד עליון</h3><p>מאז 1999 ובמיוחד בעשור האחרון, חזיית ספורט היא גם בגד שלובשים בחוץ. התחום הזה צומח מהר יותר משאר השוק.</p></div>
+    <div><h3>מידות כוללות</h3><p>מותגים חדשים בנו את עצמם סביב מגוון גופים ומידות רחב, בתגובה לדימוי הצר של שנות ה־2000. גם המותגים הוותיקים שינו כיוון.</p></div>
+    <div><h3>הוויכוח על הפטמה</h3><p>תנועות כמו Free the Nipple מערערות על הנורמה שגוף אישה חשוף "מיני" וגוף גבר לא. בפועל, בהרבה מקומות עבודה ובתי ספר עדיין מצופה מנשים ללבוש חזייה, גם כשזה לא כתוב.</p></div>
+    <div><h3>המדע ממשיך</h3><p>מחקר מ־2025 מפורטסמות הראה שעצירה מוחלטת של התנועה לא בהכרח טובה: היא עלולה להעביר עומס לעמוד השדרה. המטרה היא תמיכה נכונה, לא קיבוע.</p></div>
+    <div><h3>אז למה בכל זאת?</h3><p>היום זו יותר בחירה מבעבר: בפעילות גופנית יש סיבה פיזיקלית ברורה. בשאר הזמן, זו שאלה של נוחות אישית, מראה רצוי, ונורמות שכל אחת מחליטה כמה להתחשב בהן.</p></div>
+  </div>
+</div></section>
+
+<section id="sources" class="sources"><div class="wrap">
+  <h2>מקורות</h2>
+  <ol>
+    <li>McGhee, Steele ואחרים, Research Group in Breast Health, University of Portsmouth: <a href="https://www.port.ac.uk/research/research-groups-and-centres/research-group-in-breast-health">דף הקבוצה</a>.</li>
+    <li>Scurr ואחרים, השפעת מאפייני חזיות ספורט על ביצועיהן, 98 חזיות (2020): <a href="https://pubmed.ncbi.nlm.nih.gov/32981459/">PubMed 32981459</a>.</li>
+    <li>תזוזת שד בשלושה ממדים בהליכה וריצה, עם וללא תמיכה (4.2 ס"מ בהליכה, 15.2 ס"מ בריצה): <a href="https://researchportal.port.ac.uk/en/publications/supported-and-unsupported-breast-displacement-in-three-dimensions/">Portsmouth research portal</a>.</li>
+    <li>מסלול "שמונה" של השד בריצה: <a href="https://researchportal.port.ac.uk/en/publications/breast-displacement-in-three-dimensions-during-the-walking-and-ru/">Portsmouth research portal</a>.</li>
+    <li>עומס על עמוד השדרה כשמקטינים יותר מדי את תנועת השד (2025): <a href="https://port.ac.uk/news-events-and-blogs/news/hold-up-are-high-support-bras-bad-for-the-back">University of Portsmouth</a>.</li>
+    <li>Burnett ואחרים, השד כמחסום לפעילות גופנית (17%): <a href="https://pubmed.ncbi.nlm.nih.gov/24905581/">PubMed 24905581</a>.</li>
+    <li>Chen ואחרים, חזייה וסיכון לסרטן שד, מחקר מקרה-ביקורת (2014): <a href="https://pubmed.ncbi.nlm.nih.gov/25192706/">PubMed 25192706</a>, <a href="https://fredhutch.org/en/news/center-news/2014/09/Bras-dont-cause-breast-cancer-hutch-study.html">Fred Hutch</a>.</li>
+    <li>Rinker ואחרים, גורמי סיכון לצניחת שד (2010): <a href="https://ncbi.nlm.nih.gov/pubmed/20354434">PubMed 20354434</a>.</li>
+    <li>על המחקר של Rouillon שלא פורסם: <a href="https://www.mcgill.ca/oss/article/you-asked/does-wearing-bra-make-your-breasts-sag">McGill Office for Science and Society</a>.</li>
+    <li>התאמת חזייה במטופלות לפני הקטנת חזה (2003): <a href="https://pubmed.ncbi.nlm.nih.gov/12859918/">PubMed 12859918</a>.</li>
+    <li>החזיות מטירת לנגברג: <a href="https://www.uibk.ac.at/ipoint/news/2012/buestenhalter-aus-dem-mittelalter.html.en">University of Innsbruck</a>, <a href="https://www.smithsonianmag.com/legacy_blog/the-bra-is-500-years-older-than-we-thought/">Smithsonian</a>.</li>
+    <li>מלחמת העולם הראשונה, הפלדה של המחוכים ופטנט מרי פלפס ג'ייקוב: <a href="https://www.npr.org/2014/08/05/337860700/bra-history-how-a-war-shortage-reshaped-modern-shapewear">NPR</a>, <a href="https://www.history.com/articles/world-war-i-women-corset">History.com</a>, <a href="https://lemelson.mit.edu/resources/mary-jacob">Lemelson-MIT</a>.</li>
+    <li>סקר Ifop על צרפתיות בסגר: <a href="https://en.wikipedia.org/wiki/Bralessness">Wikipedia: Bralessness</a>. סקר YouGov: <a href="https://yougov.com/en-gb/articles/34315-brits-ditching-bras-showering-less-lockdown">YouGov</a>.</li>
+    <li>הערכות גודל שוק: <a href="https://www.mordorintelligence.com/industry-reports/bra-market">Mordor Intelligence</a>, <a href="https://www.persistencemarketresearch.com/market-research/bra-market.asp">Persistence Market Research</a>.</li>
+    <li>היסטוריה כללית: <a href="https://en.wikipedia.org/wiki/Bra">Wikipedia: Bra</a>, <a href="https://en.wikipedia.org/wiki/History_of_bras">History of bras</a>.</li>
+  </ol>
+</div></section>
+
+<footer><div class="wrap">נכתב בדצמבר 2026. סימולטור: מודל מסה-קפיץ-משכך פשוט, מכויל לנתוני מעבדה, לא כלי רפואי.</div></footer>
+
+<script src="sim.js"></script>
+<script>
+(() => {
+const S = window.BraSim;
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 1) => x.toFixed(d).replace(/\.0$/, '');
+
+/* ===================== SIMULATOR ===================== */
+const state = { cup: 'D', activity: 'jog', bra: 'none', fit: 1, minutes: 0 };
+let res = null, base = null, t0 = performance.now();
+
+function buildSeg(el, items, key) {
+  for (const [id, label] of items) {
+    const b = document.createElement('button');
+    b.textContent = label; b.dataset.id = id;
+    b.onclick = () => { state[key] = id; refresh(); };
+    el.appendChild(b);
+  }
+}
+buildSeg($('act'), Object.entries(S.ACTIVITIES).map(([k, v]) => [k, v.label]), 'activity');
+buildSeg($('bra'), Object.entries(S.BRAS).map(([k, v]) => [k, v.label]), 'bra');
+
+$('cup').oninput = e => { state.cup = S.CUPS[+e.target.value].id; refresh(); };
+$('fit').oninput = e => { state.fit = +e.target.value; refresh(); };
+$('min').oninput = e => { state.minutes = +e.target.value; refresh(); };
+
+function refresh() {
+  for (const b of $('act').children) b.classList.toggle('on', b.dataset.id === state.activity);
+  for (const b of $('bra').children) b.classList.toggle('on', b.dataset.id === state.bra);
+  const cup = S.CUPS.find(c => c.id === state.cup);
+  $('cup').value = S.CUPS.indexOf(cup);
+  $('cupOut').textContent = cup.id;
+  $('massOut').textContent = `מסה משוערת: כ־${Math.round(cup.mass * 1000)} גרם לשד (בהיקף 75 בערך; קירוב גס)`;
+  $('fitOut').textContent = state.fit > .9 ? 'מדויקת' : state.fit > .6 ? 'סבירה' : state.fit > .3 ? 'גרועה' : 'לא מתאימה בכלל';
+  $('minOut').textContent = state.minutes;
+  res = S.simulate(state);
+  base = S.simulate({ ...state, bra: 'none' });
+  const still = state.activity === 'stand';
+  $('mP2p').textContent = still ? '0 ס"מ' : fmt(res.p2p * 100) + ' ס"מ';
+  $('mP2pD').textContent = still ? '' : `בלי חזייה: ${fmt(base.p2p * 100)} ס"מ`;
+  const red = still || state.bra === 'none' ? 0 : 1 - res.p2p / base.p2p;
+  $('mRed').textContent = Math.round(red * 100) + '%';
+  $('mRedBar').style.width = Math.max(0, red * 100) + '%';
+  $('mVel').textContent = still ? '0' : fmt(res.vmax, 2) + ' מ\'/ש';
+  $('mF').textContent = fmt(res.forceN, 1) + ' N';
+  $('mFD').textContent = still ? 'משקל השד בלבד' : `פי ${fmt(res.forceRatio, 1)} ממשקל השד`;
+  $('insight').innerHTML = insight(red, still);
+}
+
+function insight(red, still) {
+  const s = state;
+  if (still) return `בעמידה אין תנועה, ונשאר רק משקל: כ־${fmt(res.mass * 9.81, 1)} ניוטון לשד. חזייה מעבירה חלק מהמשקל הזה מהעור ומרצועות קופר אל הכתפיים והגב. ${s.bra === 'none' ? '' : `במודל, החזייה שנבחרה נושאת כ־${Math.round(res.share * 100)}% מהעומס.`} לחזה קטן זה כמעט זניח, לחזה גדול זה הבדל מורגש.`;
+  if (s.bra === 'none') return `בלי תמיכה, השד כמעט "עומד במקום" באוויר בזמן שהגו עולה ויורד מתחתיו, ולכן התנועה היחסית קרובה לתנועת הגו עצמו. במחקרים, תזוזת שד לא נתמך בריצה הגיעה ל־15 ס"מ בכל הכיוונים, ורוב הנשים שרצות מדווחות על כאב בתנאים כאלה. נסו להחליף לחזיית ספורט.`;
+  if (s.fit < .5) return `חזייה לא מתאימה מאבדת הרבה מהיעילות שלה: כאן היא מפחיתה רק ${Math.round(red * 100)}% מהתנועה. זו אחת הסיבות שחוקרי פורטסמות מתעקשים על התאמה, לא רק על דגם.`;
+  if (s.bra === 'everyday') return `חזייה יומיומית לא נבנתה לריצה: היא מפחיתה כאן ${Math.round(red * 100)}% מהתנועה. במדידות במעבדה, חזייה רגילה הפחיתה תזוזה אנכית מכ־7.8 ס"מ לכ־5.1, וחזיית ספורט לכ־4.`;
+  if (s.minutes >= 30) return `אחרי ${s.minutes} דקות הבד נמתח וחלק מהתמיכה הולך לאיבוד. גם חזיית ספורט טובה "מתעייפת" במהלך ריצה ארוכה.`;
+  if (red > .7) return `תמיכה גבוהה: הפחתה של ${Math.round(red * 100)}%. מעניין: מחקר מ־2025 מצא שעצירה מוחלטת של התנועה עלולה להגביר עומס על עמוד השדרה, כלומר "יותר הדוק" אינו תמיד "יותר טוב".`;
+  return `הפחתה של ${Math.round(red * 100)}%. במחקר של 98 חזיות ספורט הטווח היה 36% עד 74%. עטיפה (כוס נפרדת לכל שד), ריפוד, ניילון, רצועה תחתונה מתכווננת וצווארון גבוה הם המאפיינים שנמצאו קשורים לתמיכה טובה יותר.`;
+}
+
+// ---- drawing ----
+function setupCanvas(c) {
+  const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight || +c.getAttribute('height');
+  c.width = w * r; c.height = h * r; const ctx = c.getContext('2d'); ctx.setTransform(r, 0, 0, r, 0, 0);
+  return { ctx, w, h };
+}
+let B = setupCanvas($('body')), T = setupCanvas($('trace'));
+addEventListener('resize', () => { B = setupCanvas($('body')); T = setupCanvas($('trace')); });
+
+// כדי לצייר בזמן אמת נשתמש בעקבה המחושבת (2 שניות, מחזורית)
+function sample(r, t) {
+  const tr = r.trace, period = tr[tr.length - 1][0];
+  const tt = t % period; let i = Math.min(tr.length - 1, Math.floor(tt / period * (tr.length - 1)));
+  return tr[i];
+}
+
+function drawBody(t) {
+  const { ctx, w, h } = B; ctx.clearRect(0, 0, w, h);
+  const still = state.activity === 'stand';
+  const s = still ? [0, 0, 0] : sample(res, t);
+  const sb = still ? [0, 0, 0] : sample(base, t);
+  const px = 900;                    // פיקסלים למטר (קנה מידה מוגזם מעט)
+  const ty = -s[2] * px;            // הגו
+  const cx = w * .55, cy = h * .56 + ty;
+  const mass = res.mass;
+  const R = 26 + 34 * Math.sqrt(mass / 1.5);
+  const sagPx = Math.min(res.sag * px * .55, 40);
+  // צל קרקע
+  ctx.fillStyle = 'rgba(0,0,0,.06)'; ctx.beginPath(); ctx.ellipse(cx - 30, h - 14, 70, 7, 0, 0, 7); ctx.fill();
+  // גו (פרופיל צד מופשט)
+  ctx.fillStyle = '#ead7c8'; ctx.strokeStyle = '#c8a993'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 10, cy - 150); ctx.quadraticCurveTo(cx + 6, cy - 110, cx + 4, cy - 60);
+  ctx.lineTo(cx + 2, cy + 125); ctx.lineTo(cx - 80, cy + 125);
+  ctx.quadraticCurveTo(cx - 92, cy, cx - 70, cy - 110); ctx.quadraticCurveTo(cx - 60, cy - 145, cx - 30, cy - 150);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // ראש
+  ctx.beginPath(); ctx.arc(cx - 30, cy - 176, 26, 0, 7); ctx.fill(); ctx.stroke();
+  // רוח רפאים: בלי חזייה
+  if (state.bra !== 'none' && !still) {
+    const by = cy - 20 + sagPx * 1.0 - sb[1] * px * 1.4;
+    drawBreast(ctx, cx + 2, by, R, 'rgba(201,183,170,.45)', 'rgba(150,130,120,.6)', true);
+  }
+  const yy = cy - 20 + sagPx * (state.bra === 'none' ? 1 : .55) - s[1] * px * 1.4;
+  const bra = state.bra !== 'none';
+  drawBreast(ctx, cx + 2, yy, R, bra ? '#e4c3b2' : '#ead7c8', '#c8a993', false);
+  if (bra) drawBra(ctx, cx + 2, yy, R);
+  // סקאלה
+  ctx.fillStyle = '#76665f'; ctx.font = '12px Heebo'; ctx.textAlign = 'right';
+  ctx.fillText('מבט מהצד (התנועה מוגדלת מעט)', w - 10, 18);
+}
+function drawBreast(ctx, x, y, R, fill, stroke, dash) {
+  ctx.save(); ctx.setLineDash(dash ? [4, 4] : []);
+  ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y - R * 1.1);
+  ctx.bezierCurveTo(x + R * .9, y - R * .6, x + R * 1.25, y + R * .55, x + R * .45, y + R * .95);
+  ctx.quadraticCurveTo(x + R * .1, y + R * 1.1, x, y + R * .9);
+  ctx.fill(); ctx.stroke(); ctx.restore();
+}
+function drawBra(ctx, x, y, R) {
+  ctx.save(); ctx.strokeStyle = '#b5476a'; ctx.lineWidth = state.bra === 'everyday' ? 3 : 6;
+  ctx.beginPath();
+  ctx.moveTo(x + R * .2, y - R * .95);
+  ctx.bezierCurveTo(x + R * .95, y - R * .45, x + R * 1.25, y + R * .55, x + R * .45, y + R * .95);
+  ctx.quadraticCurveTo(x + R * .1, y + R * 1.1, x, y + R * .9);
+  ctx.stroke();
+  ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + R * .2, y - R * .95); ctx.lineTo(x - 18, y - 120 - R * .2); ctx.stroke();
+  ctx.restore();
+}
+
+function drawTrace(t) {
+  const { ctx, w, h } = T; ctx.clearRect(0, 0, w, h);
+  const pad = 30, mid = h / 2, scale = (h / 2 - pad) / 0.1; // ±10 ס"מ
+  ctx.strokeStyle = '#efe3d7'; ctx.lineWidth = 1; ctx.fillStyle = '#76665f'; ctx.font = '12px Heebo'; ctx.textAlign = 'left';
+  for (const cm of [-10, -5, 0, 5, 10]) {
+    const y = mid - cm / 100 * scale; ctx.beginPath(); ctx.moveTo(34, y); ctx.lineTo(w - 8, y); ctx.stroke();
+    ctx.fillText((cm > 0 ? '+' : '') + cm, 6, y + 4);
+  }
+  ctx.textAlign = 'right'; ctx.fillText('תנועה אנכית (ס"מ) לאורך שתי שניות', w - 10, 18);
+  if (state.activity === 'stand') { ctx.textAlign = 'center'; ctx.fillText('בעמידה אין תנודות', w / 2, mid - 10); return; }
+  const line = (r, idx, color, lw) => {
+    const tr = r.trace, period = tr[tr.length - 1][0];
+    ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath();
+    tr.forEach((p, i) => { const X = 34 + (w - 42) * (p[0] / period); const Y = mid - p[idx] * scale; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+    ctx.stroke();
+  };
+  line(res, 2, 'rgba(47,127,134,.55)', 1.5);
+  if (state.bra !== 'none') line(base, 1, '#c9b7aa', 2);
+  line(res, 1, '#b5476a', 2.5);
+  const period = res.trace[res.trace.length - 1][0];
+  const X = 34 + (w - 42) * ((t % period) / period);
+  ctx.strokeStyle = 'rgba(42,34,32,.25)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X, pad); ctx.lineTo(X, h - pad); ctx.stroke();
+}
+
+function loop(now) {
+  const t = Math.max(0, now - t0) / 1000 * 0.5; // הילוך איטי פי 2
+  drawBody(t); drawTrace(t);
+  requestAnimationFrame(loop);
+}
+refresh(); requestAnimationFrame(loop);
+
+/* ===================== TIMELINE ===================== */
+const EVENTS = [
+  ['כ־1600 לפנה"ס', 'support', 'כרתים המינואית', 'פסלוני "אלת הנחשים" מראים בגד צמוד שמרים את השדיים ומשאיר אותם חשופים. התמיכה כאן משרתת הבלטה, לא הסתרה. זו תזכורת שהקשר בין חזייה לצניעות הוא מאוחר.'],
+  ['יוון ורומא', 'support', 'אפודסמוס, סטרופיון ופסקיה', 'נשים כרכו רצועות בד או עור סביב החזה, לעתים כדי להקטין אותו (שד גדול נחשב לא אסתטי או "ברברי"), לעתים לספורט. בפסיפס בווילה רומנה דל קזאלה בסיציליה (המאה ה־4 לספירה) נראות נשים מתעמלות בבגד שנראה כמו ביקיני.'],
+  ['1440–1485', 'support', 'הגילוי בטירת לנגברג', 'בשנת 2008, בשיפוץ טירה באוסטריה, נמצא בחלל סגור מצבור פסולת מהמאה ה־15 ובו ארבעה בגדי פשתן עם כוסות נפרדות, מעוטרים בתחרה. הגילוי, שפורסם ב־2012, הקדים את "המצאת החזייה" בכ־500 שנה.'],
+  ['המאות ה־16 עד ה־19', 'fashion', 'עידן המחוך', 'המחוך (stays, corset) עיצב את כל הגו: מתיחה, הצרה, הרמה. הוא היה סמל מעמד וגם נורמה מוסרית: אישה "רפויה" נחשבה מרושלת. רופאים ורפורמיסטים התריעו על הנזקים כבר במאה ה־19.'],
+  ['1889', 'tech', 'הרמיני קדול חוצה את המחוך', 'לפי המסורת, הפריזאית הרמיני קדול הציגה ב־1889 בגד בשני חלקים: מחוך לגו ו"corselet-gorge" שתומך בשדיים מהכתפיים. החלק העליון נמכר בהמשך לבד. החברה שלה קיימת עד היום.'],
+  ['1907', 'fashion', 'המילה "brassiere"', 'המגזין Vogue משתמש במילה. בצרפתית bras היא "זרוע", ו־brassière הייתה במקור חולצת ילדים או חזייה צבאית. הצרפתים עצמם אומרים soutien-gorge, "תומך גרון".'],
+  ['1914', 'tech', 'פטנט לחזייה בלי גב', 'מרי פלפס ג\'ייקוב, אשת חברה ניו־יורקית, תפרה ב־1913 שתי מטפחות משי וסרט כי המחוך בלט מתחת לשמלת ערב. היא רשמה פטנט ב־1914 ומכרה אותו לחברת Warner תמורת 1,500 דולר. מאוחר יותר נודעה בשם קארס קרוסבי.'],
+  ['1917', 'society', 'המלחמה הורגת את המחוך', 'ועדת תעשיות המלחמה של ארה"ב ביקשה מנשים להפסיק לקנות מחוכים עם שלד מתכת. ההערכה: כ־28,000 טון פלדה התפנו, מספיק לספינות מלחמה. במקביל נשים נכנסו לעבודה במפעלים, ומחוך לא התאים לזה.'],
+  ['שנות ה־20', 'fashion', 'הפלאפר משטיחה', 'הצללית האופנתית הייתה נערית וישרה. נשים לבשו רצועות ששיטחו את החזה. איידה רוזנטל ושותפיה ייסדו את Maidenform (1922) ברעיון הפוך: חזייה שמעצבת ומבליטה במקום להשטיח.'],
+  ['1932–1935', 'tech', 'אותיות לכוסות', 'יצרנים אמריקאים (S.H. Camp ואחריה Warner) הכניסו מידות כוס באותיות A עד D. זו הלידה של שיטת המידות שמבלבלת עד היום, כי הכוס היא הפרש ולא נפח קבוע.'],
+  ['שנות ה־40–50', 'fashion', 'חזיית הטיל', 'תפירה ספירלית יצרה כוס מחודדת, "bullet bra", שנישאה תחת סוודרים צמודים. קשתית מתכת וחומרים סינתטיים (ניילון, לייקרה מ־1958) הפכו לסטנדרט. פרסומות Maidenform "חלמתי ש..." (מ־1949) רצו 20 שנה.'],
+  ['1968', 'society', 'מיתוס "שורפות החזיות"', 'בהפגנה נגד תחרות מיס אמריקה באטלנטיק סיטי, פמיניסטיות זרקו חזיות, מחוכים ונעלי עקב ל"פח חופש". שום דבר לא נשרף בפועל, אבל עיתונאי השווה לשריפת צווי גיוס והכינוי "bra burners" נדבק לתנועה כולה.'],
+  ['1977', 'support', 'חזיית הספורט הראשונה', 'ליסה לינדל, היידה מילר ופולי סמית, רצות מוורמונט, תפרו שני מגיני מפשעה לגברים ויצרו את ה־Jogbra. אחד מהעותקים הראשונים מוצג במוזיאון סמיתסוניאן. בפעם הראשונה החזייה עוצבה מתוך הפיזיקה של התנועה.'],
+  ['1977', 'fashion', 'חזייה כפנטזיה', 'Victoria\'s Secret נוסדה בסן פרנסיסקו, ובהמשך הפכה את החזייה למוצר של מיניות ומופע. המופע השנתי שלה בוטל ב־2019 אחרי ביקורת על דימוי גוף צר.'],
+  ['1994', 'fashion', 'הוונדרברה', 'חזיית הפוש־אפ, שנמכרה בקנדה מאז שנות ה־60, הושקה מחדש בבריטניה ובארה"ב עם קמפיין "Hello Boys". השד המורם והמודגש הפך לאידיאל של העשור.'],
+  ['1999', 'society', 'חזיית ספורט על המגרש', 'ברנדי צ\'סטיין הורידה חולצה אחרי הפנדל המכריע בגמר מונדיאל הנשים. התמונה שלה בחזיית ספורט הפכה לאייקון, והחזייה התחילה להיראות כבגד עליון לגיטימי.'],
+  ['2007–2010', 'support', 'מסלול השמונה', 'קבוצת המחקר לבריאות השד בפורטסמות (ג\'ואנה סקר) מדדה לראשונה בתלת־ממד: השד זז למעלה־למטה, ימינה־שמאלה וקדימה־אחורה, במסלול דמוי 8. בריצה ללא תמיכה, עד כ־15 ס"מ.'],
+  ['2013', 'society', '"החזייה היא צורך מזויף"', 'כלי תקשורת בעולם דיווחו שחוקר צרפתי, ז\'אן־דני רויון, מצא שנשים בלי חזייה "מתרוממות". המחקר מעולם לא פורסם בכתב עת מבוקר, אבל הכותרת חיה עד היום.'],
+  ['2014', 'society', 'Free the Nipple ופרסום מחקר הסרטן', 'הסרט של לינה אסקו הפך לתנועה נגד צנזורת גוף נשי ברשתות. באותה שנה מחקר של 1,513 נשים בסיאטל לא מצא שום קשר בין חזייה לסרטן שד, וסגר מיתוס בן 20 שנה.'],
+  ['2016–2019', 'fashion', 'הברלט מנצח', 'חזיות רכות בלי קשתית ובלי ריפוד, ומותגים חדשים עם מגוון גופים ומידות, כרסמו בשליטה של הפוש־אפ. השוק עבר ממראה לנוחות.'],
+  ['2020', 'society', 'הסגר', 'כשהמבט החיצוני נעלם, חזיות ירדו. בצרפת שיעור הנשים שכמעט לא לובשות חזייה עלה מ־3% ל־7%, ובקרב צעירות ל־18%. בבריטניה 34% אמרו שהסגר היה הזדמנות לוותר עליה. הנתון הזה מראה כמה מהסיבה היא חברתית.'],
+  ['2020', 'support', '98 חזיות ספורט במעבדה', 'בדיקה שיטתית בפורטסמות: ההפחתה בתנועה נעה בין 36% ל־74%, ורק 69% מהחזיות ששווקו כ"תמיכה גבוהה" באמת סיפקו אותה.'],
+  ['2025', 'support', 'יותר מדי תמיכה?', 'מחקר חדש מפורטסמות: כשהחזייה עוצרת כמעט לגמרי את תנועת השד, הגוף מפצה ועומס עובר לעמוד השדרה. המטרה המדעית זזה מ"מינימום תנועה" ל"תנועה נכונה".'],
+];
+const CAT = { support: 'תמיכה וגוף', fashion: 'אופנה', tech: 'המצאות', society: 'חברה' };
+const tl = $('tl');
+for (const [yr, c, title, more] of EVENTS) {
+  const d = document.createElement('div');
+  d.className = `ev-item c-${c}`; d.dataset.c = c;
+  d.innerHTML = `<div class="yr">${yr}<span class="tag">${CAT[c]}</span></div><h3>${title}</h3><div class="more">${more}</div>`;
+  d.onclick = () => d.classList.toggle('open');
+  tl.appendChild(d);
+}
+$('chips').onclick = e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  for (const x of $('chips').children) x.classList.toggle('on', x === b);
+  for (const it of tl.children) it.classList.toggle('hide', b.dataset.c !== 'all' && it.dataset.c !== b.dataset.c);
+};
+
+/* ===================== MYTHS ===================== */
+const MYTHS = [
+  ['חזייה גורמת לסרטן שד', 'false', 'מיתוס', 'הרעיון (מספר מ־1995) היה שחזייה חוסמת ניקוז לימפה. מחקר של 1,513 נשים ב־2014 בדק גודל כוס, שעות ביום, קשתית וגיל התחלה: אף אחד מהם לא היה קשור לסיכון. גם אין לזה מנגנון ביולוגי מבוסס.'],
+  ['בלי חזייה השדיים צונחים', 'unclear', 'לא הוכח', 'אין מחקר ארוך טווח טוב שמראה את זה, לכאן או לכאן. מה שכן נמצא קשור לצניחה: גיל, מספר הריונות, עישון, BMI גבוה, כוס גדולה וירידה גדולה במשקל. ההנקה עצמה לא נמצאה גורם סיכון.'],
+  ['חזייה דווקא גורמת לצניחה', 'unclear', 'לא הוכח', 'זו הטענה של ז\'אן־דני רויון (7 מ"מ "הרמה" בשנה בלי חזייה). המחקר לא פורסם, מספר המשתתפות משתנה בין דיווחים, והוא עצמו אמר שהמדגם לא מייצג. מעניין, לא ראיה.'],
+  ['בריצה, חזיית ספורט מפחיתה כאב', 'true', 'עובדה', 'זה התחום שבו הראיות הכי חזקות. תנועת שד גדולה קשורה לכאב, וחזיית ספורט מתאימה מקטינה את התנועה ב־36% עד 74%. כ־17% מהנשים אומרות שהשד מפריע להן לעשות ספורט.'],
+  ['רוב הנשים לובשות מידה לא נכונה', 'true', 'כנראה נכון', 'כל המחקרים מראים רוב, אבל המספר משתנה (64% עד 85% ויותר) ותלוי במי נבדק ואיך. במחקר על 102 נשים לפני ניתוח הקטנת חזה, אף אחת לא לבשה את המידה הנכונה: היקף גדול מדי, וכוס קטנה בממוצע בשלוש מידות.'],
+  ['פמיניסטיות שרפו חזיות ב־1968', 'false', 'מיתוס', 'בהפגנה נגד מיס אמריקה החזיות נזרקו לפח, לא נשרפו. היה אפילו תכנון להצית ואישור לא ניתן. "שורפות החזיות" הוא כינוי עיתונאי שנדבק.'],
+  ['קשתית מתכת מזיקה', 'false', 'אין ראיות', 'אין ראיות שקשתית גורמת לבעיה רפואית. היא כן יכולה ללחוץ ולכאוב כשהמידה לא נכונה, ואז הבעיה היא ההתאמה.'],
+  ['לישון עם חזייה זה מזיק (או מועיל)', 'unclear', 'אין ראיות', 'לא נמצאו מחקרים שמראים נזק או תועלת. זה עניין של נוחות. יש נשים, בעיקר עם חזה גדול או בזמן הנקה, שנוח להן יותר עם תמיכה רכה בלילה.'],
+];
+let answered = 0, right = 0;
+const ml = $('mythList');
+MYTHS.forEach(([q, truth, label, text]) => {
+  const d = document.createElement('div'); d.className = 'myth';
+  const cls = truth === 'true' ? 'v-true' : truth === 'false' ? 'v-false' : 'v-unclear';
+  d.innerHTML = `<h3>${q}</h3><div class="btns"><button data-g="true">עובדה</button><button data-g="false">מיתוס</button><button data-g="unclear">לא ברור</button></div>
+    <div class="verdict"><span class="v-badge ${cls}">${label}</span><br>${text}</div>`;
+  d.querySelector('.btns').onclick = e => {
+    const b = e.target.closest('button'); if (!b || d.classList.contains('done')) return;
+    b.classList.add('picked'); d.classList.add('done'); answered++; if (b.dataset.g === truth) right++;
+    $('score').textContent = `צדקתם ב־${right} מתוך ${answered}`;
+  };
+  ml.appendChild(d);
+});
+
+/* ===================== FIT ===================== */
+const EU_CUPS = ['AA', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
+const UK_CUPS = ['AA', 'A', 'B', 'C', 'D', 'DD', 'E', 'F', 'FF', 'G', 'GG', 'H', 'HH', 'J', 'JJ', 'K'];
+function fit() {
+  const ub = +$('ub').value; let bust = +$('bust').value;
+  if (bust < ub + 8) { bust = ub + 8; $('bust').value = bust; }
+  $('ubOut').textContent = ub + ' ס"מ'; $('bOut').textContent = bust + ' ס"מ';
+  const diff = bust - ub;
+  // אירופה: היקף בעיגול ל־5, כוס כל 2 ס"מ החל מ־12–14 = A
+  const band = Math.round(ub / 5) * 5;
+  const ci = Math.max(0, Math.min(EU_CUPS.length - 1, Math.floor((diff - 10) / 2)));
+  const eu = band + EU_CUPS[ci];
+  // המרה רגילה מאירופה: 70=32, 75=34; מ־E האותיות מתפצלות
+  const CONV = ['AA', 'A', 'B', 'C', 'D', 'DD', 'E', 'F', 'FF', 'G', 'GG', 'H'];
+  const conv = (32 + (band - 70) / 2.5) + CONV[ci];
+  // מדידה ישירה (קהילות התאמה): היקף באינץ' בעיגול לזוגי, כוס = הפרש באינץ'
+  const ubIn = ub / 2.54, bIn = bust / 2.54;
+  const ukBand = Math.round(ubIn / 2) * 2;
+  const ukIdx = Math.max(0, Math.min(UK_CUPS.length - 1, Math.round(bIn - ukBand)));
+  const uk = ukBand + UK_CUPS[ukIdx];
+  // השיטה הישנה: +4 (או +5 לאי־זוגי)
+  let oldBand = Math.round(ubIn); oldBand += oldBand % 2 ? 5 : 4;
+  const oldIdx = Math.max(0, Math.min(UK_CUPS.length - 1, Math.round(bIn - oldBand)));
+  const old = oldBand + UK_CUPS[oldIdx];
+  $('sEU').textContent = eu; $('sConv').textContent = conv; $('sUK').textContent = uk; $('sOld').textContent = old;
+  const sis = [];
+  for (let k = -2; k <= 2; k++) { const i = ci - k; if (i >= 0 && i < EU_CUPS.length) sis.push((band + 5 * k) + EU_CUPS[i]); }
+  $('sister').textContent = sis.join('  ·  ');
+  $('fitMsg').innerHTML = `אותו גוף, ארבע תשובות. שיטת "+4" נולדה כשהרצועות לא נמתחו; עם בדים גמישים היא נוטה לתת היקף רחב מדי וכוס קטנה מדי. כשהרצועה התחתונה רפויה היא עולה בגב, והמשקל עובר לכתפיות. לכן ההמלצה היום: להתחיל מההיקף מתחת לחזה, ולבדוק על הגוף, כי הרצועה התחתונה אמורה לשאת את רוב התמיכה.`;
+  // מיפוי לסימולטור: מסה לפי נפח כוס (כוס + היקף)
+  fit.simCup = S.CUPS[Math.max(0, Math.min(S.CUPS.length - 1, ci - 1 + Math.round((band - 75) / 10)))].id;
+}
+$('ub').oninput = fit; $('bust').oninput = fit; fit();
+$('toSim').onclick = () => { state.cup = fit.simCup; state.fit = 1; $('fit').value = 1; refresh(); location.hash = '#sim'; };
+})();
+</script>
+</body>
+</html>
