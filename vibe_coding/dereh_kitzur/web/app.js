@@ -297,7 +297,7 @@ function syncView() {
  *  to its handle on a phone. */
 function panelHidden() {
   if (window.innerWidth > 760) return document.body.classList.contains('panel-off');
-  return el('panel').getBoundingClientRect().height < 140;
+  return panelLow();
 }
 
 const canFly = () => typeof Explore !== 'undefined' && !!map && !el('explore').hidden;
@@ -2226,7 +2226,7 @@ async function formAction(act, btn) {
  * entirely while the tool is open, and the map has to be the thing you see.
  */
 function startPinning(it) {
-  document.documentElement.style.setProperty('--panel-h', '128px');
+  document.documentElement.style.setProperty('--panel-h', 'calc(128px + var(--safe))');
   setTimeout(() => { if (map) map.resize(); }, 60);
   Arrange.open(it);
 }
@@ -3711,9 +3711,43 @@ const Share = (() => {
  *  and shrinking it would move the list for no reason. */
 function collapsePanel() {
   if (window.innerWidth > 760) return;
-  if (el('panel').getBoundingClientRect().height < 140) return;
-  document.documentElement.style.setProperty('--panel-h', '96px');
+  if (panelLow()) return;
+  document.documentElement.style.setProperty('--panel-h', PANEL_LOW);
   setTimeout(() => { if (map) map.resize(); }, 260);
+}
+
+/* The list folded low: 96px of it, above whatever the phone keeps for itself
+ * at the bottom of the screen (the home bar, an Android's three buttons).
+ * Without the second term a phone with 48px of buttons showed the grip and
+ * half a title (1/12/2026). */
+const PANEL_LOW = 'calc(96px + var(--safe))';
+
+function safeBottom() {
+  return parseFloat(getComputedStyle(el('panel')).paddingBottom) || 0;
+}
+
+function panelLow() {
+  return el('panel').getBoundingClientRect().height < 140 + safeBottom();
+}
+
+/** The column of round buttons hangs off the top of the list, so a list
+ *  pulled high carries it up over the bar of buttons on top and, on a phone
+ *  whose page runs under its camera, under that too. When the strip of map
+ *  left between the bar and the list is shorter than the column, `map-slim`
+ *  on the body takes the column (and the legend) out; app.css has the rule
+ *  and the column's height, `--fab-col`. Watches the map and not the panel:
+ *  everything that moves the one resizes the other. */
+function watchMapRoom() {
+  const check = () => {
+    const mapEl = el('map'), bar = el('topbar');
+    const need = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fab-col')) || 316;
+    const top = bar && bar.offsetParent ? bar.getBoundingClientRect().bottom : 0;
+    const room = mapEl.getBoundingClientRect().bottom - top;
+    document.body.classList.toggle('map-slim', window.innerWidth < 860 && room < need + 6);
+  };
+  if (window.ResizeObserver) new ResizeObserver(check).observe(el('map'));
+  window.addEventListener('resize', check);
+  check();
 }
 
 function wireGrip() {
@@ -3727,8 +3761,12 @@ function wireGrip() {
   };
   const move = (y) => {
     if (!dragging) return;
-    const h = Math.min(window.innerHeight * 0.9,
-      Math.max(90, startH + (startY - y)));
+    // Up to the bar of buttons on top and no further: the bar is drawn over
+    // the list, and at 90% of the screen it covered the list's own title.
+    const bar = el('topbar');
+    const ceil = bar.offsetParent ? bar.getBoundingClientRect().bottom + 8 : 0;
+    const h = Math.min(window.innerHeight * 0.9, window.innerHeight - ceil,
+      Math.max(90 + safeBottom(), startH + (startY - y)));
     document.documentElement.style.setProperty('--panel-h', h + 'px');
   };
   const end = () => { dragging = false; if (map) map.resize(); };
@@ -3738,10 +3776,13 @@ function wireGrip() {
   grip.addEventListener('pointerup', end);
   grip.addEventListener('pointercancel', end);
   grip.addEventListener('click', () => {
-    const collapsed = el('panel').getBoundingClientRect().height < 140;
-    document.documentElement.style.setProperty('--panel-h', collapsed ? '45vh' : '96px');
+    // Up means back to the stylesheet's own height, which knows how much room
+    // the buttons need on this screen; 45vh here was written before it did.
+    if (panelLow()) document.documentElement.style.removeProperty('--panel-h');
+    else document.documentElement.style.setProperty('--panel-h', PANEL_LOW);
     setTimeout(() => { if (map) map.resize(); }, 260);
   });
+  watchMapRoom();
 }
 
 /* ---------- panel width (desktop) ----------

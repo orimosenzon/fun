@@ -30,3 +30,4 @@ web/data/objections.json
 # the copy here only serves ?local, and 4 MB a night would bloat this repo.
 web/data/marked.json
 marked_cron.log
+tests/devices/

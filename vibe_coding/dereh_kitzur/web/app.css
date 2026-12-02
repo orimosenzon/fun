@@ -17,7 +17,23 @@
   --st: env(safe-area-inset-top, 0px);
   --s-start: env(safe-area-inset-right, 0px);
   --s-end: env(safe-area-inset-left, 0px);
+  /* How far above the panel the column of round buttons reaches (the top of
+   * the flight button). Smaller on a short screen, where the column is
+   * packed tighter; see "short screens" under the floating buttons. */
+  --fab-col: 316px;
   font-family: system-ui, "Segoe UI", Rubik, Arial, sans-serif;
+}
+
+/* The list opens at 45% of the screen, but never so high that the column of
+ * buttons is pushed into the bar on top (1/12/2026): on an iPhone SE the two
+ * met, and on a phone whose page runs under the camera the bar is lower
+ * still. 74px is the bar and a breath under it. dvh and not vh, so that a
+ * browser's own address bar counts. */
+@supports (height: min(1dvh, 1px)) {
+  :root { --panel-h: max(150px, min(45dvh, calc(100dvh - var(--fab-col) - 74px - var(--st)))); }
+}
+@media (max-height: 700px) and (max-width: 859px) {
+  :root { --fab-col: 246px; }
 }
 
 * { box-sizing: border-box; }
@@ -45,6 +61,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* MapLibre's own corner controls, clear of the status bar like the rest. */
 .maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right { margin-top: var(--st); }
+/* And clear of a camera on the left, with the phone on its side. */
+.maplibregl-ctrl-top-left, .maplibregl-ctrl-bottom-left { margin-left: var(--s-end); }
 
 .maplibregl-ctrl-attrib { font-size: 10px; direction: ltr; }
 .maplibregl-ctrl-attrib-inner { direction: ltr; }
@@ -218,6 +236,26 @@ body.flying .photo-pin { display: none; }
 .fab-5 { bottom: calc(var(--panel-h) + 198px); }
 .fab-6 { bottom: calc(var(--panel-h) + 266px); }
 
+/* Short screens (an iPhone SE, a small Android inside a browser's bars): the
+ * same four groups, 8px apart and not 24, on 40px buttons. At full size the
+ * column is 310px tall and the map above a 45% list is about 300. */
+@media (max-height: 700px) and (max-width: 859px) {
+  .fab { width: 40px; height: 40px; bottom: calc(var(--panel-h) + 12px); }
+  .fab-2 { bottom: calc(var(--panel-h) + 60px); }
+  .fab-4 { bottom: calc(var(--panel-h) + 104px); }
+  .fab-5 { bottom: calc(var(--panel-h) + 152px); }
+  .fab-6 { bottom: calc(var(--panel-h) + 200px); }
+}
+
+/* The list pulled so high that the column no longer fits between it and the
+ * bar on top (app.js, watchMapRoom): the buttons step out rather than climb
+ * over the bar and under the camera. They are for the map, and there is
+ * hardly any map left to use them on. */
+@media (max-width: 859px) {
+  body.map-slim .fab, body.map-slim #craft, body.map-slim .view-pop,
+  body.map-slim .m3d-ctl, body.map-slim .legend { visibility: hidden; }
+}
+
 .fab svg { width: 22px; height: 22px; fill: #3c4a45; }
 .fab.on svg { fill: var(--accent); }
 
@@ -269,6 +307,10 @@ body.flying .photo-pin { display: none; }
   background: #fff;
   box-shadow: 0 1px 6px rgba(0, 0, 0, .3);
   transition: bottom .25s ease;
+}
+@media (max-height: 700px) and (max-width: 859px) {
+  #explore { width: 50px; height: 50px; margin: -5px; }
+  #craft { bottom: calc(var(--panel-h) + 189px); inset-inline-end: calc(39px + var(--s-end)); }
 }
 #craft svg { width: 17px; height: 17px; fill: #3c4a45; display: block; }
 #craft[hidden] { display: none; }
@@ -687,6 +729,8 @@ body.flying .photo-pin { display: none; }
   border-radius: 16px 16px 0 0;
   box-shadow: var(--shadow);
   padding-bottom: var(--safe);
+  /* A phone on its side has the camera at one end of the list. */
+  padding-inline: var(--s-start) var(--s-end);
   transition: height .25s ease;
 }
 
@@ -716,6 +760,10 @@ body.flying .photo-pin { display: none; }
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* A list folded low shows its first 76px and stops there. Unclipped, the
+   * rest spilled into the panel's bottom padding, which is the strip the
+   * phone's home bar is drawn on. */
+  overflow: hidden;
 }
 
 /* `display: flex` beats the hidden attribute's own display:none, so the two
@@ -1135,14 +1183,14 @@ span.act { cursor: default; }
   line-height: 1;
 }
 
-.lb-prev { inset-inline-start: 8px; }
-.lb-next { inset-inline-end: 8px; }
+.lb-prev { inset-inline-start: calc(8px + var(--s-start)); }
+.lb-next { inset-inline-end: calc(8px + var(--s-end)); }
 .lb-nav[hidden] { display: none; }
 
 .lb-cap {
   flex: none;
   margin: 0;
-  padding: 10px 16px calc(16px + var(--safe));
+  padding: 10px calc(16px + var(--s-end)) calc(16px + var(--safe)) calc(16px + var(--s-start));
   text-align: center;
   color: #dfe6e2;
   font-size: 13.5px;
@@ -1166,6 +1214,11 @@ span.act { cursor: default; }
     inset-inline-end: auto;
     width: var(--panel-w);
     height: 100%;
+    /* A phone on its side is this layout too. The list is on the right, where
+     * an iPhone has its camera or its home bar's twin, and runs the whole
+     * height of the screen, so under an Android's status bar as well. */
+    padding-inline: var(--s-start) 0;
+    padding-top: var(--st);
     border-radius: 0;
     box-shadow: 2px 0 20px rgba(20, 40, 30, .12);
     overflow: hidden;            /* folded to zero, the list must not spill out */
@@ -1253,25 +1306,41 @@ span.act { cursor: default; }
   /* The .fab rule above resets every button to 20px, so each position has to be
    * restated here. .fab-5 was not, which dropped the flight button exactly on
    * top of "where am I" and swallowed it without a trace. */
-  .fab { bottom: 20px; inset-inline-end: auto;
+  .fab { bottom: calc(20px + var(--safe)); inset-inline-end: auto;
          inset-inline-start: calc(var(--panel-w) + 20px); }
-  .fab-2 { bottom: 88px; }
-  .fab-4 { bottom: 136px; }
-  .fab-5 { bottom: 204px; }
-  .fab-6 { bottom: 272px; }
-  #craft { bottom: 259px; inset-inline-end: auto; inset-inline-start: calc(var(--panel-w) + 51px); }
+  .fab-2 { bottom: calc(88px + var(--safe)); }
+  .fab-4 { bottom: calc(136px + var(--safe)); }
+  .fab-5 { bottom: calc(204px + var(--safe)); }
+  .fab-6 { bottom: calc(272px + var(--safe)); }
+  #craft { bottom: calc(259px + var(--safe)); inset-inline-end: auto; inset-inline-start: calc(var(--panel-w) + 51px); }
+  /* Here the map reaches the bottom of the screen, home bar and all. */
+  /* (A phone on its side, 400px tall, gets the tighter column: see the end
+   * of this block's twin, "short and wide", below.) */
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { margin-bottom: var(--safe); }
 
   .sheet { align-items: center; }
-  .sheet-card { max-width: 460px; border-radius: 16px; margin: 0 16px; }
+  .sheet-card { max-width: 460px; border-radius: 16px; margin: 0 16px; padding-inline: 16px; }
 
   /* The bars are positioned against the window, not the map, so at this width
    * they would lie across the panel. Inline-start is the panel's side. */
-  .nav { inset-inline: calc(var(--panel-w) + 10px) 10px; }
+  .nav { inset-inline: calc(var(--panel-w) + 10px) calc(10px + var(--s-end)); }
 
   /* Clear of the fold tab, which hangs 26px off the seam into the map at the
    * height an open legend reaches. At +10px the legend swallowed the only
    * control that brings a folded panel back. */
   .legend { inset-inline-start: calc(var(--panel-w) + 38px); }
+}
+
+/* Short and wide: a phone on its side. The full column is 320px tall and the
+ * screen 400, with the bar of buttons across the top of it. */
+@media (min-width: 860px) and (max-height: 520px) {
+  .fab { width: 40px; height: 40px; bottom: calc(12px + var(--safe)); }
+  .fab-2 { bottom: calc(60px + var(--safe)); }
+  .fab-4 { bottom: calc(104px + var(--safe)); }
+  .fab-5 { bottom: calc(152px + var(--safe)); }
+  .fab-6 { bottom: calc(200px + var(--safe)); }
+  #explore { width: 50px; height: 50px; margin: -5px; }
+  #craft { bottom: calc(189px + var(--safe)); inset-inline-start: calc(var(--panel-w) + 47px); }
 }
 
 .no-gl {
@@ -1348,7 +1417,7 @@ span.act { cursor: default; }
   overscroll-behavior: contain;
   background: var(--bg);
   border-radius: 18px 18px 0 0;
-  padding: 4px 16px calc(20px + var(--safe));
+  padding: 4px calc(16px + var(--s-end)) calc(20px + var(--safe)) calc(16px + var(--s-start));
   box-shadow: 0 -4px 30px rgba(10, 30, 20, .3);
 }
 
@@ -1562,7 +1631,7 @@ span.act { cursor: default; }
 
 /* While placing points, a tap on the map means "add a vertex", so the panel
  * gets out of the way rather than covering the trail being drawn. */
-.drafting { --panel-h: 96px; }
+.drafting { --panel-h: calc(96px + var(--safe)); }
 /* While a trail is being drawn every tap on the map is a point. A waypoint's
  * label is an HTML element over the canvas, so a tap on it used to select the
  * waypoint and add nothing - a lost tap, from where the person sat. */
@@ -2094,7 +2163,7 @@ span.act { cursor: default; }
 
 /* Same reasoning as .drafting: while the map is what you are working on, it
  * has to be the thing you can see. */
-.arranging { --panel-h: 128px; }
+.arranging { --panel-h: calc(128px + var(--safe)); }
 .arranging .maplibregl-ctrl-top-left { margin-top: calc(96px + var(--st)); }
 
 /* ---------- reshaping a trail (shape.js) ----------
@@ -2173,7 +2242,7 @@ span.act { cursor: default; }
 .shape-act[hidden] { display: none; }
 .shape-act[disabled] { opacity: .4; cursor: default; }
 
-.shaping { --panel-h: 96px; }
+.shaping { --panel-h: calc(96px + var(--safe)); }
 .shaping .pin { pointer-events: none; }
 .shaping .maplibregl-ctrl-top-left { margin-top: calc(104px + var(--st)); }
 body.shaping .topbar, body.shaping .menu { display: none; }
@@ -4423,7 +4492,7 @@ body.m3d-street .maplibregl-canvas-container:active { cursor: grabbing; }
 body.flying .m3d-ctl { display: none !important; }
 
 @media (min-width: 860px) {
-  .m3d-ctl { bottom: 20px; inset-inline-end: auto; inset-inline-start: calc(var(--panel-w) + 76px); }
+  .m3d-ctl { bottom: calc(20px + var(--safe)); inset-inline-end: auto; inset-inline-start: calc(var(--panel-w) + 76px); }
   .m3d-exit { left: calc(50% - var(--panel-w) / 2); }
   .m3d-hint { right: calc(var(--panel-w) + 16px); }
   .panel-anim .m3d-ctl { transition: all .22s ease; }
@@ -4507,7 +4576,7 @@ body.flying.asking-plan::before { display: none; }
 /* Restated for the wide layout here, after the rule above, and not in the
  * desktop block further up the file, where the rule above would win. */
 @media (min-width: 860px) {
-  .view-pop { bottom: 20px; inset-inline-end: auto; inset-inline-start: calc(var(--panel-w) + 76px); }
+  .view-pop { bottom: calc(20px + var(--safe)); inset-inline-end: auto; inset-inline-start: calc(var(--panel-w) + 76px); }
 }
 .view-pop[hidden] { display: none; }
 body.flying .view-pop, body.m3d-street .view-pop { display: none; }
@@ -4517,7 +4586,7 @@ body.flying .view-pop, body.m3d-street .view-pop { display: none; }
  * green disc, because that is where it will be worn. */
 .craft-pop { bottom: calc(var(--panel-h) + 96px); width: 264px; }
 @media (min-width: 860px) {
-  .craft-pop { bottom: 102px; inset-inline-start: calc(var(--panel-w) + 86px); }
+  .craft-pop { bottom: calc(102px + var(--safe)); inset-inline-start: calc(var(--panel-w) + 86px); }
 }
 .craft-pop .craft-tile img {
   aspect-ratio: 1;

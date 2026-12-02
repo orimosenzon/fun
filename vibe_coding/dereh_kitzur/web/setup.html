@@ -314,7 +314,7 @@
 
   .done-big { font-size: 4.2em; text-align: center; line-height: 1; margin: 6px 0 10px; animation: pop .4s ease-out; }
   .toast {
-    position: fixed; top: 16px; inset-inline: 16px; z-index: 20; max-width: 520px; margin: 0 auto;
+    position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); inset-inline: 16px; z-index: 20; max-width: 520px; margin: 0 auto;
     background: var(--accent); color: var(--card); padding: 14px 16px; border-radius: 16px;
     font-weight: 800; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: pop .2s;
   }
