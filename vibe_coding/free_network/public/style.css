@@ -2922,3 +2922,20 @@ html.page-full main { z-index: 100; }
 .group-name { font-weight: 600; }
 .group-row .person-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-form { display: grid; gap: 8px; margin-top: 12px; }
+
+/* The resources of a group. */
+.notice-badge.grouppost { background: var(--brand); }
+.group-tabs { display: flex; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.group-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; text-decoration: none; color: var(--muted); font-weight: 550; }
+.group-tabs a.active { background: var(--hover); color: var(--text); }
+.group-files .search { margin-top: 12px; }
+.file-list { margin-top: 8px; }
+.file-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.file-row:first-child { border-top: 0; }
+.file-thumb { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--hover); color: var(--muted); }
+.file-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.file-words a { text-decoration: none; color: inherit; min-width: 0; }
+.file-name { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-note { color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
+.file-adding { display: grid; gap: 8px; margin-top: 12px; }
+.file-chosen { margin: 0; padding-inline-start: 18px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }

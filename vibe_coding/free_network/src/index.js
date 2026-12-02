@@ -160,7 +160,8 @@ function isAdmin(c) {
 
 async function imageUsage(c) {
   const row = await c.env.DB
-    .prepare('SELECT COALESCE(SUM(bytes), 0) AS bytes, COUNT(CASE WHEN created_at > ? THEN 1 END) AS today FROM images')
+    .prepare(`SELECT COALESCE(SUM(bytes), 0) AS bytes, COUNT(CASE WHEN created_at > ?1 THEN 1 END) AS today
+      FROM (SELECT bytes, created_at FROM images UNION ALL SELECT bytes, created_at FROM group_files)`)
     .bind(Date.now() - 24 * 60 * 60 * 1000)
     .first();
   return {
@@ -526,6 +527,7 @@ const NOTICE_GROUPS = {
   shares: ['share', 'reshare'],
   friends: ['request', 'accepted', 'joined'],
   mentions: ['mention'],
+  groups: ['grouppost'],
 };
 const PUSH_GROUPS = ['messages', ...Object.keys(NOTICE_GROUPS)];
 const TOLD_ONCE = ['felt', 'share', 'reshare', 'request', 'accepted', 'joined', 'mention'];
@@ -536,8 +538,9 @@ const noticeGroup = (kind) => Object.keys(NOTICE_GROUPS).find((group) => NOTICE_
 
 // What a notice says after the name of whoever did it. The words name the thing that happened
 // and not the person, so they read the same about a woman and about a man.
-function noticeText(kind, { onShare = false, onComment = false } = {}) {
+function noticeText(kind, { onShare = false, onComment = false, group = null } = {}) {
   switch (kind) {
+    case 'grouppost': return group ? `פוסט חדש בקבוצה "${group}"` : 'פוסט חדש בקבוצה';
     case 'comment': return onShare ? 'תגובה לשיתוף שלך' : 'תגובה לפוסט שלך';
     case 'reply': return 'תשובה לתגובה שלך';
     case 'thread': return 'תגובה נוספת בשרשור שכתבת בו';
@@ -594,18 +597,20 @@ const NOTICE_SELECT = `
     (SELECT SUBSTR(top.body, 1, 160) FROM comments top WHERE top.id = m.parent_id AND top.removed_by IS NULL) AS thread_body,
     CASE WHEN n.kind = 'felt' THEN (SELECT r.kind FROM reactions r WHERE r.user_id = n.actor_id
       AND (r.comment_id = n.comment_id OR (n.comment_id IS NULL AND r.post_id = n.post_id))) END AS feeling,
-    s.audience = 'public' OR s.author_id IN (${FRIEND_IDS}) AS share_visible, SUBSTR(s.body, 1, 240) AS share_body
+    s.audience = 'public' OR s.author_id IN (${FRIEND_IDS}) AS share_visible, SUBSTR(s.body, 1, 240) AS share_body,
+    (SELECT name FROM network_groups WHERE id = p.group_id) AS group_name
   ${NOTICE_FROM}`;
 
 // A notice as the page shows it: who, what happened, what they wrote (words), and which of the
 // member's own words it was about.
 function serializeNotice(row, seenAt) {
   const tagged = row.kind === 'mention';
+  const inGroupPost = row.kind === 'grouppost';
   const wrote = NOTICE_GROUPS.comments.includes(row.kind) || (tagged && row.comment_id !== null);
   const onComment = (row.kind === 'felt' || tagged) && row.comment_id !== null;
   // A tag shows the words it stands in: the comment, or the post itself.
-  const words = wrote ? row.comment_body : tagged ? row.post_body : row.share_id && row.share_visible ? row.share_body : null;
-  const about = tagged ? (onComment ? row.post_body : null)
+  const words = wrote ? row.comment_body : tagged || inGroupPost ? row.post_body : row.share_id && row.share_visible ? row.share_body : null;
+  const about = inGroupPost ? null : tagged ? (onComment ? row.post_body : null)
     : row.kind === 'reply' || row.kind === 'thread' ? row.thread_body : onComment ? row.comment_body : row.post_body;
   return {
     id: row.id,
@@ -614,7 +619,7 @@ function serializeNotice(row, seenAt) {
     fresh: row.at > seenAt,
     opened: row.opened_at !== null,
     actor: { id: row.actor_id, name: row.actor_name, avatar: row.actor_avatar },
-    text: noticeText(row.kind, { onShare: !!row.on_share, onComment }),
+    text: noticeText(row.kind, { onShare: !!row.on_share, onComment, group: row.group_name }),
     feeling: row.feeling ?? null,
     words: words || null,
     image: wrote && !!row.comment_image,
@@ -693,7 +698,7 @@ async function notify(c, actor, notices) {
   // Someone who has not chosen a name yet is told about on the page, once they have one.
   if (!actor.name || !fresh.length) return;
   later(c, Promise.all(fresh.map((notice) => {
-    const text = noticeText(notice.kind, { onShare: notice.onShare, onComment: (notice.kind === 'felt' || notice.kind === 'mention') && !!notice.comment });
+    const text = noticeText(notice.kind, { onShare: notice.onShare, onComment: (notice.kind === 'felt' || notice.kind === 'mention') && !!notice.comment, group: notice.group });
     const body = notice.feeling ? `${FEELING_EMOJI[notice.feeling] ?? notice.feeling} ${text}` : notice.words ? `${text}: ${notice.words}` : text;
     return pushTo(c, notice.user, noticeGroup(notice.kind), {
       title: actor.name,
@@ -1473,6 +1478,162 @@ app.get('/api/groups/:id/posts', requireUser, async (c) => {
   return c.json({ posts: await showPosts(c.env.DB, results, user), hasMore: results.length === PAGE_SIZE });
 });
 
+// ---------- The resources of a group ----------
+//
+// Files that the members of a group put there for each other: pictures, text, slides, anything.
+// Only members list, search, open and add them. A file leaves when whoever added it, or whoever
+// opened the group, removes it. What a file is, is told from the ending of its name and never
+// from what the browser says, and only kinds that cannot carry a script open inside the
+// browser: the rest are downloaded, so a file can never act in the name of whoever opens it.
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const FILES_PER_DAY = 30;
+const MAX_FILE_NOTE = 300;
+const FILE_WORDS = 20000;
+const FILES_PAGE = 60;
+// ending: [shelf, type, opens inside the browser]
+const FILE_KINDS = {
+  jpg: ['image', 'image/jpeg', true], jpeg: ['image', 'image/jpeg', true], png: ['image', 'image/png', true],
+  gif: ['image', 'image/gif', true], webp: ['image', 'image/webp', true], heic: ['image', 'image/heic', false], svg: ['image', 'image/svg+xml', false],
+  pdf: ['document', 'application/pdf', true], txt: ['document', 'text/plain; charset=utf-8', true], md: ['document', 'text/plain; charset=utf-8', true],
+  doc: ['document', 'application/msword', false], docx: ['document', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', false],
+  odt: ['document', 'application/vnd.oasis.opendocument.text', false], rtf: ['document', 'application/rtf', false],
+  ppt: ['slides', 'application/vnd.ms-powerpoint', false], pptx: ['slides', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', false],
+  odp: ['slides', 'application/vnd.oasis.opendocument.presentation', false], key: ['slides', 'application/octet-stream', false],
+  xls: ['sheet', 'application/vnd.ms-excel', false], xlsx: ['sheet', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', false],
+  ods: ['sheet', 'application/vnd.oasis.opendocument.spreadsheet', false], csv: ['sheet', 'text/plain; charset=utf-8', true],
+  mp4: ['video', 'video/mp4', true], webm: ['video', 'video/webm', true], mov: ['video', 'video/quicktime', false],
+  mp3: ['audio', 'audio/mpeg', true], m4a: ['audio', 'audio/mp4', true], ogg: ['audio', 'audio/ogg', true], wav: ['audio', 'audio/wav', true],
+};
+const FILE_SHELVES = ['image', 'document', 'slides', 'sheet', 'video', 'audio', 'other'];
+const fileKind = (name) => FILE_KINDS[name.includes('.') ? name.split('.').pop().toLowerCase() : ''] ?? ['other', 'application/octet-stream', false];
+
+// A file name as it is kept: no path, no control characters, and not too long.
+function fileName(raw) {
+  if (typeof raw !== 'string') return null;
+  const name = raw.replace(/[\u0000-\u001f\u007f]/g, '').split(/[\\/]/).pop().trim();
+  return name && name.length <= 150 ? name : null;
+}
+
+const fileOut = (row, viewer, opener) => ({
+  id: row.id,
+  name: row.name,
+  note: row.note,
+  kind: row.kind,
+  bytes: row.bytes,
+  at: row.created_at,
+  opens: fileKind(row.name)[2],
+  owner: { id: row.owner_id, name: row.owner_name, avatar: row.owner_avatar },
+  mine: row.owner_id === viewer,
+  canRemove: row.owner_id === viewer || opener === viewer,
+});
+
+const FILE_SELECT = `SELECT f.id, f.name, f.note, f.kind, f.bytes, f.created_at, f.owner_id, u.name AS owner_name, u.avatar_id AS owner_avatar
+  FROM group_files f JOIN users u ON u.id = f.owner_id`;
+
+// The files of a group, newest first. `q` looks in the name, in the note, in the name of whoever
+// added the file and in the words of text files; `kind` keeps one shelf.
+app.get('/api/groups/:id/files', requireUser, async (c) => {
+  const id = parseId(c.req.param('id'));
+  const user = c.get('user');
+  if (!id || !(await inGroup(c.env.DB, id, user.id))) return c.json({ error: 'רק מי שבקבוצה רואה את המשאבים שלה' }, 403);
+  const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+  const kind = FILE_SHELVES.includes(c.req.query('kind')) ? c.req.query('kind') : null;
+  const before = parseId(c.req.query('before') ?? '') ?? Number.MAX_SAFE_INTEGER;
+  const like = `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+  const [{ results }, { results: shelves }, { results: [group] }] = await c.env.DB.batch([
+    c.env.DB.prepare(`${FILE_SELECT}
+      WHERE f.group_id = ?1 AND f.id < ?2 AND (?3 IS NULL OR f.kind = ?3)
+        AND (?4 = '' OR f.name LIKE ?5 ESCAPE '\\' OR f.note LIKE ?5 ESCAPE '\\' OR u.name LIKE ?5 ESCAPE '\\' OR f.words LIKE ?5 ESCAPE '\\')
+      ORDER BY f.id DESC LIMIT ?6`).bind(id, before, kind, q, like, FILES_PAGE),
+    c.env.DB.prepare('SELECT kind, COUNT(*) AS n FROM group_files WHERE group_id = ? GROUP BY kind').bind(id),
+    c.env.DB.prepare('SELECT created_by FROM network_groups WHERE id = ?').bind(id),
+  ]);
+  return c.json({
+    files: results.map((row) => fileOut(row, user.id, group.created_by)),
+    hasMore: results.length === FILES_PAGE,
+    shelves: Object.fromEntries(shelves.map((row) => [row.kind, row.n])),
+    maxBytes: MAX_FILE_BYTES,
+  });
+});
+
+// A member adds a file: the bytes are the body, the name and a note are in the address.
+app.post('/api/groups/:id/files', requireUser, async (c) => {
+  const id = parseId(c.req.param('id'));
+  const user = c.get('user');
+  const db = c.env.DB;
+  if (!id || !(await inGroup(db, id, user.id))) return c.json({ error: 'רק מי שבקבוצה מוסיף לה משאבים' }, 403);
+  const name = fileName(c.req.query('name'));
+  const note = (c.req.query('note') ?? '').trim();
+  if (!name) return c.json({ error: 'לקובץ צריך שם, עד 150 תווים' }, 400);
+  if (note.length > MAX_FILE_NOTE) return c.json({ error: `תיאור עד ${MAX_FILE_NOTE} תווים` }, 400);
+  const tooBig = c.json({ error: `הקובץ גדול מדי. אפשר עד ${MAX_FILE_BYTES / 1024 / 1024} מ"ב` }, 413);
+  if (Number(c.req.header('Content-Length') ?? 0) > MAX_FILE_BYTES) return tooBig;
+  const now = Date.now();
+  const today = await db.prepare('SELECT COUNT(*) AS n FROM group_files WHERE owner_id = ? AND created_at > ?').bind(user.id, now - DAY_MS).first();
+  if (today.n >= FILES_PER_DAY) return c.json({ error: 'הגעת למכסת הקבצים היומית' }, 429);
+
+  let data = new Uint8Array(await c.req.arrayBuffer());
+  if (data.length > MAX_FILE_BYTES) return tooBig;
+  if (!data.length) return c.json({ error: 'הקובץ ריק' }, 400);
+  const [kind, type] = fileKind(name);
+  // Where a photo was taken does not stay in it, here as in every picture on the network.
+  if (type === 'image/jpeg') data = stripJpegMetadata(data) ?? data;
+  const usage = await imageUsage(c);
+  if (usage.bytes + data.length > usage.storageLimit || usage.today >= usage.uploadLimit) {
+    return c.json({ error: 'אי אפשר להעלות קבצים כרגע, הגענו למגבלת האחסון של הרשת' }, 429);
+  }
+  const words = type.startsWith('text/plain') ? new TextDecoder('utf-8').decode(data.subarray(0, FILE_WORDS * 4)).slice(0, FILE_WORDS) : null;
+  const key = `file-${randomToken()}`;
+  await c.env.IMAGES.put(key, data, { httpMetadata: { contentType: type } });
+  const row = await db
+    .prepare(`INSERT INTO group_files (group_id, owner_id, store_key, name, note, kind, type, bytes, words, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+    .bind(id, user.id, key, name, note, kind, type, data.length, words, now)
+    .first();
+  return c.json({ id: row.id }, 201);
+});
+
+async function groupFile(c) {
+  const id = parseId(c.req.param('id'));
+  const fileId = parseId(c.req.param('fileId'));
+  const user = c.get('user');
+  if (!id || !fileId || !(await inGroup(c.env.DB, id, user.id))) return null;
+  return c.env.DB
+    .prepare(`SELECT f.*, g.created_by AS opener FROM group_files f JOIN network_groups g ON g.id = f.group_id WHERE f.id = ? AND f.group_id = ?`)
+    .bind(fileId, id)
+    .first();
+}
+
+// The file itself. It opens inside the browser only when its kind cannot carry a script, and
+// even then closed off from the network's own pages; `?download=1` always saves it.
+app.get('/api/groups/:id/files/:fileId', requireUser, async (c) => {
+  const file = await groupFile(c);
+  const stored = file && (await c.env.IMAGES.get(file.store_key));
+  if (!stored) return c.json({ error: 'הקובץ לא נמצא' }, 404);
+  const [, type, opens] = fileKind(file.name);
+  const inside = opens && c.req.query('download') !== '1';
+  const headers = {
+    'Content-Type': inside ? type : 'application/octet-stream',
+    'Content-Length': String(stored.size),
+    'Content-Disposition': `${inside ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, max-age=3600',
+  };
+  // A PDF is shown by the browser's own reader, which a sandbox would stop.
+  if (type !== 'application/pdf') headers['Content-Security-Policy'] = 'sandbox';
+  return new Response(stored.body, { headers });
+});
+
+app.delete('/api/groups/:id/files/:fileId', requireUser, async (c) => {
+  const file = await groupFile(c);
+  if (!file) return c.json({ error: 'הקובץ לא נמצא' }, 404);
+  const user = c.get('user');
+  if (file.owner_id !== user.id && file.opener !== user.id) return c.json({ error: 'רק מי שהוסיף את הקובץ, או מי שפתח את הקבוצה, מסיר אותו' }, 403);
+  await c.env.DB.prepare('DELETE FROM group_files WHERE id = ?').bind(file.id).run();
+  await c.env.IMAGES.delete(file.store_key);
+  return c.json({ ok: true });
+});
+
 // The live page of a post, as the writer gave it: '' or nothing for none, null when the address
 // cannot be a live page. Its title and picture are read now, once, for every reader to come.
 async function livePage(c, raw) {
@@ -1519,6 +1680,15 @@ app.post('/api/posts', requireUser, async (c) => {
   const tagged = await setMentions(c.env.DB, user.id, { post: row.id }, body, input.mentions ?? []);
   const told = await readersOf(c.env.DB, { group_id: group, audience: 'friends', author_id: user.id }, tagged);
   await notify(c, user, told.map((friend) => ({ user: friend, kind: 'mention', post: row.id, words: body.slice(0, 140) })));
+  if (group) {
+    // The group is told of a new post in it. Whoever was tagged was told already, by the tag.
+    const [{ results: [named] }, { results: members }] = await c.env.DB.batch([
+      c.env.DB.prepare('SELECT name FROM network_groups WHERE id = ?').bind(group),
+      c.env.DB.prepare('SELECT user_id AS id FROM group_members WHERE group_id = ? AND user_id <> ?').bind(group, user.id),
+    ]);
+    await notify(c, user, members.filter((member) => !told.includes(member.id))
+      .map((member) => ({ user: member.id, kind: 'grouppost', post: row.id, group: named?.name, words: body.slice(0, 140) })));
+  }
   return c.json({ id: row.id }, 201);
 });
 

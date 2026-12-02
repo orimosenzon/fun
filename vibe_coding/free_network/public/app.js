@@ -59,6 +59,8 @@ const ICONS = {
   shrink: 'M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3',
   external: 'M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
   group: 'M12 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6M5 14a3 3 0 1 0 0 6a3 3 0 0 0 0-6M19 14a3 3 0 1 0 0 6a3 3 0 0 0 0-6M9.5 8.5L6.5 14M14.5 8.5l3 5.5M8 17h8',
+  file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6',
+  play: 'M6 4l13 8-13 8z',
   at: 'M16 12a4 4 0 1 0-8 0a4 4 0 0 0 8 0zM16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94',
   square: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 8v8M8 12h8',
 };
@@ -1850,7 +1852,150 @@ async function groupsPage() {
     groups.length ? null : el('p', { className: 'note' }, 'עוד אין קבוצות. אפשר לפתוח את הראשונה.')));
 }
 
-async function groupPage(id) {
+// ---------- The resources of a group ----------
+
+const SHELVES = [['image', 'תמונות'], ['document', 'מסמכים'], ['slides', 'מצגות'], ['sheet', 'גיליונות'], ['video', 'וידאו'], ['audio', 'שמע'], ['other', 'אחר']];
+const SHELF_ICON = { image: 'image', video: 'play', audio: 'play' };
+const sizeLabel = (bytes) => (bytes < 1024 ? `${bytes} בתים` : bytes < 1024 ** 2 ? `${Math.round(bytes / 1024)} ק"ב` : `${(bytes / 1024 ** 2).toFixed(1)} מ"ב`);
+
+// The files of the group: adding, leafing through by shelf, and searching. Returns the nodes.
+async function groupFiles(id) {
+  const base = `/groups/${id}/files`;
+  const address = (file, download) => `/api${base}/${file.id}${download ? '?download=1' : ''}`;
+  const list = el('div', { className: 'file-list' });
+  const chips = el('div', { className: 'notice-filter', role: 'group', ariaLabel: 'סוג הקובץ' });
+  const more = el('button', { className: 'ghost more', type: 'button', hidden: true }, 'קבצים ישנים יותר');
+  const search = el('input', { type: 'search', placeholder: 'חיפוש במשאבים', dir: 'auto', ariaLabel: 'חיפוש במשאבים', title: 'מחפש בשם הקובץ, בתיאור, בשם מי שהעלה ובתוכן של קובצי טקסט' });
+  let kind = '';
+  let oldest = null;
+  let turn = 0;
+  let maxBytes = 20 * 1024 * 1024;
+
+  function row(file) {
+    const open = (...content) => el('a', { href: address(file, !file.opens), target: '_blank', rel: 'noopener', title: file.opens ? 'פתיחה בלשונית חדשה' : 'הורדה' }, ...content);
+    const thumb = file.kind === 'image' && file.opens
+      ? el('img', { className: 'file-thumb', src: address(file), alt: '', loading: 'lazy' })
+      : el('span', { className: `file-thumb ${file.kind}` }, icon(SHELF_ICON[file.kind] ?? 'file'));
+    const remove = !file.canRemove ? null : el('button', {
+      className: 'icon-button danger',
+      type: 'button',
+      ariaLabel: 'הסרת הקובץ',
+      title: 'הסרת הקובץ',
+      onclick: async () => {
+        if (!await ask(`להסיר את "${file.name}" מהקבוצה?`, 'הסרה')) return;
+        try {
+          await api(`${base}/${file.id}`, { method: 'DELETE' });
+          show();
+        } catch (err) {
+          tell(err.message);
+        }
+      },
+    }, icon('trash'));
+    return el('div', { className: 'file-row' },
+      open(thumb),
+      el('div', { className: 'file-words' },
+        open(el('span', { className: 'file-name', dir: 'auto' }, file.name)),
+        file.note ? el('span', { className: 'file-note', dir: 'auto' }, file.note) : null,
+        el('span', { className: 'person-note' }, `${sizeLabel(file.bytes)} · `, el('span', { dir: 'auto' }, file.owner.name), ' · ', when(file.at))),
+      el('a', { className: 'icon-button', href: address(file, true), download: file.name, ariaLabel: 'הורדה', title: 'הורדה' }, icon('download')),
+      remove);
+  }
+
+  async function load(fresh) {
+    const mine = fresh ? ++turn : turn;
+    const q = search.value.trim();
+    const query = new URLSearchParams({ ...(q ? { q } : {}), ...(kind ? { kind } : {}), ...(!fresh && oldest ? { before: oldest } : {}) });
+    const { files, hasMore, shelves, maxBytes: limit } = await api(`${base}?${query}`);
+    if (mine !== turn) return;
+    maxBytes = limit;
+    if (fresh) list.replaceChildren();
+    list.append(...files.map(row));
+    oldest = files.length ? files.at(-1).id : oldest;
+    more.hidden = !hasMore;
+    const total = Object.values(shelves).reduce((sum, n) => sum + n, 0);
+    const chip = (name, label, n) => el('button', {
+      className: `plain${name === kind ? ' chosen' : ''}`,
+      type: 'button',
+      ariaPressed: String(name === kind),
+      onclick: () => {
+        kind = name;
+        show();
+      },
+    }, `${label} ${n}`);
+    chips.replaceChildren(...(total ? [chip('', 'הכול', total), ...SHELVES.filter(([name]) => shelves[name]).map(([name, label]) => chip(name, label, shelves[name]))] : []));
+    if (!list.children.length) {
+      list.append(el('p', { className: 'note' }, !total ? 'עוד אין כאן משאבים. אפשר להוסיף את הראשון.' : 'לא נמצא קובץ שמתאים לחיפוש.'));
+    }
+  }
+  const show = () => load(true).catch((err) => tell(err.message));
+  let timer = null;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(show, 250);
+  });
+  more.addEventListener('click', async () => {
+    more.disabled = true;
+    await load(false).catch((err) => tell(err.message));
+    more.disabled = false;
+  });
+
+  // Adding: the files are chosen, a note may be written for them, and then they go up one by one.
+  const picker = el('input', { type: 'file', multiple: true, hidden: true });
+  const chosen = el('div', { className: 'file-adding', hidden: true });
+  const add = el('button', { type: 'button', onclick: () => picker.click() }, labelled('plus', 'הוספת קבצים'));
+  picker.addEventListener('change', () => {
+    const files = [...picker.files];
+    picker.value = '';
+    if (!files.length) return;
+    const tooBig = files.filter((file) => file.size > maxBytes);
+    const note = el('input', { type: 'text', maxLength: 300, dir: 'auto', placeholder: 'תיאור קצר (לא חובה), יעזור למצוא את זה בחיפוש', ariaLabel: 'תיאור' });
+    const state = el('p', { className: tooBig.length ? 'error' : 'note', role: 'status' },
+      tooBig.length ? `גדול מדי (עד ${sizeLabel(maxBytes)} לקובץ): ${tooBig.map((file) => file.name).join(', ')}` : '');
+    const close = () => {
+      chosen.hidden = true;
+      add.hidden = false;
+    };
+    const send = el('button', {
+      type: 'button',
+      disabled: tooBig.length === files.length,
+      onclick: async () => {
+        send.disabled = true;
+        const good = files.filter((file) => file.size <= maxBytes);
+        const failed = [];
+        for (const [i, file] of good.entries()) {
+          state.className = 'note';
+          state.textContent = `מעלה ${i + 1} מתוך ${good.length}: ${file.name}`;
+          const query = new URLSearchParams({ name: file.name, note: note.value.trim() });
+          await api(`${base}?${query}`, { method: 'POST', body: new Blob([file], { type: 'application/octet-stream' }) })
+            .catch((err) => failed.push(`${file.name}: ${err.message}`));
+        }
+        show();
+        if (!failed.length) return close();
+        state.className = 'error';
+        state.textContent = `לא עלו: ${failed.join(' · ')}`;
+        send.hidden = true;
+      },
+    }, 'העלאה');
+    chosen.replaceChildren(
+      el('ul', { className: 'file-chosen' }, ...files.map((file) => el('li', { dir: 'auto' }, `${file.name} (${sizeLabel(file.size)})`))),
+      note, state, el('div', { className: 'row' }, send, el('button', { className: 'ghost', type: 'button', onclick: close }, 'סגירה')));
+    chosen.hidden = false;
+    add.hidden = true;
+    note.focus();
+  });
+
+  await load(true);
+  return [el('section', { className: 'card group-files' },
+    el('p', { className: 'muted' }, 'קבצים שחברי הקבוצה שמים כאן זה לזה: תמונות, מסמכים, מצגות וכל דבר אחר. רק מי שבקבוצה רואה אותם.'),
+    el('div', { className: 'row' }, add, picker),
+    chosen,
+    el('label', { className: 'search' }, icon('search'), search),
+    chips,
+    list,
+    more)];
+}
+
+async function groupPage(id, files = false) {
   const paint = painter();
   const { group, people } = await api(`/groups/${id}`);
   const head = el('section', { className: 'card group-head' });
@@ -1892,12 +2037,22 @@ async function groupPage(id) {
       el('details', { className: 'group-people' },
         el('summary', {}, el('span', { className: 'faces' }, ...people.slice(0, 8).map((user) => avatar(user, { small: true }))), membersLabel(group.members)),
         ...people.map((user) => person(user))),
-      el('div', { className: 'row' }, group.joined ? leave : join, link('/groups', 'כל הקבוצות')));
+      el('div', { className: 'row' }, group.joined ? leave : join, link('/groups', 'כל הקבוצות')),
+      group.joined ? el('nav', { className: 'group-tabs', ariaLabel: 'חלקי הקבוצה' }, tab(`/g/${id}`, 'comment', 'פוסטים', !files), tab(`/g/${id}/files`, 'file', 'משאבים', files)) : null);
+  };
+  const tab = (path, picture, label, here) => {
+    const item = link(path, labelled(picture, label));
+    if (here) item.className = 'active';
+    return item;
   };
   showHead();
   if (!group.joined) {
     paint(head, el('div', { className: 'card empty' },
-      el('p', { className: 'muted' }, 'רק מי שבקבוצה רואה מה כותבים בה. אחרי ההצטרפות יופיעו כאן הפוסטים, ואפשר יהיה לכתוב.')));
+      el('p', { className: 'muted' }, 'רק מי שבקבוצה רואה מה כותבים בה ואת המשאבים שלה. אחרי ההצטרפות יופיעו כאן הפוסטים, ואפשר יהיה לכתוב.')));
+    return;
+  }
+  if (files) {
+    paint(head, ...await groupFiles(id));
     return;
   }
   const list = el('div', { className: 'feed' });
@@ -2917,7 +3072,7 @@ async function route() {
   const profile = location.pathname.match(/^\/u\/(\d+)$/);
   const friendsOf = location.pathname.match(/^\/u\/(\d+)\/friends$/);
   const messages = location.pathname.match(/^\/messages(?:\/(\d+))?$/);
-  const group = location.pathname.match(/^\/g\/(\d+)$/);
+  const group = location.pathname.match(/^\/g\/(\d+)(\/files)?$/);
   try {
     await show(post, profile, messages, friendsOf, group);
   } catch (err) {
@@ -2940,7 +3095,7 @@ async function show(post, profile, messages, friendsOf, group) {
   else if (location.pathname === '/notices') await noticesRoute();
   else if (location.pathname === '/friends') await friendsPage();
   else if (location.pathname === '/groups') await groupsPage();
-  else if (group) await groupPage(group[1]);
+  else if (group) await groupPage(group[1], !!group[2]);
   else if (location.pathname === '/globe') await globePage();
   else if (location.pathname === '/update') updatePage();
   else if (location.pathname === '/settings') settingsPage();

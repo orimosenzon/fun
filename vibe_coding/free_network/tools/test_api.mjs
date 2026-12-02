@@ -2204,6 +2204,90 @@ test('a group: everyone sees it and may join, only who joined reads and writes t
   assert.equal((await outsider.call('GET', '/groups/999999')).status, 404);
 });
 
+test('a post in a group is told to its members, once each, and the notice leaves with the membership', async () => {
+  const [writer, member, tagged, outsider] = await Promise.all(['gn-writer', 'gn-member', 'gn-tagged', 'gn-outsider'].map((name) => signUp(name)));
+  await writer.call('POST', `/friends/${tagged.id}`);
+  await tagged.call('POST', `/friends/${writer.id}`);
+  const { id: group } = (await writer.call('POST', '/groups', { name: 'שכנים', about: '' })).data;
+  await member.call('POST', `/groups/${group}/members`);
+  await tagged.call('POST', `/groups/${group}/members`);
+  const { id: post } = (await writer.call('POST', '/posts', { body: 'מי בא מחר? @gn-tagged', groupId: group, mentions: [tagged.id] })).data;
+  const [told] = (await noticesOf(member)).notices;
+  assert.deepEqual([told.kind, told.actor.name, told.text, told.words, told.about, told.path],
+    ['grouppost', 'gn-writer', 'פוסט חדש בקבוצה "שכנים"', 'מי בא מחר? @gn-tagged', null, `/p/${post}`]);
+  assert.equal(await unseen(member), 1);
+  assert.deepEqual((await noticesOf(member, '?group=groups')).notices.map((item) => item.kind), ['grouppost']);
+  // Whoever was tagged hears of the tag, and not of the same post a second time.
+  assert.deepEqual((await noticesOf(tagged)).notices.map((item) => item.kind), ['mention']);
+  assert.ok(!(await noticesOf(writer)).notices.some((item) => item.kind === 'grouppost'), 'the writer is not told of their own post');
+  assert.equal((await noticesOf(outsider)).notices.length, 0);
+  // Leaving the group takes the notice away with the post it tells of.
+  await member.call('DELETE', `/groups/${group}/members`);
+  assert.equal((await noticesOf(member)).notices.length, 0);
+  assert.equal(await unseen(member), 0);
+});
+
+test('the resources of a group: members add files, leaf through them and search, and nobody else reads them', async () => {
+  const [opener, member, outsider] = await Promise.all(['gf-opener', 'gf-member', 'gf-outsider'].map((name) => signUp(name)));
+  const { id: group } = (await opener.call('POST', '/groups', { name: 'ועד בית', about: '' })).data;
+  await member.call('POST', `/groups/${group}/members`);
+  const base = `/groups/${group}/files`;
+  const add = (who, name, bytes, note = '') => who.call('POST', `${base}?${new URLSearchParams({ name, note })}`, Buffer.from(bytes));
+  const names = async (who, query = '') => (await who.call('GET', `${base}${query}`)).data.files.map((file) => file.name);
+
+  assert.equal((await add(outsider, 'x.txt', 'x')).status, 403);
+  assert.equal((await add(member, '', 'x')).status, 400);
+  assert.equal((await add(member, 'ריק.txt', '')).status, 400);
+  const { id: text } = (await add(member, 'פרוטוקול.txt', 'הוחלט לצבוע את חדר המדרגות בירוק', 'ישיבת נובמבר')).data;
+  const { id: page } = (await add(member, '../../evil.html', '<script>alert(1)</script>')).data;
+  const { id: slides } = (await add(opener, 'תקציב 2027.pptx', 'PK-not-really')).data;
+  const { id: photo } = (await add(opener, 'גג.jpg', phoneJpeg())).data;
+
+  // Newest first, with the shelf each file sits on, and the counts of the shelves.
+  const listing = (await member.call('GET', base)).data;
+  assert.deepEqual(listing.files.map((file) => [file.name, file.kind, file.opens]),
+    [['גג.jpg', 'image', true], ['תקציב 2027.pptx', 'slides', false], ['evil.html', 'other', false], ['פרוטוקול.txt', 'document', true]]);
+  assert.deepEqual(listing.shelves, { image: 1, slides: 1, other: 1, document: 1 });
+  assert.deepEqual(listing.files.map((file) => [file.mine, file.canRemove]), [[false, false], [false, false], [true, true], [true, true]]);
+  assert.equal((await outsider.call('GET', base)).status, 403);
+
+  // Searching: the name, the note, who added it, and the words of a text file. A shelf alone too.
+  assert.deepEqual(await names(member, '?q=תקציב'), ['תקציב 2027.pptx']);
+  assert.deepEqual(await names(member, `?q=${encodeURIComponent('נובמבר')}`), ['פרוטוקול.txt']);
+  assert.deepEqual(await names(member, `?q=${encodeURIComponent('חדר המדרגות')}`), ['פרוטוקול.txt']);
+  assert.deepEqual(await names(member, '?q=gf-opener'), ['גג.jpg', 'תקציב 2027.pptx']);
+  assert.deepEqual(await names(member, '?q=%25'), []);
+  assert.deepEqual(await names(member, '?kind=slides'), ['תקציב 2027.pptx']);
+  assert.deepEqual(await names(member, '?kind=document&q=evil'), []);
+
+  // The file itself: text opens in the browser, a page that could run a script is only downloaded.
+  const header = async (who, id, query = '') => {
+    const response = await fetch(`http://localhost:${PORT}/api${base}/${id}${query}`, { headers: { Cookie: who.call.cookie() } });
+    return { status: response.status, type: response.headers.get('content-type'), how: response.headers.get('content-disposition'), sniff: response.headers.get('x-content-type-options'), body: Buffer.from(await response.arrayBuffer()) };
+  };
+  const read = await header(opener, text);
+  assert.deepEqual([read.status, read.type, read.how.split(';')[0], read.sniff], [200, 'text/plain; charset=utf-8', 'inline', 'nosniff']);
+  assert.equal(read.body.toString(), 'הוחלט לצבוע את חדר המדרגות בירוק');
+  const evil = await header(opener, page);
+  assert.deepEqual([evil.type, evil.how.split(';')[0], evil.sniff], ['application/octet-stream', 'attachment', 'nosniff']);
+  assert.equal((await header(opener, text, '?download=1')).how.split(';')[0], 'attachment');
+  assert.equal((await header(outsider, text)).status, 404);
+  // Where a photo was taken does not stay in it.
+  assert.ok(!(await header(member, photo)).body.includes(Buffer.from('Exif')));
+
+  // Whoever added a file removes it, and so does whoever opened the group. Nobody else.
+  assert.equal((await member.call('DELETE', `${base}/${slides}`)).status, 403);
+  assert.equal((await outsider.call('DELETE', `${base}/${text}`)).status, 404);
+  assert.equal((await member.call('DELETE', `${base}/${text}`)).status, 200);
+  assert.equal((await opener.call('DELETE', `${base}/${page}`)).status, 200);
+  assert.equal((await header(opener, text)).status, 404);
+  assert.deepEqual(await names(member), ['גג.jpg', 'תקציב 2027.pptx']);
+  assert.equal((await add(member, 'ענק.bin', Buffer.alloc(20 * 1024 * 1024 + 1))).status, 413);
+  // Whoever leaves stops seeing the resources.
+  await member.call('DELETE', `/groups/${group}/members`);
+  assert.equal((await member.call('GET', base)).status, 403);
+});
+
 test('a tagged friend becomes a link and is told, and only a friend whose name stands in the words is tagged', async () => {
   const [writer, friend, other, stranger] = await Promise.all(['tag-writer', 'tag-friend', 'tag-other', 'tag-stranger'].map((name) => signUp(name)));
   const befriend = async (x, y) => {
