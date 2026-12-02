@@ -2274,6 +2274,18 @@ test('the resources of a group: members add files, leaf through them and search,
   assert.equal((await header(outsider, text)).status, 404);
   // Where a photo was taken does not stay in it.
   assert.ok(!(await header(member, photo)).body.includes(Buffer.from('Exif')));
+  // A film is played by a player that asks again, in pieces: no sandbox to strip the login, and ranges.
+  const { id: film } = (await add(member, 'סרט.mp4', '0123456789')).data;
+  const piece = async (range) => {
+    const response = await fetch(`http://localhost:${PORT}/api${base}/${film}`, { headers: { Cookie: member.call.cookie(), ...(range ? { Range: range } : {}) } });
+    return [response.status, response.headers.get('content-range'), response.headers.get('content-security-policy'), await response.text()];
+  };
+  assert.deepEqual(await piece(), [200, null, null, '0123456789']);
+  assert.deepEqual(await piece('bytes=2-5'), [206, 'bytes 2-5/10', null, '2345']);
+  assert.deepEqual(await piece('bytes=7-'), [206, 'bytes 7-9/10', null, '789']);
+  assert.equal((await piece('bytes=50-'))[0], 416);
+  assert.equal((await fetch(`http://localhost:${PORT}/api${base}/${text}`, { headers: { Cookie: opener.call.cookie() } })).headers.get('content-security-policy'), 'sandbox');
+  assert.equal((await member.call('DELETE', `${base}/${film}`)).status, 200);
 
   // Whoever added a file removes it, and so does whoever opened the group. Nobody else.
   assert.equal((await member.call('DELETE', `${base}/${slides}`)).status, 403);

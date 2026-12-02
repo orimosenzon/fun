@@ -1608,19 +1608,32 @@ async function groupFile(c) {
 // even then closed off from the network's own pages; `?download=1` always saves it.
 app.get('/api/groups/:id/files/:fileId', requireUser, async (c) => {
   const file = await groupFile(c);
-  const stored = file && (await c.env.IMAGES.get(file.store_key));
-  if (!stored) return c.json({ error: 'הקובץ לא נמצא' }, 404);
+  if (!file) return c.json({ error: 'הקובץ לא נמצא' }, 404);
   const [, type, opens] = fileKind(file.name);
   const inside = opens && c.req.query('download') !== '1';
   const headers = {
     'Content-Type': inside ? type : 'application/octet-stream',
-    'Content-Length': String(stored.size),
     'Content-Disposition': `${inside ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=3600',
+    'Accept-Ranges': 'bytes',
   };
-  // A PDF is shown by the browser's own reader, which a sandbox would stop.
-  if (type !== 'application/pdf') headers['Content-Security-Policy'] = 'sandbox';
+  // A PDF is shown by the browser's own reader, which a sandbox would stop. A film or a sound
+  // is played by a player that asks for the file again, in pieces: inside a sandbox that second
+  // asking comes from nowhere, without the login, and is refused. Neither kind can carry a script.
+  if (type !== 'application/pdf' && !/^(video|audio)\//.test(type)) headers['Content-Security-Policy'] = 'sandbox';
+  const range = byteRange(c.req.header('Range'), file.bytes);
+  if (range === false) {
+    return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${file.bytes}` } });
+  }
+  const stored = await c.env.IMAGES.get(file.store_key, range ? { range: { offset: range.start, length: range.end - range.start + 1 } } : undefined);
+  if (!stored) return c.json({ error: 'הקובץ לא נמצא' }, 404);
+  if (range) {
+    headers['Content-Range'] = `bytes ${range.start}-${range.end}/${file.bytes}`;
+    headers['Content-Length'] = String(range.end - range.start + 1);
+    return new Response(stored.body, { status: 206, headers });
+  }
+  headers['Content-Length'] = String(file.bytes);
   return new Response(stored.body, { headers });
 });
 
