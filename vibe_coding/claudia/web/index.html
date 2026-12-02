@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>קלאודיה: קוד פתוח</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #141413; color: #F0EEE6; font-family: Rubik, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  #stage { position: relative; width: min(100vw, calc((100vh - 90px) * 16 / 9)); aspect-ratio: 16 / 9; }
+  canvas { width: 100%; height: 100%; display: block; }
+  #play { position: absolute; inset: 0; margin: auto; width: 120px; height: 120px; border-radius: 50%; border: 0;
+    background: #D97757; color: #141413; font-size: 46px; cursor: pointer; }
+  #play.hidden { display: none; }
+  #bar { width: min(92vw, 900px); display: flex; gap: 12px; align-items: center; font-size: 14px; }
+  #seek { flex: 1; accent-color: #D97757; }
+  footer { font-size: 13px; opacity: .7; text-align: center; padding: 0 12px; }
+  footer a { color: #D97757; }
+  body.render { display: block; } body.render #bar, body.render footer, body.render #play { display: none; }
+  body.render #stage { width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv" width="1920" height="1080"></canvas>
+  <button id="play" aria-label="נגן">▶</button>
+</div>
+<div id="bar"><span id="time">0:00</span><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="מיקום בשיר"></div>
+<footer>קלאודיה היא דמות פתוחה מאת anabology (<a href="https://claudia.gallery">claudia.gallery</a>). הציור, המוזיקה והשירה כאן נוצרו בקוד בידי Claude. יצירת מעריצים, אין קשר ל-Anthropic.</footer>
+<audio id="au" src="song.m4a" preload="auto"></audio>
+<script src="clip.js"></script>
+<script>
+(async () => {
+  const cv = document.getElementById('cv'), c = cv.getContext('2d'), au = document.getElementById('au');
+  const play = document.getElementById('play'), seek = document.getElementById('seek'), time = document.getElementById('time');
+  D = await (await fetch('song.json')).json();
+  await Promise.all(['900 100px Rubik', '700 60px Rubik', '500 30px Rubik'].map(f => document.fonts.load(f, 'קוד פתוח')));
+  if (new URLSearchParams(location.search).has('render')) { // מצב הפקה: tools/render.py קורא ל-renderAt
+    document.body.classList.add('render');
+    window.renderAt = t => render(c, t);
+    window.clipReady = { total: D.total, fps: D.fps };
+    return;
+  }
+  render(c, 6.9);
+  const tick = () => { render(c, au.currentTime); seek.value = au.currentTime / D.total;
+    time.textContent = `0:${String(Math.floor(au.currentTime)).padStart(2, '0')}`;
+    if (!au.paused) requestAnimationFrame(tick); };
+  const toggle = () => { if (au.paused) { if (au.currentTime >= D.total - 0.1) au.currentTime = 0; au.play(); play.classList.add('hidden'); requestAnimationFrame(tick); } else au.pause(); };
+  play.onclick = toggle; cv.onclick = toggle;
+  au.onpause = au.onended = () => play.classList.remove('hidden');
+  seek.oninput = () => { au.currentTime = seek.value * D.total; render(c, au.currentTime); };
+})();
+</script>
+</body>
+</html>

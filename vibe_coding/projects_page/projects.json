@@ -587,6 +587,40 @@
               "external": true
             }
           ]
+        },
+        {
+          "title": "קלאודיה: קוד פתוח",
+          "icon": "🎤",
+          "theme": "t-amber",
+          "dir": "claudia",
+          "tags": [
+            "Canvas",
+            "WORLD vocoder",
+            "NumPy synth",
+            "Azure TTS",
+            "Playwright"
+          ],
+          "desc": "<strong style=\"color:#fbbf24\">קליפ של 50 שניות שכולו קוד: הציור, המוזיקה והשירה.</strong><br> קלאודיה היא זמרת פופ וירטואלית ודמות פתוחה מאת anabology, יצירת מעריצים על Claude. כאן Claude מצייר אותה בעצמו: כל פריים מחושב ב-Canvas, התופים והסינתיסייזרים מסונתזים ב-NumPy, והשירה היא דיבור עברי מסונתז שנמתח וכוון לתווים. בלי מודל וידאו ובלי מודל מוזיקה. אין קשר ל-Anthropic.",
+          "links": [
+            {
+              "href": "claudia/web/index.html",
+              "style": "live",
+              "label": "▶ נגן את הקליפ",
+              "external": false
+            },
+            {
+              "href": "https://github.com/orimosenzon/fun/tree/master/vibe_coding/claudia",
+              "style": "secondary",
+              "label": "📁 קוד מקור",
+              "external": true
+            }
+          ],
+          "badges": [
+            {
+              "type": "live",
+              "label": "LIVE"
+            }
+          ]
         }
       ]
     },
