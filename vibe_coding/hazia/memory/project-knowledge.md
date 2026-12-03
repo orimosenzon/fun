@@ -15,4 +15,4 @@
 `cd hazia && python3 -m http.server 8811`
 
 ## מצב
-עוד לא קומט. לשאול: ציבורי (fun) או פרטי (unlisted).
+ציבורי, LIVE: https://orimosenzon.github.io/fun/vibe_coding/hazia/ (GitHub Pages, push = פריסה).
