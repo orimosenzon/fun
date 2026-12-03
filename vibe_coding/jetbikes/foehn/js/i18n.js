@@ -39,6 +39,15 @@ const HE = {
   'medal.1': 'מדליית ארד', 'medal.2': 'מדליית כסף', 'medal.3': 'מדליית זהב', 'medal.none': 'בלי מדליה הפעם',
   'fin.newBest': 'שיא אישי חדש! קודם: ', 'fin.firstBest': 'שיא ראשון נקבע', 'fin.best': 'השיא שלך: ',
   'fin.crashes': 'התרסקויות: ', 'fin.misses': 'טבעות שפוספסו: ', 'fin.next': 'למדליה הבאה: ',
+  // a challenge link: my record sent to a friend, and a friend's record that arrived in the address
+  'chal.btn': 'אתגר חבר', 'chal.back': 'להחזיר אתגר', 'chal.title': 'אתגר חבר', 'card.chal': 'אתגר', 'card.chalFrom': 'אתגר מ-{name}', 'chal.anon': 'חבר',
+  'chal.intro': 'שלח קישור, והחבר ייכנס ישר לאירוע הזה ויטוס נגד הרוח של השיא שלך: ', 'chal.name': 'השם שלך (לא חובה)',
+  'chal.share': 'שיתוף הקישור', 'chal.copy': 'העתקת הקישור', 'chal.copied': 'הקישור הועתק', 'chal.len': 'אורך הקישור: ', 'chal.chars': ' תווים', 'chal.noGhost': 'הרוח של הריצה הזאת לא נשמרה, הקישור יישא רק את הזמן',
+  'chal.text': 'אתגר ב-FÖHN, {ev}: {time}. תנצח את הרוח של {name}?', 'chal.textAnon': 'אתגר ב-FÖHN, {ev}: {time}. תנצח את הרוח?',
+  'inv.title': 'קיבלת אתגר', 'inv.from': '{name} מאתגר אותך: ', 'inv.anon': 'חבר מאתגר אותך: ', 'inv.go': 'לקבל את האתגר', 'inv.menu': 'לתפריט',
+  'inv.how': 'במירוץ הרוח הכתומה היא של האתגר, והכחולה, אם יש, היא השיא שלך. השיא שלך באירוע הזה נשאר שלך.',
+  'inv.bad': 'הקישור הזה לא תקין, או שהוא מגרסה אחרת של המשחק.', 'inv.noEvent': 'הקישור מצביע על אירוע שאין במשחק הזה.', 'inv.badTitle': 'קישור אתגר',
+  'hud.chal': 'אתגר', 'fin.won': 'ניצחת את הרוח של {name} ב-{d} שנ\'!', 'fin.lost': 'הרוח של {name} מקדימה אותך ב-{d} שנ\'', 'fin.tie': 'תיקו עם {name}!',
 };
 
 const EN = {
@@ -79,6 +88,15 @@ const EN = {
   'medal.1': 'Bronze medal', 'medal.2': 'Silver medal', 'medal.3': 'Gold medal', 'medal.none': 'No medal this time',
   'fin.newBest': 'New personal best! Previous: ', 'fin.firstBest': 'First record set', 'fin.best': 'Your best: ',
   'fin.crashes': 'Crashes: ', 'fin.misses': 'Rings missed: ', 'fin.next': 'Next medal: ',
+  // a challenge link
+  'chal.btn': 'Challenge a friend', 'chal.back': 'Challenge back', 'chal.title': 'Challenge a friend', 'card.chal': 'Challenge', 'card.chalFrom': 'Challenge from {name}', 'chal.anon': 'a friend',
+  'chal.intro': 'Send a link: your friend opens this very event and flies against the ghost of your best run: ', 'chal.name': 'Your name (optional)',
+  'chal.share': 'Share the link', 'chal.copy': 'Copy the link', 'chal.copied': 'Link copied', 'chal.len': 'Link length: ', 'chal.chars': ' characters', 'chal.noGhost': 'The ghost of this run was not kept; the link carries the time alone',
+  'chal.text': 'A FÖHN challenge, {ev}: {time}. Can you beat the ghost of {name}?', 'chal.textAnon': 'A FÖHN challenge, {ev}: {time}. Can you beat the ghost?',
+  'inv.title': 'You have been challenged', 'inv.from': '{name} challenges you: ', 'inv.anon': 'A friend challenges you: ', 'inv.go': 'Take the challenge', 'inv.menu': 'Menu',
+  'inv.how': 'In the race the orange ghost is the challenge, and the blue one, if any, is your own best. Your record for this event stays yours.',
+  'inv.bad': 'This link is broken, or from another version of the game.', 'inv.noEvent': 'The link points at an event this game does not have.', 'inv.badTitle': 'Challenge link',
+  'hud.chal': 'Challenge', 'fin.won': 'You beat the ghost of {name} by {d} s!', 'fin.lost': 'The ghost of {name} is ahead by {d} s', 'fin.tie': 'A tie with {name}!',
   // events
   'ev.first.name': 'First Flight', 'ev.first.tag': 'Take off, six wide rings and a landing in the village square',
   'ev.lake.name': 'Lake Sprint', 'ev.lake.tag': 'Low over the water, around the island and back to the pier',
@@ -116,6 +134,9 @@ const EN = {
 
 const DICT = { he: HE, en: EN };
 export const t = (k) => DICT[lang][k] ?? HE[k] ?? k;
+// a text with {holes} filled in, and text made safe for innerHTML (a name that arrived in a link is not ours)
+export const tf = (k, o) => t(k).replace(/\{(\w+)\}/g, (_, n) => (o[n] ?? ''));
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const evName = (ev) => (lang === 'en' && EN[`ev.${ev.id}.name`]) || ev.name;
 export const evTag = (ev) => (lang === 'en' && EN[`ev.${ev.id}.tag`]) || ev.tag;
 

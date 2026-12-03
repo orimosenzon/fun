@@ -33,7 +33,8 @@ import { Post } from './render/post.js';
 import { Input } from './ui/input.js';
 import { Audio, renderSound } from './ui/audio.js';
 import { Hud, fmtTime } from './ui/hud.js';
-import { t, evName, evTag, lang, setLang, langUrl } from './i18n.js';
+import { t, tf, esc, evName, evTag, lang, setLang, langUrl } from './i18n.js';
+import { encodeChallenge, decodeChallenge, challengeHash, challengeFromHash, cleanName } from './sim/challenge.js';
 import { playStory } from './ui/story.js';
 
 const $ = (id) => document.getElementById(id);
@@ -111,7 +112,8 @@ async function boot() {
   let deep = 0;                           // 0 in the open .. 1 under the earth: where the camera is
   const gates = new Gates(scene), targets = new Targets(scene);
   const model = buildBike(); scene.add(model.root);
-  const ghost = buildBike(true); ghost.root.visible = false; scene.add(ghost.root);
+  const ghost = buildBike(true); ghost.root.visible = false; scene.add(ghost.root);                   // my own best run
+  const rival = buildBike(true, 0xffa040); rival.root.visible = false; scene.add(rival.root);         // a friend's, from a challenge link
   const fx = new FX(scene, model);
   const weather = buildWeather(scene);
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -154,6 +156,13 @@ async function boot() {
   if (touchUI) input.enableTouch($('touch'));
   $('touch').classList.remove('on');
 
+  // ---- a challenge link (sim/challenge.js) ----
+  // #c=... in the address is a friend's record: event, time, splits, name and ghost. It is kept
+  // for the visit: every run of that event races the friend's ghost (orange; my own best stays
+  // beside it in blue), the gates are timed against the friend, and the finish says who won. My
+  // own record is measured and kept exactly as always.
+  let chal = null, racing = null, myBest = null, invited = false, gate = 'brief';     // the record from the link; the one being raced now; my own for this event; the gate that holds the start
+
   // ---- an event may carry the hour, the weather and the wind with it ('day': they change as it goes) ----
   const envKey = (e) => e.time + '/' + e.weather + '/' + e.wind;
   const envNow = () => ({ time: save.set.time, weather: save.set.weather, wind: save.set.wind });
@@ -171,22 +180,40 @@ async function boot() {
     restoreEnv();
     game.windLevel = save.set.wind; game.windSeed = Q.has('seed') ? +Q.get('seed') : 1 + Math.floor(Math.random() * 1e6);   // no two runs get the same gusts
     if (mode === 'play') saveRun();                  // the run that is being left goes into the history
-    game.load(id, demo ? null : bestOf(id)); fauna.reset();
-    // an event of the story opens with its page of the story (once a visit; ?brief shows it always, ?nobrief never)
+    racing = !demo && chal && chal.ev === id ? chal : null; myBest = demo ? null : bestOf(id);
+    game.load(id, demo ? null : racing ? { time: racing.time, splits: racing.splits, ghost: racing.ghost } : myBest); fauna.reset();
+    // an event of the story opens with its page of the story (once a visit; ?brief shows it always, ?nobrief never);
+    // the event of a challenge link opens with the invitation instead, the first time
     brief = !demo && !!game.ev.story && !briefSeen[id] && (Q.has('brief') || (!Q.has('nobrief') && !navigator.webdriver));
-    $('brief').classList.toggle('on', brief); if (brief) briefSeen[id] = true;
+    if (racing && !invited) { invited = true; brief = true; gate = 'inv'; showInvite(); } else { gate = 'brief'; if (brief) briefSeen[id] = true; }
+    $('brief').classList.toggle('on', brief && gate === 'brief'); $('inv').classList.toggle('on', brief && gate === 'inv');
     if (game.ev.env) setEnv(game.ev.env);              // an event with a day of its own begins at its own hour
     rec.reset(); run = demo ? 0 : Date.now(); runN = 0;
     auto = demo ? new Autopilot(game) : null;
-    gates.setEvent(game.build); targets.setEvent(game); hud.setEvent(game);
+    gates.setEvent(game.build); targets.setEvent(game); hud.setEvent(game, racing && { name: racing.name, time: racing.time, mine: myBest });
     $('tFire').style.display = !demo && game.gunOn ? '' : 'none';
     mode = demo ? 'menu' : 'play'; paused = false; camInit = false; audio.streak = 0;
     if (!demo) { camMode = camMode === 'cine' ? 'chase' : camMode; hud.show(true); ['menu', 'pause', 'finish', 'help'].forEach((m) => $(m).classList.remove('on')); if (touchUI) $('touch').classList.add('on'); hintFor(id); }
     else { hud.show(false); game.stateT = 0.01; camMode = 'cine'; cine.t = 0; }
-    ghost.root.visible = false;
+    ghost.root.visible = rival.root.visible = false;
   }
   let brief = false; const briefSeen = {};
   $('briefGo').onclick = (e) => { brief = false; $('brief').classList.remove('on'); e.currentTarget.blur(); };
+  // the invitation: who challenges, to what, in how much, and how I stand
+  function showInvite() {
+    const who = chal.name ? `<b>${esc(chal.name)}</b>` : '', mine = bestOf(chal.ev);
+    $('invTitle').textContent = t('inv.title'); $('invEv').textContent = evName(game.ev);
+    $('invFrom').innerHTML = tf(chal.name ? 'inv.from' : 'inv.anon', { name: who }); $('invTime').textContent = fmtTime(chal.time);
+    $('invMine').innerHTML = mine ? `${t('hud.best')}<span class="num">${fmtTime(mine.time)}</span>` : (game.ev.medals ? t('hud.noBest') : '');
+    $('invHow').style.display = ''; $('invGo').style.display = '';
+  }
+  // a link that is not a challenge of ours (broken, tampered with, another version, an event we do not have)
+  function showBadLink(key) {
+    $('invTitle').textContent = t('inv.badTitle'); $('invEv').textContent = t(key); $('invFrom').textContent = $('invTime').textContent = $('invMine').textContent = '';
+    $('invHow').style.display = 'none'; $('invGo').style.display = 'none'; $('inv').classList.add('on');
+  }
+  $('invGo').onclick = (e) => { brief = false; $('inv').classList.remove('on'); e.currentTarget.blur(); audio.start(); };
+  $('invMenu').onclick = () => { brief = false; $('inv').classList.remove('on'); if (mode === 'play') toMenu(); };
   function hintFor(id) {
     const first = !save.best[id];
     if (id === 'first' && first) hud.hint(t('hint.first'));
@@ -204,10 +231,14 @@ async function boot() {
   function buildCards() {
     const el = $('cards'); el.innerHTML = '';
     for (const ev of [...EVENTS, FREE]) {
-      const b = save.best[ev.id], card = document.createElement('button'); card.className = 'card panel';
+      // (a div, not a button: the little "challenge" button beside the record lives inside it)
+      const b = save.best[ev.id], card = document.createElement('div'); card.className = 'card panel'; card.setAttribute('role', 'button'); card.tabIndex = 0;
       const medals = ev.medals ? [1, 2, 3].map((k) => `<i class="medal ${b && b.medal >= k ? 'g' + k : ''}"></i>`).join('') : '';
-      card.innerHTML = `<h3><span>${evName(ev)}</span><span>${medals}</span></h3><p>${evTag(ev)}</p><div class="meta"><span>${ev.medals ? t('card.gold') + '<span class="num">' + fmtTime(ev.medals[0]) + '</span>' : t('card.noClock')}</span><span>${b ? t('card.best') + '<span class="num">' + fmtTime(b.time) + '</span>' : ''}</span></div>`;
-      card.onclick = () => { audio.start(); audio.click(); startEvent(ev.id); };
+      const from = chal && chal.ev === ev.id ? `<div class="meta from rival">${tf('card.chalFrom', { name: chal.name ? esc(chal.name) : t('chal.anon') })}</div>` : '';
+      card.innerHTML = `<h3><span>${evName(ev)}</span><span>${medals}</span></h3><p>${evTag(ev)}</p><div class="meta"><span>${ev.medals ? t('card.gold') + '<span class="num">' + fmtTime(ev.medals[0]) + '</span>' : t('card.noClock')}</span><span>${b ? t('card.best') + '<span class="num">' + fmtTime(b.time) + '</span>' + (ev.medals && b.splits ? `<button class="b chal" type="button">${t('card.chal')}</button>` : '') : ''}</span></div>${from}`;
+      card.onclick = (e) => { if (e.target.closest('.chal')) return; audio.start(); audio.click(); startEvent(ev.id); };
+      card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); } };
+      const cb = card.querySelector('.chal'); if (cb) cb.onclick = (e) => { e.stopPropagation(); audio.start(); openChallenge(ev); };
       el.appendChild(card);
     }
     $('bTime').textContent = t('set.time') + t('time.' + save.set.time);
@@ -221,9 +252,9 @@ async function boot() {
   $('bWind').onclick = () => { save.set.wind = (save.set.wind + 1) % 4; persist(); game.setWind(save.set.wind); buildCards(); };
   $('bQual').onclick = () => { const k = ['low', 'medium', 'high']; save.set.quality = k[(k.indexOf(save.set.quality) + 1) % 3]; qual = QUAL[save.set.quality]; persist(); resize(); buildCards(); };
   $('bInv').onclick = () => { save.set.invert = !save.set.invert; input.invert = save.set.invert; persist(); buildCards(); };
-  $('bLang').onclick = () => { setLang(lang === 'he' ? 'en' : 'he'); buildCards(); hud.setEvent(game); };
+  $('bLang').onclick = () => { setLang(lang === 'he' ? 'en' : 'he'); buildCards(); hud.setEvent(game, racing && { name: racing.name, time: racing.time, mine: myBest }); };
   $('bShare').onclick = async () => {
-    const url = langUrl();
+    const url = langUrl().replace(/#.*$/, '');            // (the game itself, not the challenge that may have brought us here)
     if (navigator.share) { try { await navigator.share({ title: 'FÖHN', text: t('share.text'), url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(url); } catch { prompt('', url); return; }
     const b = $('bShare'); b.textContent = t('share.copied'); setTimeout(() => (b.textContent = t('share')), 1800);
@@ -300,15 +331,20 @@ async function boot() {
   // a check-point of a story event may have something to say when it is passed
   const said = (e) => { const c = game.cps[e.index]; if (!c || !c.say) return false; hud.message(c.say.t ? t(c.say.t) : '', t(c.say.s), 5); return true; };
   function onFinish(r) {
-    const id = game.ev.id, mine = run;
+    const id = game.ev.id, mine = run, prev = bestOf(id);
+    const isBest = !prev || r.time < prev.time;                 // against my own record (game.best is the friend's when a challenge is raced), never a friend's
     $('fstory').textContent = game.ev.story ? t(id + '.end') : '';
     setTimeout(() => run === mine && saveRun(), 7600);          // once the seconds after the line are on tape too
-    if (r.isBest) { save.best[id] = { time: r.time, splits: r.splits, medal: Math.max(r.medal, (save.best[id] || {}).medal || 0), ghost: r.ghost.length < 60000 ? b64(r.ghost) : null, _g: r.ghost }; }
+    if (isBest) { save.best[id] = { time: r.time, splits: r.splits, medal: Math.max(r.medal, (save.best[id] || {}).medal || 0), ghost: r.ghost.length < 60000 ? b64(r.ghost) : null, _g: r.ghost }; }
     else save.best[id].medal = Math.max(save.best[id].medal || 0, r.medal);
     try { const c = { ...save, best: Object.fromEntries(Object.entries(save.best).map(([k, v]) => [k, { time: v.time, splits: v.splits, medal: v.medal, ghost: v.ghost }])) }; localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* quota */ }
     $('fname').textContent = evName(game.ev); $('ftime').textContent = fmtTime(r.time);
     $('fmedal').innerHTML = r.medal ? `<i class="medal g${r.medal}" style="width:20px;height:20px"></i> ${t('medal.' + r.medal)}` : t('medal.none');
-    $('fbest').innerHTML = r.isBest ? (r.prev ? `${t('fin.newBest')}<span class="num">${fmtTime(r.prev)}</span>` : t('fin.firstBest')) : `${t('fin.best')}<span class="num">${fmtTime(r.prev)}</span>`;
+    $('fbest').innerHTML = isBest ? (prev ? `${t('fin.newBest')}<span class="num">${fmtTime(prev.time)}</span>` : t('fin.firstBest')) : `${t('fin.best')}<span class="num">${fmtTime(prev.time)}</span>`;
+    // a challenge: who won, and by how much
+    if (racing) { const d = r.time - racing.time, who = racing.name ? esc(racing.name) : t('chal.anon'); $('fchal').innerHTML = Math.abs(d) < 0.005 ? tf('fin.tie', { name: who }) : tf(d < 0 ? 'fin.won' : 'fin.lost', { name: who, d: `<span class="num">${Math.abs(d).toFixed(2)}</span>` }); $('fchal').className = d < 0 ? 'good' : d > 0 ? 'bad' : ''; }
+    else $('fchal').textContent = '';
+    $('fChal').textContent = t(racing ? 'chal.back' : 'chal.btn'); $('fChal').style.display = game.ev.medals ? '' : 'none';
     const m = game.ev.medals, nextT = r.medal < 3 ? m[2 - r.medal] : null;
     $('fstat').innerHTML = (game.ev.gun ? `${t('fin.shots')}${r.shots} · ${t('fin.crashes')}${r.crashes}` : `${t('fin.crashes')}${r.crashes} · ${t('fin.misses')}${r.misses}`) + (nextT ? ` · ${t('fin.next')}<span class="num">${fmtTime(nextT)}</span>` : '');
     setTimeout(() => { if (mode === 'play' && game.state === 'finished') { $('finish').classList.add('on'); $('touch').classList.remove('on'); } }, 1800);
@@ -324,7 +360,7 @@ async function boot() {
       shots: rec.events.filter((e) => e.type === 'shot').map((e) => ({ t: e.t, p: e.p, v: e.v, end: (rec.events.find((x) => x.type === 'shotEnd' && x.id === e.id && x.t >= e.t) || { t: e.t + 4 }).t })) };
     rp.envLive = game.ev.env ? envNow() : null;
     mode = 'replay'; paused = false; if (audio.ctx) audio.ctx.resume();
-    ['pause', 'finish', 'help', 'touch'].forEach((m) => $(m).classList.remove('on')); hud.show(false); ghost.root.visible = false;
+    ['pause', 'finish', 'help', 'touch'].forEach((m) => $(m).classList.remove('on')); hud.show(false); ghost.root.visible = rival.root.visible = false;
     $('replay').classList.add('on'); $('rfade').classList.add('on');
     requestAnimationFrame(() => requestAnimationFrame(() => $('rfade').classList.remove('on')));      // fade in from black
     if (opts.video) startFilm();
@@ -411,6 +447,42 @@ async function boot() {
     a.click();                                        // straight into the downloads folder; the button is there to do it again
   }
   $('vClose').onclick = () => { $('vid').classList.remove('on'); if (filmUrl) { URL.revokeObjectURL(filmUrl); filmUrl = null; } };
+
+  // ---- challenge a friend: my record for an event as a link ----
+  // The link is made when the box opens and again whenever the name changes, so that the share
+  // button fires inside the tap that pressed it (a phone will not share otherwise).
+  let chalEv = null, chalLink = null, chalMaking = null;
+  const shareLabel = () => t(navigator.share ? 'chal.share' : 'chal.copy');
+  function openChallenge(ev) {
+    const b = bestOf(ev.id); if (!b) return;
+    chalEv = ev; chalLink = null;
+    $('chalName').value = save.set.name || ''; $('chalName').placeholder = t('chal.name');
+    $('chalIntro').innerHTML = `${t('chal.intro')}<b>${evName(ev)}</b> · <span class="num">${fmtTime(b.time)}</span>`;
+    $('chalNote').textContent = ''; $('chalShare').textContent = shareLabel();
+    $('chal').classList.add('on'); makeLink();
+  }
+  async function makeLink() {
+    const b = bestOf(chalEv.id), rec = { ev: chalEv.id, time: b.time, splits: b.splits, name: cleanName($('chalName').value), ghost: b.ghost };
+    const job = encodeChallenge(rec); chalMaking = job;
+    let payload = null; try { payload = await job; } catch (e) { console.warn('challenge link', e); }
+    if (chalMaking !== job) return;                    // the name changed meanwhile: a newer link is on its way
+    chalMaking = null; if (!payload) return;
+    const u = new URL(location.href); u.search = ''; u.searchParams.set('lang', lang); u.hash = challengeHash(payload);
+    chalLink = { url: u.href, rec };
+    $('chalNote').textContent = (rec.ghost ? '' : t('chal.noGhost') + ' · ') + t('chal.len') + payload.length.toLocaleString() + t('chal.chars');
+  }
+  $('chalName').oninput = () => { save.set.name = cleanName($('chalName').value); persist(); makeLink(); };
+  $('chalName').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('chalShare').click(); } else if (e.key === 'Escape') $('chalClose').click(); };
+  $('chalShare').onclick = async () => {
+    if (!chalLink && chalMaking) { try { await chalMaking; } catch { /* reported above */ } }
+    if (!chalLink) return;
+    const { url, rec } = chalLink, text = tf(rec.name ? 'chal.text' : 'chal.textAnon', { name: rec.name, ev: evName(chalEv), time: fmtTime(rec.time) });
+    if (navigator.share) { try { await navigator.share({ title: 'FÖHN', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(url); } catch { prompt('', url); return; }
+    const b = $('chalShare'); b.textContent = t('chal.copied'); setTimeout(() => (b.textContent = shareLabel()), 1800);
+  };
+  $('chalClose').onclick = () => { $('chal').classList.remove('on'); $('chalName').blur(); };
+  $('fChal').onclick = () => openChallenge(game.ev);
 
   // ---- the history of flights ----
   // Every run of ten seconds or more is kept in this browser (ui/history.js), finished or not.
@@ -573,7 +645,7 @@ async function boot() {
   // ---------------- frame ----------------
   resize();
   let last = performance.now(), fpsAcc = 0, fpsN = 0;
-  const hideInRefl = [model.root, ghost.root, fx.soft.pts, fx.fire.pts, gates.group, gates.beam, ...weather.objects];
+  const hideInRefl = [model.root, ghost.root, rival.root, fx.soft.pts, fx.fire.pts, gates.group, gates.beam, ...weather.objects];
   function frame(now) {
     requestAnimationFrame(frame);
     let dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -590,7 +662,7 @@ async function boot() {
         else if (k === 'ArrowLeft') replaySeek(rp.t - 5);
         else if (k === 'KeyC') { const sh = rp.plan.shotAt(rp.t); if (sh.b < rec.t1 - 0.6) replaySeek(sh.b + 0.01); }
       } else if (mode === 'play') {
-        if (brief) { if (k === 'Enter' || k === 'Space' || k === 'Escape' || k === 'PadA') $('briefGo').click(); continue; }
+        if (brief) { if (k === 'Enter' || k === 'Space' || k === 'Escape' || k === 'PadA') $(gate === 'inv' ? 'invGo' : 'briefGo').click(); continue; }
         if (k === 'KeyV' && (paused || game.state === 'finished')) { startReplay(); continue; }
         if (k === 'Escape' || k === 'KeyP') { if ($('help').classList.contains('on')) $('help').classList.remove('on'); else setPause(!paused); }
         if (k === 'KeyR') startEvent(game.ev.id);
@@ -619,8 +691,11 @@ async function boot() {
       const b = game.bike, alive = game.state !== 'crashed';
       syncUnder(b.p);                                   // (a replay writes the bike's place without the game's rules running)
       model.root.visible = alive; model.update(b, time, lean, dt);
-      const gp = mode === 'play' && game.state === 'fly' ? game.ghostAt(game.total) : null;
-      ghost.root.visible = !!gp; if (gp) ghost.setPose(gp);
+      // the ghosts: the record being raced (a friend's from a challenge link, else my own best), and my own best beside a friend's
+      const fly = mode === 'play' && game.state === 'fly', gp = fly ? game.ghostAt(game.total) : null;
+      const own = racing ? (fly && myBest && myBest.ghost ? game.ghostAt(game.total, myBest.ghost) : null) : gp;
+      rival.root.visible = !!(racing && gp); if (racing && gp) rival.setPose(gp);
+      ghost.root.visible = !!own; if (own) ghost.setPose(own);
       fx.update(dt, b, game.sim.windW, alive);
       if (T.under === null) fauna.update(dt, b.p, alive ? b.v : ZERO3);      // (nobody grazing above hears a bike in the tunnel)
       water.wash.set(fx.washPos[0], fx.washPos[1], 6, fx.washStrength);
@@ -692,13 +767,19 @@ async function boot() {
 
   // ---------------- go ----------------
   await load(0.9, t('load.engines'));
+  // a challenge link? (anything that is not one of ours is refused quietly, and the menu opens as usual)
+  let badLink = null;
+  const payload = challengeFromHash(location.hash);
+  if (payload) { chal = await decodeChallenge(payload); if (!chal) badLink = 'inv.bad'; else if (!eventById(chal.ev) || !eventById(chal.ev).medals) { chal = null; badLink = 'inv.noEvent'; } }
   toMenu();
-  if (Q.get('event') && [...EVENTS, FREE].some((e) => e.id === Q.get('event'))) { startEvent(Q.get('event')); if (Q.has('demo')) { auto = new Autopilot(game); game.stateT = 0.01; } }
+  const first = chal ? chal.ev : Q.get('event');
+  if (first && [...EVENTS, FREE].some((e) => e.id === first)) { startEvent(first); if (Q.has('demo')) { auto = new Autopilot(game); game.stateT = 0.01; } }
+  if (badLink) showBadLink(badLink);
   frame(performance.now());
   await load(1, '');
   $('load').classList.add('off');
   { let seen = true; try { seen = !!localStorage.getItem('foehn.story'); } catch { /* private mode */ }
-    if (Q.has('story') || (!seen && !navigator.webdriver && !Q.has('event') && !Q.has('nostory') && !Q.has('tune'))) runStory(+Q.get('story') || 0, !Q.has('story') || Q.get('story') === 'first'); }   // (?story=N: from scene N. ?story=first: as on a first visit)
+    if (Q.has('story') || (!seen && !navigator.webdriver && !Q.has('event') && !chal && !badLink && !Q.has('nostory') && !Q.has('tune'))) runStory(+Q.get('story') || 0, !Q.has('story') || Q.get('story') === 'first'); }   // (?story=N: from scene N. ?story=first: as on a first visit)
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
   window.game = game; window.dbg = { get story() { return story; }, fauna, get herds() { return herds; }, get flora() { return flora; }, scene, camera, renderer, post, setCam: (m) => { camMode = m; camInit = false; }, free: (x, y, z, lx, ly, lz, f = 55) => { camMode = 'free'; camera.position.set(x, y, z); camera.up.set(0, 1, 0); camera.lookAt(lx, ly, lz); fov = f; }, hud: (on) => hud.show(on), applyTime, get mode() { return mode; }, startEvent, startReplay, stopReplay, rec, flights, openHistory, get rp() { return rp; }, U, sun };
 }

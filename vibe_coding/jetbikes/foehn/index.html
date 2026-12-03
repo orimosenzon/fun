@@ -96,8 +96,21 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 5
 .hrow small { opacity: .7; } .hrow .und { font-size: 12px; opacity: .6; } .hrow .medal { display: inline-block; width: 13px; height: 13px; vertical-align: -1px; }
 .hb { display: flex; gap: 6px; flex-shrink: 0; } .hb button.b { padding: 5px 11px; font-size: 13px; }
 a.b { pointer-events: auto; cursor: pointer; font-weight: 600; text-decoration: none; padding: 9px 18px; border-radius: 10px; background: var(--acc); color: #1a0d04; }
-#menu, #pause, #finish, #help, #hist, #vid, #cred, #brief { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; padding: 18px; overflow: auto; }
-#menu.on, #pause.on, #finish.on, #help.on, #hist.on, #vid.on, #cred.on, #brief.on { display: flex; }
+#menu, #pause, #finish, #help, #hist, #vid, #cred, #brief, #inv, #chal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; padding: 18px; overflow: auto; }
+#menu.on, #pause.on, #finish.on, #help.on, #hist.on, #vid.on, #cred.on, #brief.on, #inv.on, #chal.on { display: flex; }
+/* a challenge: the invitation that opens with a friend's link, and the box that makes a link of my own record */
+#inv, #chal { background: rgba(6,10,16,.8); z-index: 5; }
+#inv .box, #chal .box { max-width: 520px; }
+#invEv { font-size: 21px; font-weight: 700; margin-top: 2px; } #invFrom { margin: 10px 0 0; font-size: 16px; } #invFrom b { color: #ffb070; }
+#invTime { font-size: 56px; font-weight: 800; line-height: 1.1; color: #ffb070; } #invMine { opacity: .8; font-size: 14px; min-height: 18px; }
+#inv .note, #chal .note { font-size: 14px; line-height: 1.55; opacity: .75; margin: 10px 0 0; }
+#chalName { font: inherit; font-size: 16px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--txt); width: min(320px, 100%); text-align: center; -webkit-user-select: text; user-select: text; outline: none; pointer-events: auto; }
+#chalName:focus { border-color: var(--gold); } #chalName::placeholder { color: rgba(238,243,248,.45); }
+#chalNote { opacity: .6; font-size: 12.5px; margin: 8px 0 0; min-height: 16px; }
+#fchal { font-size: 17px; font-weight: 700; margin-top: 8px; } #fchal:empty { display: none; } #fchal.good { color: #6dff9a; } #fchal.bad { color: #ffb070; }
+.rival { color: #ffb070; }
+.card .meta .chal { margin-inline-start: 8px; padding: 2px 9px; font-size: 11.5px; border-radius: 7px; vertical-align: 1px; }
+.card .from { margin-top: 6px; font-size: 12.5px; }
 #brief { background: rgba(6,10,16,.94); }
 #brief .hand { direction: ltr; text-align: left; font: italic 21px/1.5 "Segoe Script", "Bradley Hand", "Snell Roundhand", "Comic Sans MS", cursive; color: #e9dcb8; margin: 4px 0 6px; padding: 14px 18px; background: rgba(233,220,184,.07); border-left: 3px solid #c8b46a; border-radius: 4px; }
 #brief .hand small { display: block; text-align: right; opacity: .7; font-size: 15px; }
@@ -205,8 +218,23 @@ body.clean #hud, body.clean #mute, body.clean #tune, body.clean #rtag, body.clea
 </div></div>
 
 <div id="finish"><div class="box panel" style="text-align:center">
-  <h2 id="fname"></h2><div id="ftime" class="num"></div><div id="fmedal"></div><div id="fbest"></div><div id="fstat" style="opacity:.8;font-size:14px;margin-top:6px"></div><div id="fstory"></div>
-  <div class="rowbtn"><button class="b pri" id="fRetry" data-i18n="f.retry">שוב <kbd>R</kbd></button><button class="b" id="fReplay" data-i18n="f.replay">הילוך חוזר <kbd>V</kbd></button><button class="b" id="fFilm" data-i18n="f.film">הורדת סרטון</button><button class="b" id="fNext" data-i18n="f.next">האירוע הבא</button><button class="b" id="fMenu" data-i18n="f.menu">תפריט</button></div>
+  <h2 id="fname"></h2><div id="ftime" class="num"></div><div id="fmedal"></div><div id="fbest"></div><div id="fstat" style="opacity:.8;font-size:14px;margin-top:6px"></div><div id="fchal"></div><div id="fstory"></div>
+  <div class="rowbtn"><button class="b pri" id="fRetry" data-i18n="f.retry">שוב <kbd>R</kbd></button><button class="b" id="fReplay" data-i18n="f.replay">הילוך חוזר <kbd>V</kbd></button><button class="b" id="fFilm" data-i18n="f.film">הורדת סרטון</button><button class="b" id="fChal"></button><button class="b" id="fNext" data-i18n="f.next">האירוע הבא</button><button class="b" id="fMenu" data-i18n="f.menu">תפריט</button></div>
+</div></div>
+
+<div id="inv"><div class="box panel" style="text-align:center">
+  <h2 id="invTitle" data-i18n="inv.title">קיבלת אתגר</h2>
+  <div id="invEv"></div><div id="invFrom"></div><div id="invTime" class="num"></div><div id="invMine"></div>
+  <p class="note" id="invHow" data-i18n="inv.how">במירוץ הרוח הכתומה היא של האתגר, והכחולה, אם יש, היא השיא שלך. השיא שלך באירוע הזה נשאר שלך.</p>
+  <div class="rowbtn"><button class="b pri" id="invGo" data-i18n="inv.go">לקבל את האתגר</button><button class="b" id="invMenu" data-i18n="inv.menu">לתפריט</button></div>
+</div></div>
+
+<div id="chal"><div class="box panel" style="text-align:center">
+  <h2 data-i18n="chal.title">אתגר חבר</h2>
+  <p class="note" id="chalIntro" style="margin:0 0 12px"></p>
+  <input id="chalName" type="text" maxlength="24" autocomplete="nickname" enterkeyhint="done" spellcheck="false">
+  <p id="chalNote" class="num"></p>
+  <div class="rowbtn"><button class="b pri" id="chalShare"></button><button class="b" id="chalClose" data-i18n="hi.close">סגירה</button></div>
 </div></div>
 
 <div id="replay"><div class="lb"></div><div class="lb bot"><i id="rprog"></i></div>

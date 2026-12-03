@@ -7,10 +7,10 @@
 import * as THREE from '../../lib/three.module.min.js';
 import { LIFT, REAR, SIDE, SIDE_MAX, ENG, INTAKE, SKIDS, massProps, FUEL0 } from '../sim/bike.js';
 
-export function buildBike(ghost = false) {
+export function buildBike(ghost = false, tint = 0x66ddff) {       // (a ghost is see-through in one colour: cyan for your own record, orange for a friend's)
   const root = new THREE.Group();          // origin = centre of gravity
   const d = new THREE.Group(); root.add(d);  // design frame, shifted by -cg every frame
-  const M = (o) => (ghost ? new THREE.MeshBasicMaterial({ color: 0x66ddff, transparent: true, opacity: 0.22, depthWrite: false }) : o);
+  const M = (o) => (ghost ? new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.22, depthWrite: false }) : o);
   const paint = M(new THREE.MeshPhysicalMaterial({ color: 0xc6cbd3, roughness: 0.3, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.06 }));
   const blue = M(new THREE.MeshPhysicalMaterial({ color: 0x1b3a86, roughness: 0.3, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 }));
   const can = M(new THREE.MeshStandardMaterial({ color: 0xb9bdc4, roughness: 0.24, metalness: 1.0 }));
@@ -160,7 +160,7 @@ export function buildBike(ghost = false) {
     beam([0.6, 1.08, s * 0.15], [0.68, 1.2, s * 0.28], 0.008, carbon); add(ell(0.012, 0.03, 0.05), carbon, 0.68, 1.21, s * 0.29);
     beam([-0.2, 0.6, s * 0.14], [-0.16, 0.46, s * 0.23], 0.012, steel); add(cylZ(0.014, 0.1, 8), steel, -0.16, 0.46, s * 0.26);
   }
-  add(box(0.02, 0.08, 0.16), new THREE.MeshBasicMaterial({ color: ghost ? 0x66ddff : 0x0a2a33 }), 0.58, 1.1, 0).rotation.z = -0.6;
+  add(box(0.02, 0.08, 0.16), new THREE.MeshBasicMaterial({ color: ghost ? tint : 0x0a2a33 }), 0.58, 1.1, 0).rotation.z = -0.6;
   // air brake petals on the tail
   const brakes = [-1, 1].map((s) => { const g = new THREE.Group(); g.position.set(-0.56, 0.95, s * 0.115); d.add(g); add(box(0.3, 0.1, 0.012), carbon, -0.15, 0, 0, g); return g; });
   // the stand it rests on: folds up against the belly in flight

@@ -3,12 +3,13 @@ export class Input {
   constructor() {
     this.keys = new Set(); this.pressed = [];        // key-down edges, drained by the game
     this.invert = false; this.touch = { turn: 0, pitch: 0, throttle: 0, strafe: 0, boost: false, brake: false, on: false };
+    const typing = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') && e.target.type !== 'range';   // a name being typed into a box is not flying
     addEventListener('keydown', (e) => {
-      if (e.repeat) return;
+      if (e.repeat || typing(e)) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
       this.keys.add(e.code); this.pressed.push(e.code);
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('keyup', (e) => { if (!typing(e)) this.keys.delete(e.code); });
     addEventListener('blur', () => this.keys.clear());
     this.padPrev = [];
   }

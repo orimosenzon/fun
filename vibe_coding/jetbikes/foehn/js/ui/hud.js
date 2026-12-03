@@ -4,7 +4,7 @@ import { G, FUEL0, ENG, SIDE_MAX } from '../sim/bike.js';
 import { V_MAX } from '../sim/fcs.js';
 import { len, yprOf, qrot } from '../sim/vmath.js';
 import { GUN } from '../sim/gun.js';
-import { t, evName } from '../i18n.js';
+import { t, esc, evName } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
 export const fmtTime = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; };
@@ -34,11 +34,13 @@ export class Hud {
     return c;
   }
   show(on) { this.el.classList.toggle('on', on); }
-  setEvent(game) {
-    const ev = game.ev, m = ev.medals;
+  // chal: a friend's record being raced from a challenge link, { name, time, mine } (game.best is then the friend's; mine is my own)
+  setEvent(game, chal = null) {
+    const ev = game.ev, m = ev.medals, mine = chal ? chal.mine : game.best;
     let h = `<b>${evName(ev)}</b><br>`;
     if (m) h += `<span class="m"><i class="medal g3"></i> <span class="num">${fmtTime(m[0])}</span></span><span class="m"><i class="medal g2"></i> <span class="num">${fmtTime(m[1])}</span></span><span class="m"><i class="medal g1"></i> <span class="num">${fmtTime(m[2])}</span></span><br>`;
-    if (game.best) h += `${t('hud.best')}<span class="num">${fmtTime(game.best.time)}</span>`;
+    if (chal) h += `<span class="rival">${t('hud.chal')}, ${chal.name ? esc(chal.name) : t('chal.anon')}: <span class="num">${fmtTime(chal.time)}</span></span><br>`;
+    if (mine) h += `${t('hud.best')}<span class="num">${fmtTime(mine.time)}</span>`;
     else if (m) h += t('hud.noBest');
     $('evt').innerHTML = h;
     $('top').style.display = m ? '' : 'none'; $('score').style.display = m ? 'none' : '';

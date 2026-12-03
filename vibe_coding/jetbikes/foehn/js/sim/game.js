@@ -233,9 +233,8 @@ export class Game {
     this.state = 'fly'; this.prevP = b.p.slice();
     this.emit('respawn');
   }
-  // pose of the best-run ghost at race time t: [x,y,z, qw,qx,qy,qz] or null
-  ghostAt(t) {
-    const g = this.best && this.best.ghost;
+  // pose of the best-run ghost at race time t: [x,y,z, qw,qx,qy,qz] or null (or of any other ghost in the same layout)
+  ghostAt(t, g = this.best && this.best.ghost) {
     if (!g || g.length < 14) return null;
     const f = t * 20, i = Math.floor(f);
     if (i < 0 || (i + 1) * 7 >= g.length) return null;
