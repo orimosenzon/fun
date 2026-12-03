@@ -341,10 +341,12 @@ function serializeComment(row, viewer, post, reactions, tags) {
   };
 }
 
-// An uploaded image that its owner has not used yet, in a post, a comment, a message or on their profile.
+// An uploaded image that its owner has not used yet, in a post, a comment, a message, on their
+// profile or as the cover of a group.
 const UNUSED_IMAGE = `
   SELECT 1 FROM images WHERE id = ?1 AND owner_id = ?2 AND post_id IS NULL AND comment_id IS NULL AND message_id IS NULL
-    AND NOT EXISTS (SELECT 1 FROM users WHERE avatar_id = ?1 OR cover_id = ?1)`;
+    AND NOT EXISTS (SELECT 1 FROM users WHERE avatar_id = ?1 OR cover_id = ?1)
+    AND NOT EXISTS (SELECT 1 FROM network_groups WHERE cover_id = ?1)`;
 
 // The five feelings that the network draws itself. Anything else is a single standard emoji.
 const FEELINGS = ['love', 'funny', 'surprise', 'bored', 'anger'];
@@ -529,7 +531,10 @@ const NOTICE_GROUPS = {
   mentions: ['mention'],
   groups: ['grouppost'],
 };
-const PUSH_GROUPS = ['messages', ...Object.keys(NOTICE_GROUPS)];
+// What can be pushed: the notices, private messages, and the posts of friends. Messages and posts
+// have places of their own (the messages and the feed), so they are pushed and not listed on the
+// notices page.
+const PUSH_GROUPS = ['messages', ...Object.keys(NOTICE_GROUPS), 'posts'];
 const TOLD_ONCE = ['felt', 'share', 'reshare', 'request', 'accepted', 'joined', 'mention'];
 const NOTICES_PAGE = 30;
 const MAX_PUSH_DEVICES = 10;
@@ -639,17 +644,20 @@ function later(c, work) {
 }
 
 // Pushes a message to every device where the member asked for it and is still logged in,
-// unless they silenced this kind. A device that has unsubscribed is forgotten. Returns how many
-// devices took it.
-async function pushTo(c, userId, group, message) {
+// unless they silenced this kind, silenced the person it comes from (from), or asked for quiet
+// until later. The example push that the member asks for themselves goes out even in a quiet
+// time. A device that has unsubscribed is forgotten. Returns how many devices took it.
+async function pushTo(c, userId, group, message, from = null) {
   if (!pushReady(c.env)) return 0;
   const db = c.env.DB;
   const { results: devices } = await db
     .prepare(`SELECT d.endpoint, d.p256dh, d.auth FROM push_devices d
       JOIN sessions s ON s.token_hash = d.session_hash AND s.user_id = d.user_id AND s.expires_at > ?2
       JOIN users u ON u.id = d.user_id
-      WHERE d.user_id = ?1 AND INSTR(',' || u.push_muted || ',', ',' || ?3 || ',') = 0`)
-    .bind(userId, Date.now(), group)
+      WHERE d.user_id = ?1 AND INSTR(',' || u.push_muted || ',', ',' || ?3 || ',') = 0
+        AND (?3 = 'test' OR IFNULL(u.push_quiet_until, 0) <= ?2)
+        AND NOT EXISTS (SELECT 1 FROM push_silenced WHERE user_id = ?1 AND other_id = ?4)`)
+    .bind(userId, Date.now(), group, from ?? 0)
     .all();
   if (!devices.length) return 0;
   // The number that the icon of the app carries: everything that waits for the member.
@@ -704,7 +712,7 @@ async function notify(c, actor, notices) {
       title: actor.name,
       body,
       path: noticePath(notice.kind, { ...notice, actor: actor.id }),
-    });
+    }, actor.id);
   })));
 }
 
@@ -724,6 +732,54 @@ async function readersOf(db, post, ids) {
     .bind(post.author_id, JSON.stringify(ids))
     .all();
   return results.map((row) => row.id);
+}
+
+// The people whose doings the member (?1) silenced, for the preferences and the notices page.
+const SILENCED_SELECT = `SELECT u.id, u.name, u.avatar_id AS avatar FROM push_silenced s JOIN users u ON u.id = s.other_id
+  WHERE s.user_id = ?1 ORDER BY s.created_at DESC`;
+
+// Pushes something new that the author did to those of the given members (ids) who have a device
+// that asked for pushes. It goes out after the answer, since a member may have many friends,
+// and every push still passes through pushTo, which keeps the silenced kinds, people and hours.
+function pushMany(c, ids, group, message, author) {
+  if (!pushReady(c.env) || !ids.length) return;
+  later(c, (async () => {
+    const { results } = await c.env.DB
+      .prepare('SELECT DISTINCT user_id AS id FROM push_devices WHERE user_id IN (SELECT value FROM json_each(?1)) AND user_id <> ?2')
+      .bind(JSON.stringify(ids), author)
+      .all();
+    await Promise.all(results.map((row) => pushTo(c, row.id, group, message, author)));
+  })());
+}
+
+// A new post of a member is pushed to their friends, except those who were already told about
+// it in another way (a tag, a share of their own post). Friends may read every post that is not
+// in a group, but the readers are checked anyway, so that nobody is pushed words they may not open.
+async function pushNewPost(c, author, post, message, skip = []) {
+  if (!author.name || !pushReady(c.env)) return;
+  const { results } = await c.env.DB.prepare(`SELECT id FROM users WHERE id IN (${FRIEND_IDS})`).bind(author.id).all();
+  const readers = await readersOf(c.env.DB, post, results.map((row) => row.id).filter((id) => !skip.includes(id)));
+  pushMany(c, readers, 'posts', message, author.id);
+}
+
+// The end of a quiet time that the member chose: an hour, eight hours, or until seven in the
+// morning in Israel, whichever morning comes first. The clock of Israel moves twice a year, so
+// the hour is found by asking what the time there is, and not by adding a fixed offset.
+const QUIET_SPANS = ['hour', 'eight', 'morning'];
+function quietUntil(span, now = Date.now()) {
+  if (span === 'hour') return now + 60 * 60 * 1000;
+  if (span === 'eight') return now + 8 * 60 * 60 * 1000;
+  const israel = (at) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Jerusalem', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+    }).formatToParts(at).map((part) => [part.type, Number(part.value)]));
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(at / 1000) * 1000;
+  };
+  const here = new Date(now + israel(now));
+  let morning = Date.UTC(here.getUTCFullYear(), here.getUTCMonth(), here.getUTCDate(), 7);
+  if (morning <= now + israel(now)) morning += DAY_MS;
+  // Seven o'clock as Israel reads it, turned back into the time of the world.
+  return morning - israel(morning - israel(now));
 }
 
 // ---------- Tags ----------
@@ -908,7 +964,7 @@ async function sessionUser(c) {
   const hash = await sha256(token);
   const now = Date.now();
   const user = await c.env.DB
-    .prepare(`SELECT u.id, u.name, u.email, u.avatar_id, u.cover_id, u.google_sub, u.lat, u.lng, u.status_text, u.status_at, u.notices_seen_at, u.push_muted, u.prefs, u.bot, u.name_alts, u.name_alts_by_hand, s.seen_at AS session_seen
+    .prepare(`SELECT u.id, u.name, u.email, u.avatar_id, u.cover_id, u.google_sub, u.lat, u.lng, u.status_text, u.status_at, u.notices_seen_at, u.push_muted, u.push_quiet_until, u.prefs, u.bot, u.name_alts, u.name_alts_by_hand, s.seen_at AS session_seen
       FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > ?`)
     .bind(hash, now)
@@ -1138,11 +1194,12 @@ app.post('/api/auth/logout', async (c) => {
 
 app.get('/api/me', async (c) => {
   const user = c.get('user');
-  const [waiting, unread, notices] = !user ? [] : (await c.env.DB.batch([
+  const [waiting, unread, notices, silenced] = !user ? [] : (await c.env.DB.batch([
     c.env.DB.prepare(`SELECT COUNT(*) AS n FROM friendships WHERE addressee_id = ? AND status = 'pending'`).bind(user.id),
     c.env.DB.prepare(UNREAD_MESSAGES).bind(user.id),
     c.env.DB.prepare(UNSEEN_NOTICES).bind(user.id),
-  ])).map((part) => part.results[0]);
+    c.env.DB.prepare(SILENCED_SELECT).bind(user.id),
+  ])).map((part, i) => (i === 3 ? part.results : part.results[0]));
   return c.json({
     user: user ? {
       id: user.id,
@@ -1154,6 +1211,8 @@ app.get('/api/me', async (c) => {
       unreadMessages: unread.n,
       notices: notices.unseen,
       pushMuted: user.push_muted ? user.push_muted.split(',') : [],
+      pushQuietUntil: user.push_quiet_until > Date.now() ? user.push_quiet_until : null,
+      pushSilenced: silenced,
       prefs: prefsOf(user),
       googleLinked: !!user.google_sub,
       place: place(user),
@@ -1392,9 +1451,9 @@ app.get('/api/feed', requireUser, async (c) => {
 //
 // A group is a name, a few words about it, and whoever joined. Every member of the network sees
 // the groups and who is in them, and may join; only those who joined read and write the posts.
-// Whoever opened a group may rename it and change its words.
+// Whoever opened a group may rename it, change its words and choose its cover picture.
 const MAX_GROUP_ABOUT = 500;
-const GROUP_SELECT = `SELECT g.id, g.name, g.about, g.created_by AS createdBy, g.created_at AS createdAt,
+const GROUP_SELECT = `SELECT g.id, g.name, g.about, g.cover_id AS cover, g.created_by AS createdBy, g.created_at AS createdAt,
     (SELECT COUNT(*) FROM group_members WHERE group_id = g.id) AS members,
     EXISTS (SELECT 1 FROM group_members WHERE group_id = g.id AND user_id = ?1) AS joined,
     (SELECT MAX(created_at) FROM posts WHERE group_id = g.id AND deleted_at IS NULL) AS lastPostAt
@@ -1447,6 +1506,26 @@ app.put('/api/groups/:id', requireUser, async (c) => {
   const done = id && await c.env.DB.prepare('UPDATE network_groups SET name = ?, about = ? WHERE id = ? AND created_by = ?')
     .bind(words.name, words.about, id, c.get('user').id).run();
   if (!done?.meta.changes) return c.json({ error: 'רק מי שפתח את הקבוצה משנה אותה' }, 403);
+  return c.json({ ok: true });
+});
+
+// Sets or clears the cover picture of a group. The picture it replaces is really deleted.
+app.put('/api/groups/:id/cover', requireUser, async (c) => {
+  const id = parseId(c.req.param('id'));
+  const { imageId } = await readJson(c);
+  const user = c.get('user');
+  const group = id && await c.env.DB.prepare('SELECT created_by, cover_id FROM network_groups WHERE id = ?').bind(id).first();
+  if (!group) return c.json({ error: 'הקבוצה לא נמצאה' }, 404);
+  if (group.created_by !== user.id) return c.json({ error: 'רק מי שפתח את הקבוצה משנה אותה' }, 403);
+  const usable = imageId === null
+    || (typeof imageId === 'string' && await c.env.DB.prepare(UNUSED_IMAGE).bind(imageId, user.id).first());
+  if (!usable) return c.json({ error: 'תמונה לא תקינה' }, 400);
+
+  await c.env.DB.prepare('UPDATE network_groups SET cover_id = ? WHERE id = ?').bind(imageId, id).run();
+  if (group.cover_id) {
+    await c.env.IMAGES.delete(group.cover_id);
+    await c.env.DB.prepare('DELETE FROM images WHERE id = ?').bind(group.cover_id).run();
+  }
   return c.json({ ok: true });
 });
 
@@ -1590,6 +1669,16 @@ app.post('/api/groups/:id/files', requireUser, async (c) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
     .bind(id, user.id, key, name, note, kind, type, data.length, words, now)
     .first();
+  // The others in the group hear of it by a push. The file has no line on the notices page: it
+  // waits in the group's resources, newest first.
+  const [{ results: [named] }, { results: members }] = await db.batch([
+    db.prepare('SELECT name FROM network_groups WHERE id = ?').bind(id),
+    db.prepare('SELECT user_id AS id FROM group_members WHERE group_id = ? AND user_id <> ?').bind(id, user.id),
+  ]);
+  if (user.name) {
+    pushMany(c, members.map((member) => member.id), 'groups',
+      { title: user.name, body: `קובץ חדש בקבוצה "${named.name}": ${name}`, path: `/g/${id}/files` }, user.id);
+  }
   return c.json({ id: row.id }, 201);
 });
 
@@ -1701,6 +1790,11 @@ app.post('/api/posts', requireUser, async (c) => {
     ]);
     await notify(c, user, members.filter((member) => !told.includes(member.id))
       .map((member) => ({ user: member.id, kind: 'grouppost', post: row.id, group: named?.name, words: body.slice(0, 140) })));
+  } else {
+    // Friends hear of the new post. It is in their feed anyway, and the push only says it came.
+    const words = body ? body.slice(0, 140) : imageIds.length ? 'תמונה' : page.title ?? page.url;
+    await pushNewPost(c, user, { audience: input.audience, author_id: user.id, group_id: null },
+      { title: user.name, body: `פוסט חדש: ${words}`, path: `/p/${row.id}` }, told);
   }
   return c.json({ id: row.id }, 201);
 });
@@ -1850,6 +1944,10 @@ app.post('/api/posts/:id/share', requireUser, async (c) => {
       told.push({ user: found.author_id, kind: 'reshare', post: found.id, share, shareVisible: true });
     }
     await notify(c, user, told);
+    // A share is a post of the sharer for their friends, and they hear of it as of any post. The
+    // words of the original are left out: some friends of the sharer may not read it.
+    await pushNewPost(c, user, { audience: 'friends', author_id: user.id, group_id: null },
+      { title: user.name, body: 'שיתוף של פוסט', path: `/p/${share}` }, told.map((notice) => notice.user));
   }
   return c.json({ id: shown.shares.mine, shares: shown.shares }, 201);
 });
@@ -1909,7 +2007,8 @@ app.post('/api/images', requireUser, async (c) => {
 });
 
 // Every request is checked against the post, so a copied image address does not bypass the audience.
-// An image in a message opens only for the two people of that conversation.
+// An image in a message opens only for the two people of that conversation. The cover of a group
+// opens for whoever sees the group: every member of the network, and nobody outside it.
 app.get('/api/images/:id', async (c) => {
   const id = c.req.param('id');
   const viewer = c.get('user');
@@ -1917,13 +2016,14 @@ app.get('/api/images/:id', async (c) => {
     .prepare(`SELECT owner_id, comment_id,
       COALESCE(post_id, (SELECT post_id FROM comments WHERE id = images.comment_id)) AS post_id,
       EXISTS (SELECT 1 FROM users WHERE avatar_id = images.id OR cover_id = images.id) AS profile,
+      EXISTS (SELECT 1 FROM network_groups WHERE cover_id = images.id) AS group_cover,
       EXISTS (SELECT 1 FROM messages m JOIN conversations k ON k.id = m.conversation_id
         WHERE m.id = images.message_id AND ?2 IN (k.low_id, k.high_id)) AS in_conversation
       FROM images WHERE id = ?1`)
     .bind(id, viewer?.id ?? 0)
     .first();
   const post = image?.post_id && (await loadVisiblePost(c, image.post_id));
-  const visible = image?.profile || post || image?.in_conversation || (image && !image.post_id && viewer?.id === image.owner_id);
+  const visible = image?.profile || post || image?.in_conversation || (image?.group_cover && viewer) || (image && !image.post_id && viewer?.id === image.owner_id);
   const object = visible && (await c.env.IMAGES.get(id));
   if (!object) return c.json({ error: 'התמונה לא נמצאה' }, 404);
   return new Response(object.body, {
@@ -2395,6 +2495,32 @@ app.put('/api/push/muted', requireUser, async (c) => {
   return c.json({ muted: kept });
 });
 
+// A quiet time, on every device: no push at all for an hour, for eight hours or until the
+// morning. 'off' ends it. Nothing is lost: it all waits on the page and in the messages.
+app.put('/api/push/quiet', requireUser, async (c) => {
+  const { span } = await readJson(c);
+  if (span !== 'off' && !QUIET_SPANS.includes(span)) return c.json({ error: 'משך לא מוכר' }, 400);
+  const until = span === 'off' ? null : quietUntil(span);
+  await c.env.DB.prepare('UPDATE users SET push_quiet_until = ? WHERE id = ?').bind(until, c.get('user').id).run();
+  return c.json({ until });
+});
+
+// Silencing one person: what they do still comes, on the page and in the conversation, only
+// without a push. Any member can be silenced, friend or not, and they are not told.
+app.on(['PUT', 'DELETE'], '/api/push/silenced/:id', requireUser, async (c) => {
+  const db = c.env.DB;
+  const me = c.get('user').id;
+  const other = parseId(c.req.param('id'));
+  const person = other && other !== me && (await db.prepare(`SELECT id FROM users WHERE id = ? AND name <> ''`).bind(other).first());
+  if (!person) return c.json({ error: 'המשתמש לא נמצא' }, 404);
+  if (c.req.method === 'PUT') {
+    await db.prepare('INSERT INTO push_silenced (user_id, other_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(me, other, Date.now()).run();
+  } else {
+    await db.prepare('DELETE FROM push_silenced WHERE user_id = ? AND other_id = ?').bind(me, other).run();
+  }
+  return c.json({ silenced: (await db.prepare(SILENCED_SELECT).bind(me).all()).results });
+});
+
 // A push to the member's own devices, so they can see that it arrives and what it looks like.
 app.post('/api/push/test', requireUser, async (c) => {
   const delivered = await pushTo(c, c.get('user').id, 'test', {
@@ -2555,7 +2681,7 @@ app.post('/api/messages/:userId', requireUser, async (c) => {
   // does not pile up there.
   later(c, pushTo(c, person.id, 'messages', {
     title: c.get('user').name, body: body ? body.slice(0, 140) : 'תמונה', path: `/messages/${me}`, tag: `m${me}`,
-  }));
+  }, me));
   return c.json({ message: { id: row.id, mine: true, body: body || null, image, at: now, removed: false, reactions: [] } }, 201);
 });
 
@@ -2599,8 +2725,8 @@ app.delete('/api/messages/:userId/:id', requireUser, async (c) => {
 });
 
 // A feeling about a message of the conversation, from either side of it, also about their own.
-// The other side finds it the next time their open conversation asks for news. No push is sent:
-// a feeling is not a reason to make a phone ring.
+// The other side finds it the next time their open conversation asks for news, and whoever wrote
+// the message is pushed about it, once: choosing again rings again only after a day.
 app.on(['PUT', 'DELETE'], '/api/messages/:userId/:id/reaction', requireUser, async (c) => {
   const db = c.env.DB;
   const user = c.get('user');
@@ -2608,7 +2734,7 @@ app.on(['PUT', 'DELETE'], '/api/messages/:userId/:id/reaction', requireUser, asy
   const id = parseId(c.req.param('id'));
   const conversation = other && other !== user.id && (await conversationOf(db, user.id, other));
   const message = conversation && id && (await db
-    .prepare('SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND removed_at IS NULL').bind(id, conversation.id).first());
+    .prepare('SELECT id, sender_id, body FROM messages WHERE id = ? AND conversation_id = ? AND removed_at IS NULL').bind(id, conversation.id).first());
   if (!message) return c.json({ error: 'ההודעה לא נמצאה' }, 404);
 
   const now = Date.now();
@@ -2619,6 +2745,16 @@ app.on(['PUT', 'DELETE'], '/api/messages/:userId/:id/reaction', requireUser, asy
     const kind = feelingKind((await readJson(c)).kind);
     if (!kind) return c.json({ error: 'אפשר לבחור רגש אחד, או אימוג׳י אחד' }, 400);
     await db.batch([clear, db.prepare('INSERT INTO message_reactions (message_id, user_id, kind, created_at) VALUES (?, ?, ?, ?)').bind(id, user.id, kind, now), touch]);
+    const ring = message.sender_id !== user.id && user.name && (await db
+      .prepare('UPDATE messages SET felt_pushed_at = ?1 WHERE id = ?2 AND IFNULL(felt_pushed_at, 0) < ?1 - ?3 RETURNING id')
+      .bind(now, id, DAY_MS)
+      .first());
+    if (ring) {
+      const text = message.body ? `על ההודעה שלך: ${message.body.slice(0, 100)}` : 'על ההודעה שלך';
+      later(c, pushTo(c, message.sender_id, 'feelings', {
+        title: user.name, body: `${FEELING_EMOJI[kind] ?? kind} ${text}`, path: `/messages/${user.id}`,
+      }, user.id));
+    }
   }
   return c.json({ reactions: (await messageReactions(db, [id], user)).get(id) });
 });

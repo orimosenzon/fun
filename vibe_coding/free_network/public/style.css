@@ -2709,6 +2709,33 @@ dialog { color: var(--text); font: inherit; }
 
 .push-kind input { width: 18px; height: 18px; accent-color: var(--brand); }
 
+/* What is pushed, from whom and when: open as it is, on the notices page and in the preferences. */
+.push-controls h2, .push-controls h3 { margin: 18px 0 4px; font-size: 17px; }
+
+.push-controls > :first-child { margin-top: 0; }
+
+.push-controls .push-actions { margin-top: 8px; }
+
+.push-quiet .note { margin-top: 2px; }
+
+.push-quiet-now { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; color: var(--brand); }
+
+.push-quiet-now .icon, .push-quiet-line .icon { flex: none; width: 20px; height: 20px; }
+
+.push-quiet-line { display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: var(--brand); font-size: 15px; }
+
+.push-quiet-line span { flex: 1; }
+
+.push-person { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
+
+.push-person a { display: flex; align-items: center; gap: 10px; min-width: 0; color: inherit; text-decoration: none; }
+
+button.silence { display: inline-flex; align-items: center; gap: 6px; }
+
+button.silence.on { color: var(--brand); }
+
+.chat-head button.silence { flex: none; margin-inline-start: auto; width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 50%; }
+
 /* The comment a notice led to. */
 .comment.pointed > .bubble { animation: pointed 2.4s ease-out; }
 
@@ -2922,6 +2949,15 @@ html.page-full main { z-index: 100; }
 .group-name { font-weight: 600; }
 .group-row .person-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-form { display: grid; gap: 8px; margin-top: 12px; }
+
+/* The cover picture of a group runs across the top of its card, edge to edge. */
+.group-head { padding: 0; overflow: hidden; }
+.group-body { padding: 16px 18px; }
+.empty-cover { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; color: var(--muted); font-weight: 550; background: var(--hover); border-bottom: 1px dashed var(--line); }
+.picture-edit:has(.empty-cover) .badge { display: none; }
+.group-thumb { flex: none; display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border-radius: 10px; color: var(--muted); background: var(--hover); }
+.group-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.group-row a { flex: 1; }
 
 /* The resources of a group. */
 .notice-badge.grouppost { background: var(--brand); }

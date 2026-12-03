@@ -3,7 +3,7 @@ import { keepWhole } from '/limit.js';
 import { updatePanel } from '/update.js';
 import { messenger } from '/messages.js';
 import { feelings } from '/reactions.js';
-import { noticesPage, pushHint, pushKeep, pushListen } from '/notices.js';
+import { noticesPage, pushCard, pushControls, pushHint, pushKeep, pushListen, quietNote, silenceButton } from '/notices.js';
 
 const app = document.getElementById('app');
 // Beside the feed: the update on the left once there is room for it, and the globe on the
@@ -54,6 +54,8 @@ const ICONS = {
   download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
   repost: 'M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3',
   bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0',
+  'bell-off': 'M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M13.73 21a2 2 0 0 1-3.46 0M2 2l20 20',
+  moon: 'M12 3a6 6 0 0 0 9 9a9 9 0 1 1-9-9z',
   window: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM3 9h18M7 6h.01M10.5 6h.01',
   expand: 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3',
   shrink: 'M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3',
@@ -1382,6 +1384,7 @@ async function feedPage() {
   paint(...[
     side,
     news,
+    quietNote({ me, ui: pushUi() }),
     appHint() ?? pushHint({ me, pushKey, ui: pushUi() }),
     await composer(route),
     el('p', { className: 'feed-rule' }, 'כל הפוסטים שלך ושל החברים שלך, מהחדש לישן. זה כל האלגוריתם.'),
@@ -1410,7 +1413,7 @@ async function messagesPage(id) {
   const page = await messenger({
     me,
     withId: id ? Number(id) : null,
-    ui: { el, icon, avatar, link, api, ask, tell, go, prefs: () => me?.prefs ?? {}, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread: () => me?.unreadMessages ?? 0 },
+    ui: { el, icon, avatar, link, api, ask, tell, toast, go, prefs: () => me?.prefs ?? {}, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread: () => me?.unreadMessages ?? 0 },
   });
   if (paint.stale()) {
     page.leave();
@@ -1421,7 +1424,7 @@ async function messagesPage(id) {
   page.shown();
 }
 
-const pushUi = () => ({ el, icon, link, api, tell, toast, report, phone: PHONE, installed: INSTALLED, apk: APK });
+const pushUi = () => ({ el, icon, avatar, link, api, tell, toast, report, phone: PHONE, installed: INSTALLED, apk: APK });
 
 // Opening the page is what marks the notices as seen, on every device of the member.
 async function noticesShown(upTo) {
@@ -1754,6 +1757,10 @@ function settingsPage() {
     choice('enterMessages', 'Enter שולח הודעה פרטית', 'כשזה פועל, Enter שולח ו-Shift+Enter יורד שורה. כשזה כבוי, Enter יורד שורה ו-Ctrl+Enter שולח.'),
     el('p', { className: 'note' }, 'בטלפון, בלי מקלדת, Enter תמיד יורד שורה והכפתור שולח.'),
     error,
+    el('h2', {}, 'התראות'),
+    el('p', { className: 'note' }, 'התראה בטלפון או במחשב גם כשהרשת סגורה. ההפעלה היא לכל מכשיר בנפרד, וכל השאר חל על כל המכשירים שלך. ', link('/notices', 'לדף ההתראות')),
+    pushCard({ me, pushKey, ui: pushUi() }),
+    pushControls({ me, pushKey, ui: pushUi(), bare: true }),
     el('h2', {}, 'השם שלך בשפות אחרות'),
     nameAltsField(),
     el('h2', {}, 'המידע שלך'),
@@ -1761,7 +1768,6 @@ function settingsPage() {
     takeOut(),
     el('h2', {}, 'עוד דברים שבשליטתך'),
     el('ul', { className: 'settings-more' },
-      el('li', {}, link('/notices', 'התראות'), ': על מה להתריע במכשיר הזה.'),
       el('li', {}, link(`/u/${me.id}`, 'הדף שלי'), ': השם, התמונות וחיבור חשבון Google.'),
       el('li', {}, link('/globe', 'גלובוס'), ': האם לשתף מקום, ואיפה.'))));
 }
@@ -1810,6 +1816,7 @@ function groupRow(group) {
     },
   }, 'הצטרפות');
   return el('div', { className: 'group-row' },
+    el('span', { className: 'group-thumb' }, group.cover ? el('img', { src: `/api/images/${group.cover}`, alt: '', loading: 'lazy' }) : icon('group')),
     link(`/g/${group.id}`, el('span', { className: 'group-name', dir: 'auto' }, group.name),
       el('span', { className: 'person-note', dir: 'auto' }, [membersLabel(group.members), group.about].filter(Boolean).join(' · '))),
     join);
@@ -1998,7 +2005,28 @@ async function groupFiles(id) {
 async function groupPage(id, files = false) {
   const paint = painter();
   const { group, people } = await api(`/groups/${id}`);
-  const head = el('section', { className: 'card group-head' });
+  const opener = group.createdBy === me.id;
+  const error = el('p', { className: 'error', hidden: true });
+  const saveCover = async (imageId) => {
+    await api(`/groups/${id}/cover`, { method: 'PUT', body: { imageId } });
+    await route();
+  };
+  // The cover picture runs across the top. Whoever opened the group presses it to replace it,
+  // and until there is one they get a strip to press, which nobody else sees.
+  const cover = group.cover
+    ? el('div', { className: 'cover' }, el('img', { src: `/api/images/${group.cover}`, alt: '' }))
+    : opener ? el('div', { className: 'empty-cover' }, labelled('camera', 'הוספת תמונת נושא')) : null;
+  const head = el('div', { className: 'group-body' });
+  const top = el('section', { className: 'card group-head' },
+    ...(cover && opener ? editablePicture('cover', group.cover ? 'החלפת תמונת הנושא' : 'הוספת תמונת נושא', cover, error, saveCover) : [cover]), head);
+  const uncover = opener && group.cover ? el('button', {
+    className: 'plain',
+    type: 'button',
+    onclick: async () => {
+      if (!await ask('להסיר את תמונת הנושא של הקבוצה?', 'הסרה')) return;
+      await saveCover(null).catch((err) => tell(err.message));
+    },
+  }, 'הסרת תמונת הנושא') : null;
   const showHead = () => {
     const leave = el('button', {
       className: 'ghost',
@@ -2017,7 +2045,7 @@ async function groupPage(id, files = false) {
         route();
       },
     }, labelled('plus', 'הצטרפות'));
-    const edit = group.createdBy === me.id ? el('button', {
+    const edit = opener ? el('button', {
       className: 'plain',
       type: 'button',
       onclick: () => head.replaceChildren(el('h1', {}, 'עריכת הקבוצה'), groupForm({
@@ -2031,14 +2059,16 @@ async function groupPage(id, files = false) {
         cancel: showHead,
       })),
     }, labelled('edit', 'עריכה')) : null;
-    head.replaceChildren(
+    // replaceChildren writes the word "null" for a part that is not there, so those are left out.
+    head.replaceChildren(...[
       el('div', { className: 'group-title' }, el('h1', { dir: 'auto' }, group.name), edit),
+      error,
       group.about ? el('p', { className: 'group-about', dir: 'auto' }, group.about) : null,
       el('details', { className: 'group-people' },
         el('summary', {}, el('span', { className: 'faces' }, ...people.slice(0, 8).map((user) => avatar(user, { small: true }))), membersLabel(group.members)),
         ...people.map((user) => person(user))),
-      el('div', { className: 'row' }, group.joined ? leave : join, link('/groups', 'כל הקבוצות')),
-      group.joined ? el('nav', { className: 'group-tabs', ariaLabel: 'חלקי הקבוצה' }, tab(`/g/${id}`, 'comment', 'פוסטים', !files), tab(`/g/${id}/files`, 'file', 'משאבים', files)) : null);
+      el('div', { className: 'row' }, group.joined ? leave : join, link('/groups', 'כל הקבוצות'), uncover),
+      group.joined ? el('nav', { className: 'group-tabs', ariaLabel: 'חלקי הקבוצה' }, tab(`/g/${id}`, 'comment', 'פוסטים', !files), tab(`/g/${id}/files`, 'file', 'משאבים', files)) : null].filter(Boolean));
   };
   const tab = (path, picture, label, here) => {
     const item = link(path, labelled(picture, label));
@@ -2047,12 +2077,12 @@ async function groupPage(id, files = false) {
   };
   showHead();
   if (!group.joined) {
-    paint(head, el('div', { className: 'card empty' },
+    paint(top, el('div', { className: 'card empty' },
       el('p', { className: 'muted' }, 'רק מי שבקבוצה רואה מה כותבים בה ואת המשאבים שלה. אחרי ההצטרפות יופיעו כאן הפוסטים, ואפשר יהיה לכתוב.')));
     return;
   }
   if (files) {
-    paint(head, ...await groupFiles(id));
+    paint(top, ...await groupFiles(id));
     return;
   }
   const list = el('div', { className: 'feed' });
@@ -2071,7 +2101,7 @@ async function groupPage(id, files = false) {
     more.disabled = false;
   });
   await load();
-  paint(head, await composer(route, group), list, more);
+  paint(top, await composer(route, group), list, more);
 }
 
 async function friendsPage() {
@@ -2317,8 +2347,9 @@ async function facePicture(source, error) {
 }
 
 // On your own page, a picture is its own button. The cover is replaced by pressing it. The
-// profile picture opens, to be placed in its circle, replaced or taken away.
-function editablePicture(kind, label, content, error) {
+// profile picture opens, to be placed in its circle, replaced or taken away. The cover of a
+// group works the same way for whoever opened it, with a `save` of its own.
+function editablePicture(kind, label, content, error, save = (id) => savePicture(kind, id)) {
   const picker = el('input', { type: 'file', accept: 'image/*', hidden: true });
   const button = el('button', {
     className: `picture-edit ${kind}-edit`,
@@ -2339,7 +2370,7 @@ function editablePicture(kind, label, content, error) {
         return;
       }
       const { id } = await api('/images', { method: 'POST', body: prepared });
-      await savePicture(kind, id);
+      await save(id);
     } catch (err) {
       error.textContent = err.message;
       error.hidden = false;
@@ -2443,6 +2474,7 @@ async function profilePage(id) {
     body.append(el('div', { className: 'row' }, friendAction('בקשת חברות', 'POST', user.id)));
   }
   if (user.bot && !mine && friendship !== 'friends') body.append(el('div', { className: 'row' }, messageLink(user, 'שליחת הודעה')));
+  if (me && !mine) body.append(el('div', { className: 'row' }, silenceButton({ me, person: user, ui: pushUi() })));
 
   paint(el('section', { className: 'card profile' },
     ...(mine ? editablePicture('cover', 'החלפת תמונת הכותרת', cover, error) : [cover]), body), list, more);
@@ -3115,7 +3147,7 @@ async function start() {
     }
   }
   ({ user: me, inviteOnly, googleLogin, pushKey } = await api('/me'));
-  if (me) pushKeep(pushKey, api).catch(() => {});
+  if (me) pushKeep(pushKey, api, report).catch((err) => report(`push keep: ${err.message}`));
   if (me) {
     try {
       localStorage.removeItem(LOGGED_OUT);

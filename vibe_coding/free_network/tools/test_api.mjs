@@ -2161,6 +2161,189 @@ test('logging out silences the device, and it is told again only after it asks a
   assert.equal(phone.count(), start);
 });
 
+// A few new members, friends with the first of them, each with a device that asked for pushes.
+async function pushCircle(tag, names) {
+  const people = await Promise.all(names.map((name) => signUp(`${tag}-${name}`)));
+  for (const other of people.slice(1)) {
+    await people[0].call('POST', `/friends/${other.id}`);
+    await other.call('POST', `/friends/${people[0].id}`);
+  }
+  for (const person of people) {
+    person.phone = device(`${tag}-${person.id}`);
+    assert.equal((await person.call('PUT', '/push', person.phone.subscription)).status, 200);
+  }
+  return people;
+}
+const quietly = () => new Promise((resolve) => setTimeout(resolve, 600));
+
+test('a feeling on a private message is pushed to its writer, once a day, and never about one\'s own', async () => {
+  const [dana, eli] = await pushCircle('mf', ['dana', 'eli']);
+  const sent = (await write(dana, eli, 'בדיחה טובה')).data.message;
+  await eli.phone.wait(1);
+  const path = (other) => `/messages/${other.id}/${sent.id}/reaction`;
+  await eli.call('PUT', path(dana), { kind: 'funny' });
+  const [felt] = await dana.phone.wait(1);
+  assert.deepEqual([felt.message.title, felt.message.body, felt.message.path], [`mf-eli`, '😂 על ההודעה שלך: בדיחה טובה', `/messages/${eli.id}`]);
+  // Changing it, or taking it back and choosing again, does not ring again the same day.
+  await eli.call('PUT', path(dana), { kind: 'love' });
+  await eli.call('DELETE', path(dana));
+  await eli.call('PUT', path(dana), { kind: '🎉' });
+  // A feeling about one's own message rings nobody.
+  await dana.call('PUT', path(eli), { kind: 'love' });
+  await quietly();
+  assert.equal(dana.phone.count(), 1);
+  assert.equal(eli.phone.count(), 1);
+});
+
+test('a new post is pushed to the friends of its writer, once, and only to whoever may read it', async () => {
+  const [writer, friend, tagged, stranger] = await pushCircle('np', ['writer', 'friend', 'tagged', 'stranger']);
+  // The stranger is no friend: the circle made everyone a friend of the writer, so undo that one.
+  await writer.call('DELETE', `/friends/${stranger.id}`);
+  await writer.call('POST', '/posts', { body: 'בוקר טוב לכולם', audience: 'public' });
+  const [post] = await friend.phone.wait(1);
+  assert.equal(post.message.title, 'np-writer');
+  assert.equal(post.message.body, 'פוסט חדש: בוקר טוב לכולם');
+  assert.match(post.message.path, /^\/p\/\d+$/);
+  // A tagged friend is told once, by the tag, and not again as a friend.
+  await writer.call('POST', '/posts', { body: 'תודה @np-tagged', audience: 'friends', mentions: [tagged.id] });
+  const pushed = await tagged.phone.wait(2);
+  assert.deepEqual(pushed.map((one) => one.message.body), ['פוסט חדש: בוקר טוב לכולם', 'תיוג שלך בפוסט: תודה @np-tagged']);
+  await friend.phone.wait(2);
+  // A post in a group goes to the group, and not to friends outside it. A share of a post is a
+  // post of the sharer, and comes without the words of the original.
+  const { id: group } = (await writer.call('POST', '/groups', { name: 'רק לקבוצה', about: '' })).data;
+  await writer.call('POST', '/posts', { body: 'בתוך הקבוצה', groupId: group });
+  const { id: theirs } = (await stranger.call('POST', '/posts', { body: 'פוסט של מישהו אחר', audience: 'public' })).data;
+  await writer.call('POST', `/posts/${theirs}/share`);
+  const [, , shared] = await friend.phone.wait(3);
+  assert.equal(shared.message.body, 'שיתוף של פוסט');
+  await quietly();
+  assert.equal(friend.phone.count(), 3);
+  // The stranger hears only of the share of their own post, and never of the writer's posts.
+  const told = await stranger.phone.wait(1);
+  assert.equal(told[0].message.body, 'שיתוף של הפוסט שלך');
+  assert.equal(writer.phone.count(), 0);
+});
+
+test('a new file in a group is pushed to the others in it', async () => {
+  const [opener, member, outsider] = await pushCircle('gp', ['opener', 'member', 'outsider']);
+  const { id: group } = (await opener.call('POST', '/groups', { name: 'ועד', about: '' })).data;
+  await member.call('POST', `/groups/${group}/members`);
+  await member.call('POST', `/groups/${group}/files?${new URLSearchParams({ name: 'פרוטוקול.txt', note: '' })}`, Buffer.from('הוחלט'));
+  const [push] = await opener.phone.wait(1);
+  assert.deepEqual([push.message.body, push.message.path], ['קובץ חדש בקבוצה "ועד": פרוטוקול.txt', `/g/${group}/files`]);
+  await quietly();
+  assert.equal(member.phone.count(), 0);
+  assert.equal(outsider.phone.count(), 0);
+});
+
+test('silencing a person stops the pushes from them alone, and what they do still waits on the page', async () => {
+  const [me, loud, other] = await pushCircle('sp', ['me', 'loud', 'other']);
+  const { id: post } = (await me.call('POST', '/posts', { body: 'מה דעתכם?', audience: 'friends' })).data;
+  assert.equal((await me.call('PUT', `/push/silenced/${loud.id}`)).status, 200);
+  assert.equal((await me.call('PUT', `/push/silenced/${me.id}`)).status, 404);
+  assert.equal((await me.call('PUT', '/push/silenced/999999')).status, 404);
+  assert.deepEqual((await me.call('GET', '/me')).data.user.pushSilenced.map((person) => [person.id, person.name]), [[loud.id, 'sp-loud']]);
+
+  await loud.call('POST', `/posts/${post}/comments`, { body: 'בלי צלצול' });
+  await write(loud, me, 'גם זה בלי');
+  await other.call('POST', `/posts/${post}/comments`, { body: 'עם צלצול' });
+  const pushed = await me.phone.wait(1);
+  assert.equal(pushed[0].message.title, 'sp-other');
+  await quietly();
+  assert.equal(me.phone.count(), 1);
+  // Nothing is lost: the comment and the message are there.
+  assert.ok((await noticesOf(me)).notices.some((item) => item.words === 'בלי צלצול'));
+  assert.equal(await unread(me), 1);
+
+  const { data } = await me.call('DELETE', `/push/silenced/${loud.id}`);
+  assert.deepEqual(data.silenced, []);
+  await write(loud, me, 'עכשיו כן');
+  assert.equal((await me.phone.wait(2))[1].message.body, 'עכשיו כן');
+});
+
+test('a quiet time stops every push until it ends, and ends when asked', async () => {
+  const [me, friend] = await pushCircle('qt', ['me', 'friend']);
+  assert.equal((await me.call('PUT', '/push/quiet', { span: 'forever' })).status, 400);
+  const hour = (await me.call('PUT', '/push/quiet', { span: 'hour' })).data.until;
+  assert.ok(Math.abs(hour - Date.now() - 3600000) < 60000);
+  assert.equal((await me.call('GET', '/me')).data.user.pushQuietUntil, hour);
+  const eight = (await me.call('PUT', '/push/quiet', { span: 'eight' })).data.until;
+  assert.ok(Math.abs(eight - Date.now() - 8 * 3600000) < 60000);
+  // Until the morning: seven o'clock in Israel, the next one to come, within a day.
+  const morning = (await me.call('PUT', '/push/quiet', { span: 'morning' })).data.until;
+  assert.ok(morning > Date.now() && morning <= Date.now() + 86400000);
+  assert.equal(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(morning), '07:00');
+
+  await write(friend, me, 'שקט בבקשה');
+  await friend.call('POST', '/posts', { body: 'פוסט בשקט', audience: 'friends' });
+  await quietly();
+  assert.equal(me.phone.count(), 0);
+  // The example push is asked for by the member, so it comes even now.
+  assert.equal((await me.call('POST', '/push/test')).data.delivered, 1);
+  await me.phone.wait(1);
+
+  assert.equal((await me.call('PUT', '/push/quiet', { span: 'off' })).data.until, null);
+  assert.equal((await me.call('GET', '/me')).data.user.pushQuietUntil, null);
+  await write(friend, me, 'אפשר שוב');
+  assert.equal((await me.phone.wait(2))[1].message.body, 'אפשר שוב');
+});
+
+test('the posts of friends and the feelings on messages can be silenced as kinds', async () => {
+  const [me, friend] = await pushCircle('sk', ['me', 'friend']);
+  assert.deepEqual((await me.call('PUT', '/push/muted', { muted: ['posts', 'feelings'] })).data.muted, ['feelings', 'posts']);
+  await friend.call('POST', '/posts', { body: 'לא יצלצל', audience: 'public' });
+  const sent = (await write(me, friend, 'הודעה')).data.message;
+  await friend.call('PUT', `/messages/${me.id}/${sent.id}/reaction`, { kind: 'love' });
+  await quietly();
+  assert.equal(me.phone.count(), 0);
+  await me.call('PUT', '/push/muted', { muted: ['feelings'] });
+  await friend.call('POST', '/posts', { body: 'כן יצלצל', audience: 'public' });
+  assert.equal((await me.phone.wait(1))[0].message.body, 'פוסט חדש: כן יצלצל');
+});
+
+test('the cover picture of a group: its opener sets it, the network sees it, and the old one is deleted', async () => {
+  const opener = await signUp('cover-opener');
+  const member = await signUp('cover-member');
+  const { id: group } = (await opener.call('POST', '/groups', { name: 'צלמים', about: '' })).data;
+  await member.call('POST', `/groups/${group}/members`);
+  const cover = (user, imageId) => user.call('PUT', `/groups/${group}/cover`, { imageId });
+  assert.equal((await opener.call('GET', `/groups/${group}`)).data.group.cover, null);
+
+  const first = (await upload(opener, phoneJpeg())).data.id;
+  const theirs = (await upload(member, phoneJpeg())).data.id;
+  assert.equal((await cover(member, theirs)).status, 403, 'only the opener');
+  assert.equal((await cover(opener, theirs)).status, 400, 'not a picture of someone else');
+  assert.equal((await cover(opener, 'nothing')).status, 400);
+  assert.equal((await opener.call('PUT', '/groups/999999/cover', { imageId: first })).status, 404);
+  assert.equal((await cover(opener, first)).status, 200);
+  assert.equal((await opener.call('GET', `/groups/${group}`)).data.group.cover, first);
+  assert.equal((await member.call('GET', '/groups')).data.groups.find((item) => item.id === group).cover, first);
+
+  // Whoever sees the group sees its cover, in the group or not; nobody outside the network does.
+  const outsider = await signUp('cover-outsider');
+  assert.equal((await fetchImage(outsider.call, first)).status, 200);
+  assert.equal((await fetchImage(anon, first)).status, 404);
+
+  // A cover is used: it cannot go on a profile, into a post, or onto another group.
+  assert.equal((await setPicture(opener, 'cover', first)).status, 400);
+  assert.equal((await opener.call('POST', '/posts', { body: '', audience: 'public', images: [first] })).status, 400);
+  const { id: other } = (await opener.call('POST', '/groups', { name: 'עוד אחת', about: '' })).data;
+  assert.equal((await opener.call('PUT', `/groups/${other}/cover`, { imageId: first })).status, 400);
+
+  const second = (await upload(opener, phoneJpeg())).data.id;
+  assert.equal((await cover(opener, second)).status, 200);
+  assert.equal((await fetchImage(opener.call, first)).status, 404, 'the replaced picture is gone');
+  assert.equal((await cover(opener, null)).status, 200);
+  assert.equal((await fetchImage(opener.call, second)).status, 404);
+  assert.equal((await opener.call('GET', `/groups/${group}`)).data.group.cover, null);
+  // Renaming the group leaves its cover alone.
+  const third = (await upload(opener, phoneJpeg())).data.id;
+  await cover(opener, third);
+  await opener.call('PUT', `/groups/${group}`, { name: 'צלמות וצלמים', about: '' });
+  assert.equal((await opener.call('GET', `/groups/${group}`)).data.group.cover, third);
+});
+
 test('a group: everyone sees it and may join, only who joined reads and writes there, and its posts stay in it', async () => {
   const [opener, friend, joiner, outsider] = await Promise.all(['grp-opener', 'grp-friend', 'grp-joiner', 'grp-outsider'].map((name) => signUp(name)));
   await opener.call('POST', `/friends/${friend.id}`);

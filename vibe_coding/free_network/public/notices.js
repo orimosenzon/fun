@@ -5,9 +5,13 @@
 import { face, feelingLabel } from '/reactions.js';
 
 const GROUPS = [['', 'הכול'], ['comments', 'תגובות'], ['feelings', 'רגשות'], ['shares', 'שיתופים'], ['mentions', 'תיוגים'], ['groups', 'קבוצות'], ['friends', 'חברויות']];
-const PUSHED = [['messages', 'הודעות פרטיות'], ['comments', 'תגובות ותשובות'], ['feelings', 'רגשות'], ['shares', 'שיתופים'], ['mentions', 'תיוגים'], ['groups', 'קבוצות'], ['friends', 'חברויות']];
+const PUSHED = [['messages', 'הודעות פרטיות'], ['comments', 'תגובות ותשובות'], ['feelings', 'רגשות, גם על הודעות'], ['shares', 'שיתופים'], ['mentions', 'תיוגים'],
+  ['posts', 'פוסטים חדשים של חברים'], ['groups', 'פוסטים וקבצים בקבוצות'], ['friends', 'חברויות']];
+const QUIET = [['hour', 'לשעה'], ['morning', 'עד הבוקר'], ['eight', 'ל-8 שעות']];
 const BADGE = { comment: 'comment', reply: 'reply', thread: 'comment', share: 'repost', reshare: 'repost', request: 'users', accepted: 'check', joined: 'plus', mention: 'at', grouppost: 'group' };
 const HINT_KEY = 'push-hint-hidden';
+// Set when the member turned pushes off on this device, so that it is not turned on again by itself.
+const OFF_KEY = 'push-off-here';
 
 // ---------- Pushes to this device ----------
 
@@ -39,17 +43,35 @@ export async function pushState(key) {
   return (await subscription(key)) ? 'on' : 'off';
 }
 
-async function pushOn(key, api) {
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') return permission === 'denied' ? 'blocked' : 'off';
+function remember(key, value) {
+  try {
+    if (value === undefined) return !!localStorage.getItem(key);
+    if (value) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
+  } catch {
+    // A browser that keeps nothing simply asks again.
+  }
+  return !!value;
+}
+
+// Subscribes this device, whose permission is already given, and hands its address to the server.
+async function subscribe(key, api) {
   const registration = await pushWorker();
   await navigator.serviceWorker.ready;
   const made = (await subscription(key)) ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
   await api('/push', { method: 'PUT', body: made.toJSON() });
+  remember(OFF_KEY, false);
+}
+
+async function pushOn(key, api) {
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') return permission === 'denied' ? 'blocked' : 'off';
+  await subscribe(key, api);
   return 'on';
 }
 
 async function pushOff(api) {
+  remember(OFF_KEY, true);
   const found = await (await pushWorker()).pushManager.getSubscription();
   if (!found) return;
   await api('/push', { method: 'DELETE', body: { endpoint: found.endpoint } });
@@ -58,10 +80,18 @@ async function pushOff(api) {
 
 // A device that asked before is tied to whoever is logged in on it now. Logging out cut the
 // tie on the server, and this is what restores it, with no question asked twice.
-export async function pushKeep(key, api) {
+//
+// A device that may already notify, and was never subscribed, is subscribed here by itself. That
+// is the app on an Android phone before version 13, and any browser where the member allowed the
+// site before: the permission is 'granted' from the start, so the card that asks never shows,
+// and nothing else would ever subscribe it. Only turning pushes off on the device stops this.
+export async function pushKeep(key, api, report) {
   if (!key || !supported() || Notification.permission !== 'granted') return;
   const found = await subscription(key);
   if (found) await api('/push', { method: 'PUT', body: found.toJSON() });
+  else if (!remember(OFF_KEY)) {
+    await subscribe(key, api).catch((err) => report?.(`push subscribe, on its own: ${err.message}`));
+  }
 }
 
 // What the service worker tells an open page: a push arrived, or a notification was pressed.
@@ -74,17 +104,12 @@ export function pushListen({ onPush, onOpen }) {
 }
 
 function hintHidden(value) {
-  try {
-    if (value) localStorage.setItem(HINT_KEY, '1');
-    return !!localStorage.getItem(HINT_KEY);
-  } catch {
-    return true;
-  }
+  return value ? remember(HINT_KEY, true) : remember(HINT_KEY);
 }
 
 // ---------- The card that turns pushes on and off ----------
 
-function pushCard({ me, pushKey, ui, compact = false }) {
+export function pushCard({ me, pushKey, ui, compact = false }) {
   const { el, icon, link, api, tell, toast } = ui;
   const box = el('section', { className: `card push-card${compact ? ' compact' : ''}` });
   const say = (title, ...rest) => box.replaceChildren(el('span', { className: 'promise-icon' }, icon('bell')),
@@ -102,26 +127,6 @@ function pushCard({ me, pushKey, ui, compact = false }) {
     }
   }
 
-  function kinds() {
-    const boxes = PUSHED.map(([group, label]) => {
-      const input = el('input', { type: 'checkbox', checked: !me.pushMuted.includes(group) });
-      input.addEventListener('change', async () => {
-        const muted = PUSHED.map(([name], i) => (boxes[i].input.checked ? null : name)).filter(Boolean);
-        try {
-          ({ muted: me.pushMuted } = await api('/push/muted', { method: 'PUT', body: { muted } }));
-        } catch (err) {
-          input.checked = !input.checked;
-          failed(err);
-        }
-      });
-      return { input, node: el('label', { className: 'push-kind' }, input, label) };
-    });
-    return el('details', { className: 'push-kinds' },
-      el('summary', {}, 'על מה להתריע'),
-      ...boxes.map((item) => item.node),
-      el('p', { className: 'note' }, 'הבחירה חלה על כל המכשירים שלך. בדף הזה הכול מופיע תמיד, גם מה שלא מתריעים עליו.'));
-  }
-
   function draw(state) {
     box.hidden = false;
     if (state === 'on') {
@@ -131,7 +136,7 @@ function pushCard({ me, pushKey, ui, compact = false }) {
         return;
       }
       say('ההתראות פועלות במכשיר הזה',
-        el('span', { className: 'muted' }, 'תגיע התראה גם כשהרשת סגורה. בכל מכשיר מפעילים בנפרד.'));
+        el('span', { className: 'muted' }, 'תגיע התראה גם כשהרשת סגורה. בכל מכשיר מפעילים וכובים בנפרד.'));
       box.append(el('div', { className: 'push-actions' },
         el('button', {
           className: 'small',
@@ -160,11 +165,11 @@ function pushCard({ me, pushKey, ui, compact = false }) {
               failed(err);
             }
           },
-        }, 'כיבוי במכשיר הזה')), kinds());
+        }, 'כיבוי במכשיר הזה')));
     } else if (state === 'off') {
       const button = el('button', { className: 'small', type: 'button', onclick: () => turnOn(button) }, 'הפעלת התראות');
       say(compact ? 'לדעת כשכותבים לך' : 'לדעת גם כשהרשת סגורה',
-        el('span', { className: 'muted' }, 'התראה במכשיר הזה כשמגיבים לך, משתפים פוסט שלך או כותבים לך בפרטי.'));
+        el('span', { className: 'muted' }, 'התראה במכשיר הזה כשכותבים לך, מגיבים לך, או כשחבר מפרסם משהו. מה בדיוק, בוחרים אחר כך.'));
       box.append(el('div', { className: 'push-actions' }, button, compact ? el('button', {
         className: 'plain',
         type: 'button',
@@ -192,6 +197,157 @@ function pushCard({ me, pushKey, ui, compact = false }) {
   box.hidden = true;
   pushState(pushKey).then(draw, () => box.remove());
   return box;
+}
+
+// ---------- What is pushed, from whom, and when: the same on every device ----------
+
+const clock = (ms) => new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit' }).format(ms);
+function quietEnd(until) {
+  const day = (ms) => new Date(ms).toDateString();
+  if (day(until) === day(Date.now())) return `עד ${clock(until)}`;
+  if (day(until) === day(Date.now() + 86400000)) return `עד מחר ב-${clock(until)}`;
+  return `עד ${new Intl.DateTimeFormat('he-IL', { weekday: 'long' }).format(until)} ב-${clock(until)}`;
+}
+const quietNow = (me) => (me.pushQuietUntil > Date.now() ? me.pushQuietUntil : null);
+
+async function setQuiet(me, span, api) {
+  ({ until: me.pushQuietUntil } = await api('/push/quiet', { method: 'PUT', body: { span } }));
+}
+
+// "From Dana", and "from Sarig" with a hyphen when the name is written in Latin letters.
+const fromName = (name) => `מ${/^[A-Za-z0-9]/.test(name) ? '-' : ''}${name}`;
+
+// Quiet for a while: no push at all, on any device, and everything waits here as usual.
+function quietPart({ me, ui }) {
+  const { el, icon, api, tell } = ui;
+  const box = el('div', { className: 'push-quiet' });
+  const act = (span) => async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      await setQuiet(me, span, api);
+    } catch (err) {
+      tell(`לא הצלחנו. ${err.message}`);
+    }
+    draw();
+  };
+  function draw() {
+    const until = quietNow(me);
+    box.classList.toggle('on', !!until);
+    box.replaceChildren(until
+      ? el('p', { className: 'push-quiet-now' }, icon('moon'), el('strong', {}, `ההתראות מושקטות ${quietEnd(until)}`))
+      : el('p', { className: 'note' }, 'אף התראה לא תגיע לשום מכשיר שלך עד שההשקטה תסתיים. הכול ממשיך לחכות כאן ובהודעות.'),
+    el('div', { className: 'push-actions' }, ...(until
+      ? [el('button', { className: 'small', type: 'button', onclick: act('off') }, 'ביטול ההשקטה')]
+      : QUIET.map(([span, label]) => el('button', { className: 'ghost small', type: 'button', onclick: act(span) }, `השקטה ${label}`)))));
+  }
+  draw();
+  return box;
+}
+
+function kindsPart({ me, ui }) {
+  const { el, api, tell } = ui;
+  const boxes = PUSHED.map(([group, label]) => {
+    const input = el('input', { type: 'checkbox', checked: !me.pushMuted.includes(group) });
+    input.addEventListener('change', async () => {
+      const muted = boxes.filter((item) => !item.input.checked).map((item) => item.group);
+      try {
+        ({ muted: me.pushMuted } = await api('/push/muted', { method: 'PUT', body: { muted } }));
+      } catch (err) {
+        input.checked = !input.checked;
+        tell(`לא הצלחנו. ${err.message}`);
+      }
+    });
+    return { group, input, node: el('label', { className: 'push-kind' }, input, label) };
+  });
+  return el('div', { className: 'push-kinds' }, ...boxes.map((item) => item.node));
+}
+
+function silencedPart({ me, ui }) {
+  const { el, avatar, link, api, tell } = ui;
+  const box = el('div', { className: 'push-silenced' });
+  function draw() {
+    const people = me.pushSilenced ?? [];
+    box.replaceChildren(...(people.length ? people.map((person) => el('div', { className: 'push-person' },
+      link(`/u/${person.id}`, avatar(person, { small: true }), el('span', { dir: 'auto' }, person.name)),
+      el('button', {
+        className: 'plain',
+        type: 'button',
+        onclick: async () => {
+          try {
+            ({ silenced: me.pushSilenced } = await api(`/push/silenced/${person.id}`, { method: 'DELETE' }));
+          } catch (err) {
+            tell(`לא הצלחנו. ${err.message}`);
+          }
+          draw();
+        },
+      }, 'ביטול ההשתקה'))) : [el('p', { className: 'note' }, 'אין כרגע. אפשר להשתיק אדם מסוים מתוך שיחה פרטית או מהדף האישי.')]));
+  }
+  draw();
+  return box;
+}
+
+// Everything the member decides about pushes, open as it is, for the notices page and the
+// preferences. It holds for all their devices; turning pushes on and off is per device.
+export function pushControls({ me, pushKey, ui, bare = false }) {
+  if (!pushKey) return null;
+  const { el } = ui;
+  const heading = bare ? 'h3' : 'h2';
+  return el(bare ? 'div' : 'section', { className: `${bare ? '' : 'card '}push-controls` },
+    el(heading, {}, 'השקטה'),
+    quietPart({ me, ui }),
+    el(heading, {}, 'על מה להתריע'),
+    kindsPart({ me, ui }),
+    el(heading, {}, 'אנשים מושתקים'),
+    silencedPart({ me, ui }),
+    el('p', { className: 'note' }, 'הבחירות כאן חלות על כל המכשירים שלך. מה שלא מתריעים עליו עדיין מופיע בדף ההתראות ובהודעות.'));
+}
+
+// A line above the feed while a quiet time is on, so it is not forgotten.
+export function quietNote({ me, ui }) {
+  const until = quietNow(me);
+  if (!until) return null;
+  const { el, icon, link, api } = ui;
+  const box = el('div', { className: 'card push-quiet-line' }, icon('moon'),
+    el('span', {}, `ההתראות מושקטות ${quietEnd(until)}. `, link('/notices', 'הגדרות')),
+    el('button', {
+      className: 'plain',
+      type: 'button',
+      onclick: async () => {
+        await setQuiet(me, 'off', api).catch((err) => ui.tell(err.message));
+        if (!quietNow(me)) box.remove();
+      },
+    }, 'ביטול'));
+  return box;
+}
+
+// Silencing one person, from a conversation or their page: what they do is still shown, only
+// without a push. They are not told.
+export function silenceButton({ me, person, ui, small = false }) {
+  if (!me || !person || person.id === me.id) return null;
+  const { el, icon, api, tell, toast } = ui;
+  const button = el('button', { className: `plain silence${small ? ' icon-only' : ''}`, type: 'button' });
+  const silenced = () => (me.pushSilenced ?? []).some((other) => other.id === person.id);
+  function draw() {
+    const label = silenced() ? `ביטול ההשתקה של ${person.name}` : `השתקת ההתראות ${fromName(person.name)}`;
+    button.replaceChildren(icon(silenced() ? 'bell-off' : 'bell'), small ? '' : el('span', {}, label));
+    button.title = label;
+    button.ariaLabel = label;
+    button.classList.toggle('on', silenced());
+  }
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    const was = silenced();
+    try {
+      ({ silenced: me.pushSilenced } = await api(`/push/silenced/${person.id}`, { method: was ? 'DELETE' : 'PUT' }));
+      toast?.(was ? `ההתראות ${fromName(person.name)} חזרו.` : `לא תגיע עוד התראה ${fromName(person.name)}. מה שנכתב עדיין יופיע.`);
+    } catch (err) {
+      tell(`לא הצלחנו. ${err.message}`);
+    }
+    button.disabled = false;
+    draw();
+  });
+  draw();
+  return button;
 }
 
 // A small card above the feed, once, for a device that can be pushed to and was not asked yet.
@@ -306,6 +462,7 @@ export function noticesPage({ me, pushKey, ui }) {
     ready: load(true),
     node: el('div', { className: 'notices-page' },
       pushCard({ me, pushKey, ui }),
+      pushControls({ me, pushKey, ui }),
       el('section', { className: 'card' },
         el('h1', {}, 'התראות'),
         el('p', { className: 'muted' }, 'כל מה שקרה סביבך, שורה לכל דבר, מהחדש לישן. התראה נשארת מודגשת עד שנכנסים אליה.'),
