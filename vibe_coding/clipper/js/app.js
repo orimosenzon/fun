@@ -304,7 +304,7 @@
     $('timecode').textContent = `${fmtTime(src.currentTime || 0)} / ${fmtTime(S.dur)}`;
     if (document.activeElement !== $('inIn')) $('inIn').value = fmtTime(S.selIn);
     if (document.activeElement !== $('inOut')) $('inOut').value = fmtTime(S.selOut);
-    $('selLen').textContent = fmtTime(Math.max(0, S.selOut - S.selIn));
+    $('selLen').textContent = $('selLen2').textContent = fmtTime(Math.max(0, S.selOut - S.selIn));
     $('totalLen').textContent = fmtTime(totalSeconds());
     const long = tooLong();
     $('totalLen').classList.toggle('bad', long);
@@ -968,7 +968,7 @@
     pctx.restore();
   }
 
-  $('btnCapAdd').addEventListener('click', () => {
+  function addCaption() {
     if (!S.file) { toast(t('noVideo')); return; }
     stopAll();
     const a = src.currentTime;
@@ -981,7 +981,10 @@
     capChanged(true);
     $('inCapText').focus();
     $('inCapText').select();
-  });
+  }
+  $('btnCapAdd').addEventListener('click', addCaption);
+  // אותו כפתור גם מתחת לתצוגה: מי שלא פתח את לשונית הטקסט לא ידע שיש כיתובים
+  $('btnCapAddMain').addEventListener('click', addCaption);
   $('inCapText').addEventListener('input', (e) => { const c = capCur(); if (c) { c.text = e.target.value; capChanged(true); } });
   for (const [id, which] of [['inCapA', 'a'], ['inCapB', 'b']]) {
     const el = $(id);

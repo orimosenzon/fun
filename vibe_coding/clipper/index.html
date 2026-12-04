@@ -6,7 +6,7 @@
 <title>Clipper</title>
 <!-- ?v= בקבצים: לשנות בכל עדכון, אחרת דפדפן עלול לערבב HTML חדש עם CSS/JS ישנים מהמטמון -->
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=20261028a">
+<link rel="stylesheet" href="css/style.css?v=20261204a">
 <!-- גופנים לכיתובים (js/fonts.js). בלי רשת הכיתובים יוצאים בגופן חלופי -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@400;700&family=Bebas+Neue&family=Caveat:wght@400;700&family=Frank+Ruhl+Libre:wght@400;700&family=Heebo:wght@400;700&family=Montserrat:wght@400;700&family=Playfair+Display:wght@400;700&family=Rubik:wght@400;700&display=swap">
 </head>
@@ -14,6 +14,7 @@
 
 <header class="topbar">
   <div class="brandmark">✂ <span data-i18n="appName">קליפר</span></div>
+  <span class="ver" id="verTag" title="Version">v 2026-12-04</span>
   <div class="topbar-file" id="fileName"></div>
   <div class="topbar-actions">
     <button class="btn ghost" id="btnOpen" data-i18n="openVideo">פתח סרטון</button>
@@ -87,6 +88,29 @@
       <button class="btn" id="btnPlaySel" data-i18n="playSel" data-i18n-title="tipPlaySel">נגן קטע</button>
       <button class="btn" id="btnPlayAll" data-i18n="playAll" data-i18n-title="tipPlayAll">נגן תוצאה מלאה</button>
     </div>
+
+    <!-- החיתוך המדויק: תמיד מול העיניים, לא בתוך לשונית -->
+    <div class="cut-bar" id="cutBar">
+      <div class="cut-group">
+        <label for="inIn" data-i18n="lblIn">התחלה</label>
+        <input class="time-input" id="inIn" value="0:00.00" data-i18n-title="tipTimeInput">
+        <div class="nudge" dir="ltr">
+          <button data-nudge="in:-1">−1</button><button data-nudge="in:-0.1">−0.1</button><button data-nudge="in:0.1">+0.1</button><button data-nudge="in:1">+1</button>
+          <button class="listen" data-listen="in" data-i18n-title="tipListenIn">▶</button>
+        </div>
+      </div>
+      <div class="cut-group">
+        <label for="inOut" data-i18n="lblOut">סוף</label>
+        <input class="time-input" id="inOut" value="0:00.00" data-i18n-title="tipTimeInput">
+        <div class="nudge" dir="ltr">
+          <button data-nudge="out:-1">−1</button><button data-nudge="out:-0.1">−0.1</button><button data-nudge="out:0.1">+0.1</button><button data-nudge="out:1">+1</button>
+          <button class="listen" data-listen="out" data-i18n-title="tipListenOut">▶</button>
+        </div>
+      </div>
+      <span class="cut-len"><span data-i18n="lblLen">אורך הקטע</span> <span class="mono" id="selLen">0:00.00</span></span>
+      <span class="spacer"></span>
+      <button class="btn" id="btnCapAddMain" data-i18n="capAddMain" data-i18n-title="tipCapAddMain">+ כיתוב על הסרטון</button>
+    </div>
   </section>
 
   <!-- פאנל צד: שלוש לשוניות, וכפתור הייצוא תמיד למטה -->
@@ -102,26 +126,12 @@
       <!-- 1. סרטונים -->
       <div class="pane" data-pane="clips" role="tabpanel">
         <div class="card">
-          <h3 data-i18n="secClip">הקטע המסומן בטיימליין</h3>
-          <div class="sel-grid">
-            <label data-i18n="lblIn">התחלה</label>
-            <input class="time-input" id="inIn" value="0:00.00">
-            <div class="nudge" dir="ltr">
-              <button data-nudge="in:-1">−1</button><button data-nudge="in:-0.1">−0.1</button><button data-nudge="in:0.1">+0.1</button><button data-nudge="in:1">+1</button>
-              <button class="listen" data-listen="in" data-i18n-title="tipListenIn">▶</button>
-            </div>
-            <label data-i18n="lblOut">סוף</label>
-            <input class="time-input" id="inOut" value="0:00.00">
-            <div class="nudge" dir="ltr">
-              <button data-nudge="out:-1">−1</button><button data-nudge="out:-0.1">−0.1</button><button data-nudge="out:0.1">+0.1</button><button data-nudge="out:1">+1</button>
-              <button class="listen" data-listen="out" data-i18n-title="tipListenOut">▶</button>
-            </div>
-          </div>
-          <div class="hint" data-i18n="nudgeHint">הזזה בשניות או בעשיריות. ▶ משמיע את שתי השניות שליד החיתוך.</div>
+          <h3 data-i18n="secLen">אורך</h3>
           <div class="len-row">
-            <span><span data-i18n="lblLen">אורך הקטע</span> <span class="mono" id="selLen">0:00.00</span></span>
+            <span><span data-i18n="lblLen">אורך הקטע</span> <span class="mono" id="selLen2">0:00.00</span></span>
             <span><span data-i18n="lblTotal">עם פתיחה וסיום</span> <span class="mono" id="totalLen">0:00.00</span></span>
           </div>
+          <div class="hint" data-i18n="cutMovedHint">ההתחלה והסוף המדויקים נמצאים עכשיו מתחת לתצוגה, ליד כפתורי הניגון.</div>
         </div>
 
         <div class="card batch" id="cardBatch">
@@ -413,17 +423,17 @@
 <video id="outroVideo" playsinline preload="auto" hidden></video>
 <video id="outroTallVideo" playsinline preload="auto" hidden></video>
 
-<script src="js/log.js?v=20261028a"></script>
-<script src="js/i18n.js?v=20261028a"></script>
-<script src="js/util.js?v=20261028a"></script>
-<script src="js/store.js?v=20261028a"></script>
-<script src="js/platforms.js?v=20261028a"></script>
-<script src="js/fonts.js?v=20261028a"></script>
-<script src="js/compose.js?v=20261028a"></script>
-<script src="js/batch.js?v=20261028a"></script>
-<script src="js/media.js?v=20261028a"></script>
-<script src="js/timeline.js?v=20261028a"></script>
-<script src="js/sequencer.js?v=20261028a"></script>
-<script src="js/app.js?v=20261028a"></script>
+<script src="js/log.js?v=20261204a"></script>
+<script src="js/i18n.js?v=20261204a"></script>
+<script src="js/util.js?v=20261204a"></script>
+<script src="js/store.js?v=20261204a"></script>
+<script src="js/platforms.js?v=20261204a"></script>
+<script src="js/fonts.js?v=20261204a"></script>
+<script src="js/compose.js?v=20261204a"></script>
+<script src="js/batch.js?v=20261204a"></script>
+<script src="js/media.js?v=20261204a"></script>
+<script src="js/timeline.js?v=20261204a"></script>
+<script src="js/sequencer.js?v=20261204a"></script>
+<script src="js/app.js?v=20261204a"></script>
 </body>
 </html>

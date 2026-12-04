@@ -91,8 +91,11 @@ with sync_playwright() as p:
     page.fill("#inOut", "9"); page.press("#inOut", "Enter")
     page.evaluate("document.getElementById('srcVideo').currentTime = 6")
     page.wait_for_timeout(300)
-    page.click("[data-tab='text']")
-    page.click("#btnCapAdd")
+    # החיתוך המדויק והוספת כיתוב נמצאים מתחת לתצוגה, ונראים מכל לשונית
+    page.click("[data-tab='format']")
+    check(page.is_visible("#inIn") and page.is_visible('[data-nudge="out:0.1"]'), "שדות הזמן וכפתורי ההזזה נראים גם מלשונית הפורמט")
+    page.click("#btnCapAddMain")
+    check(page.eval_on_selector(".tab.on", "e => e.dataset.tab") == "text", "הכפתור שמתחת לתצוגה מוסיף כיתוב ופותח את לשונית הטקסט")
     cap = page.evaluate("__clipper.set.captions[Object.keys(__clipper.set.captions)[0]][0]")
     check(abs(cap["a"] - 6) < 0.01 and abs(cap["b"] - 9) < 0.01, f"כיתוב חדש מהנקודה הנוכחית, ל-3 שניות ({cap['a']:.2f}–{cap['b']:.2f})")
     page.fill("#inCapText", "Hello שלום")
