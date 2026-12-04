@@ -66,6 +66,34 @@ ${paragraphs.map((part) => `<p style="${p}">${escapeHtml(part).replace(/\n/g, '<
   return { subject: SUBJECT, text, html };
 }
 
+// The letter with a login link, for someone who asked for one on the login screen: a member
+// coming back without Google, or someone new joining with their own address. The same letter
+// for both, because the screen does not tell which they are. It leaves from the admin's own
+// Gmail, and says so.
+const LOGIN_SUBJECT = 'הקישור שלך לרשת החופשית';
+
+export function loginLetter({ sender, link, site, expiresAt }) {
+  const until = new Intl.DateTimeFormat('he-IL', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Jerusalem' }).format(expiresAt);
+  const lines = [
+    'היי,',
+    'ביקשת קישור כניסה לרשת החופשית. הנה הוא. אם עוד אין לך חשבון, הקישור פותח אחד.',
+    `הקישור אישי ועובד פעם אחת, עד השעה ${until}.`,
+    `אם לא ביקשת, אפשר להתעלם מהמכתב. בלי הקישור הזה אי אפשר להיכנס לחשבון שלך.`,
+    `המכתב יצא מהתיבה האישית של ${firstName(sender) || 'מי שמנהל את הרשת'}, כי לרשת אין עדיין שרת מיילים משלה. מה זו הרשת ולמה: ${site}/why`,
+  ];
+  const text = [lines[0], '', lines[1], '', link, '', lines[2], '', lines[3], '', lines[4]].join('\n');
+  const p = 'margin:0 0 16px';
+  const html = `<div dir="rtl" lang="he" style="direction:rtl;text-align:right;max-width:560px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#0f2a38">
+<p style="${p}">${escapeHtml(lines[0])}</p>
+<p style="${p}">${escapeHtml(lines[1])}</p>
+<p style="margin:24px 0 8px"><a href="${escapeHtml(link)}" style="display:inline-block;padding:11px 28px;border-radius:999px;background:#1e4a63;color:#ffffff;font-weight:bold;text-decoration:none">כניסה לרשת החופשית</a></p>
+<p style="margin:0 0 20px;font-size:14px;color:#5d6b70">${escapeHtml(lines[2])}</p>
+<p style="${p}">${escapeHtml(lines[3])}</p>
+<p style="margin:0;font-size:14px;color:#5d6b70">${escapeHtml(lines[4].split(': ')[0])}: <a href="${site}/why" style="color:#1e4a63">${site}/why</a></p>
+</div>`;
+  return { subject: LOGIN_SUBJECT, text, html };
+}
+
 // Text in a mail header or body travels as base64, in lines a mail server accepts.
 const encoded = (text) => base64(encoder.encode(text));
 const wrapped = (text) => encoded(text).match(/.{1,76}/g).join('\r\n');

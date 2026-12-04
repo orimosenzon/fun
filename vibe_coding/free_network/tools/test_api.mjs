@@ -12,6 +12,8 @@ import { join } from 'node:path';
 const BASE = Number(process.env.TEST_PORT_BASE ?? 8792);
 const PORT = BASE + 7;
 const PROD_PORT = BASE + 6;
+// A network with its door open: anyone joins by themselves, with Google or with a letter.
+const SIGNUP_PORT = BASE + 8;
 const STORAGE_PORT = BASE + 3;
 const UPLOADS_PORT = BASE + 2;
 const INVITE_PORT = BASE + 1;
@@ -273,12 +275,17 @@ async function waitFor(port) {
   throw new Error(`server on ${port} did not start`);
 }
 
-function client(port = PORT) {
+// Every client comes from an internet address of its own, as Cloudflare would report it, so the
+// limits per address do not add up across the tests.
+let addresses = 0;
+const freshAddress = () => `10.${(++addresses >> 16) & 255}.${(addresses >> 8) & 255}.${addresses & 255}`;
+
+function client(port = PORT, ip = freshAddress()) {
   let cookie = '';
   const call = async function call(method, path, body) {
     const response = await fetch(`http://localhost:${port}/api${path}`, {
       method,
-      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { 'CF-Connecting-IP': ip, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) },
       body: Buffer.isBuffer(body) ? body : body ? JSON.stringify(body) : undefined,
     });
     const setCookie = response.headers.get('set-cookie');
@@ -1569,8 +1576,8 @@ test('the waiting friend requests are counted, for the addressee only', async ()
 });
 
 // Plays both redirects of a Google sign-in, with `code` standing for who chose to sign in.
-async function googleFlow(code, { user, link = false, mail = false, quiet = false, forgedState = false } = {}) {
-  const base = `http://localhost:${INVITE_PORT}/api/auth/google`;
+async function googleFlow(code, { user, link = false, mail = false, quiet = false, forgedState = false, port = INVITE_PORT, ip = freshAddress() } = {}) {
+  const base = `http://localhost:${port}/api/auth/google`;
   const session = user?.call.cookie() ?? '';
   const start = await fetch(`${base}${link ? '?link=1' : mail ? '?mail=1' : quiet ? '?quiet=1' : ''}`, { redirect: 'manual', headers: { Cookie: session } });
   const asked = new URL(start.headers.get('location'), base);
@@ -1581,7 +1588,7 @@ async function googleFlow(code, { user, link = false, mail = false, quiet = fals
   const answer = code ? `code=${code}` : 'error=interaction_required';
   const back = await fetch(`${base}/callback?${answer}&state=${forgedState ? 'forged' : state}`, {
     redirect: 'manual',
-    headers: { Cookie: [session, stateCookie].filter(Boolean).join('; ') },
+    headers: { Cookie: [session, stateCookie].filter(Boolean).join('; '), 'CF-Connecting-IP': ip },
   });
   const cookie = back.headers.getSetCookie().find((line) => line.startsWith('session='))?.split(';')[0];
   return { result: new URL(back.headers.get('location'), base).searchParams.get('google'), cookie, asked };
@@ -1597,12 +1604,15 @@ test('a linked Google account opens the same account on another device', async (
   assert.equal((await me.json()).user.id, lior.id);
 });
 
-test('Google never creates an account, and a forged redirect gets nothing', async () => {
+test('while the door is closed Google never creates an account, and a forged redirect gets nothing', async () => {
   const boss = await theBoss();
+  assert.equal((await client(INVITE_PORT)('GET', '/me')).data.openSignup, false);
   const before = (await boss.call('GET', '/admin/overview')).data.users;
   const unknown = await googleFlow('google-stranger');
   assert.equal(unknown.result, 'unknown');
   assert.equal(unknown.cookie, undefined);
+  // Not even with an address Google vouches for.
+  assert.equal((await googleFlow('google-stranger:stranger@gmail.com')).result, 'unknown');
   assert.equal((await boss.call('GET', '/admin/overview')).data.users, before);
   const forged = await googleFlow('google-lior', { forgedState: true });
   assert.equal(forged.result, 'failed');
@@ -1688,7 +1698,9 @@ test('someone invited by email joins with Google at that address, with the pictu
   assert.deepEqual(friends.friends.map((user) => user.name), ['boss']);
   assert.equal((await boss.call('GET', '/admin/overview')).data.emailInvites.length, 0);
   assert.equal((await googleFlow('google-new:newfriend@gmail.com')).result, 'login');
-  assert.equal((await googleFlow('google-other:newfriend@gmail.com')).result, 'unknown');
+  // Another Google account with the same address does not get in, and does not unlink the first.
+  assert.equal((await googleFlow('google-other:newfriend@gmail.com')).result, 'address-taken');
+  assert.equal((await googleFlow('google-new:newfriend@gmail.com')).result, 'login');
 });
 
 test('a member who came in by the emailed link returns with Google at the same address', async () => {
@@ -1862,8 +1874,174 @@ test('only the admin reaches the admin screen', async () => {
   const nobody = client(INVITE_PORT);
   assert.equal((await nobody('GET', '/admin/overview')).status, 401);
   assert.equal((await nobody('POST', '/admin/invites', {})).status, 401);
-  assert.equal((await nobody('GET', '/me')).data.inviteOnly, true);
+  assert.equal((await nobody('GET', '/me')).data.openSignup, false);
   assert.equal((await client(PROD_PORT)('GET', '/admin/overview')).status, 401);
+});
+
+// ---------- The open door: joining by oneself ----------
+
+let bossOpen = null;
+const meWith = async (port, cookie) => (await fetch(`http://localhost:${port}/api/me`, { headers: { Cookie: cookie } })).json();
+
+// A client that holds a session Google opened, shaped like the ones signUp returns.
+function sessionClient(port, cookie, id) {
+  const call = async (method, path, body) => {
+    const response = await fetch(`http://localhost:${port}/api${path}`, {
+      method,
+      headers: { Cookie: cookie, 'CF-Connecting-IP': freshAddress(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: response.status, data: response.headers.get('content-type')?.includes('json') ? await response.json() : null };
+  };
+  call.cookie = () => cookie;
+  return { call, id };
+}
+
+test('with OPEN_SIGNUP a stranger joins with Google, with the name and picture of the account', async () => {
+  const nobody = client(SIGNUP_PORT);
+  const door = (await nobody('GET', '/me')).data;
+  assert.equal(door.openSignup, true);
+  assert.equal(door.googleLogin, true);
+  // No Gmail is connected yet, so a letter cannot be offered.
+  assert.equal(door.emailLogin, false);
+  const joined = await googleFlow('google-newbie:Newbie@gmail.com:photo', { port: SIGNUP_PORT });
+  assert.equal(joined.result, 'joined');
+  const me = await meWith(SIGNUP_PORT, joined.cookie);
+  assert.equal(me.user.name, 'שם מגוגל');
+  assert.equal(me.user.googleLinked, true);
+  assert.ok(me.user.avatar);
+  assert.equal(me.user.admin, false);
+  const friends = await (await fetch(`http://localhost:${SIGNUP_PORT}/api/friends`, { headers: { Cookie: joined.cookie } })).json();
+  assert.deepEqual(friends.friends, []);
+  // Coming back opens the same account, and the quiet attempt of the app never makes one.
+  assert.equal((await googleFlow('google-newbie:newbie@gmail.com', { port: SIGNUP_PORT })).result, 'login');
+  assert.equal((await googleFlow('google-quiet-new:quiet.new@gmail.com', { port: SIGNUP_PORT, quiet: true })).result, 'quiet');
+  // A different Google account with the same address is turned away, with no account made.
+  const twin = await googleFlow('google-newbie-twin:newbie@gmail.com', { port: SIGNUP_PORT });
+  assert.equal(twin.result, 'address-taken');
+  assert.equal(twin.cookie, undefined);
+  // The admin too gets in by their own address, and sees who came and how.
+  const boss = await googleFlow('google-boss-open:boss@example.com', { port: SIGNUP_PORT });
+  assert.equal(boss.result, 'joined');
+  bossOpen = sessionClient(SIGNUP_PORT, boss.cookie, (await meWith(SIGNUP_PORT, boss.cookie)).user.id);
+  assert.equal((await bossOpen.call('GET', '/me')).data.user.admin, true);
+  const overview = (await bossOpen.call('GET', '/admin/overview')).data;
+  assert.equal(overview.openSignup, true);
+  const newbie = overview.members.find((member) => member.name === 'שם מגוגל');
+  assert.deepEqual([newbie.joinedHow, newbie.email, newbie.blockedAt], ['google', 'newbie@gmail.com', null]);
+  assert.equal(overview.members[0].joinedHow, 'google');
+});
+
+test('new accounts from one internet address stop at the daily limit', async () => {
+  const ip = ipOf();
+  assert.equal((await googleFlow('google-flood-1:flood1@gmail.com', { port: SIGNUP_PORT, ip })).result, 'joined');
+  assert.equal((await googleFlow('google-flood-2:flood2@gmail.com', { port: SIGNUP_PORT, ip })).result, 'joined');
+  const third = await googleFlow('google-flood-3:flood3@gmail.com', { port: SIGNUP_PORT, ip });
+  assert.equal(third.result, 'too-many');
+  assert.equal(third.cookie, undefined);
+  // A member who comes back is not a new account, and another address is not this one.
+  assert.equal((await googleFlow('google-flood-1:flood1@gmail.com', { port: SIGNUP_PORT, ip })).result, 'login');
+  assert.equal((await googleFlow('google-flood-3:flood3@gmail.com', { port: SIGNUP_PORT })).result, 'joined');
+});
+
+const tokenIn = (text) => text.match(/#token=([\w-]+)/)[1];
+
+test('a login letter leaves from the admin\'s Gmail, with the same answer for a member and for a stranger', async () => {
+  assert.equal((await googleFlow('google-boss-open-mail:boss@example.com', { user: bossOpen, mail: true, port: SIGNUP_PORT })).result, 'mail');
+  const nobody = client(SIGNUP_PORT);
+  assert.equal((await nobody('GET', '/me')).data.emailLogin, true);
+  const before = mailSent.length;
+  const stranger = await nobody('POST', '/auth/request', { email: 'Someone.New@gmail.com' });
+  assert.equal(stranger.status, 200);
+  assert.deepEqual(stranger.data, { ok: true });
+  const member = await client(SIGNUP_PORT)('POST', '/auth/request', { email: 'newbie@gmail.com' });
+  assert.equal(member.status, 200);
+  assert.deepEqual(member.data, { ok: true });
+  assert.equal(mailSent.length, before + 2);
+  const letter = readLetter(mailSent[before].message);
+  assert.equal(letter.to, 'Someone.New@gmail.com');
+  assert.equal(letter.subject, 'הקישור שלך לרשת החופשית');
+  assert.ok(letter.text.includes('/login#token=') && letter.text.includes('אם עוד אין לך חשבון'));
+  assert.match(letter.html, /^<div dir="rtl"/);
+  assert.equal(mailSent[before].pass, 'Bearer pass-for-key-of-google-boss-open-mail');
+  // The link in the letter makes the account, once, and the admin sees how it came.
+  const opened = client(SIGNUP_PORT);
+  const verified = await opened('POST', '/auth/verify', { token: tokenIn(letter.text) });
+  assert.equal(verified.status, 200);
+  assert.equal(verified.data.joined, true);
+  assert.equal((await opened('GET', '/me')).data.user.name, '');
+  assert.equal((await client(SIGNUP_PORT)('POST', '/auth/verify', { token: tokenIn(letter.text) })).status, 400);
+  const { members } = (await bossOpen.call('GET', '/admin/overview')).data;
+  assert.deepEqual([members[0].joinedHow, members[0].email], ['letter', 'someonenew@gmail.com']);
+  // A member returns through their letter to the same account.
+  const back = client(SIGNUP_PORT);
+  assert.equal((await back('POST', '/auth/verify', { token: tokenIn(readLetter(mailSent[before + 1].message).text) })).data.joined, false);
+  assert.equal((await back('GET', '/me')).data.user.name, 'שם מגוגל');
+  assert.equal((await nobody('POST', '/auth/request', { email: 'not an address' })).status, 400);
+  assert.equal((await nobody('POST', '/auth/request', { email: 'x@invite.invalid' })).status, 400);
+});
+
+test('letters are held per internet address, and for the whole network in a day', async () => {
+  const same = client(SIGNUP_PORT);
+  for (let i = 0; i < 3; i++) assert.equal((await same('POST', '/auth/request', { email: `many${i}@example.org` })).status, 200);
+  const fourth = await same('POST', '/auth/request', { email: 'many3@example.org' });
+  assert.equal(fourth.status, 429);
+  assert.match(fourth.data.error, /לאינטרנט/);
+  const before = mailSent.length;
+  const lettersSoFar = (await bossOpen.call('GET', '/admin/overview')).data.lettersToday;
+  // The network is allowed eight letters a day here. The last ones are spent one address each.
+  for (let i = lettersSoFar; i < 8; i++) assert.equal((await client(SIGNUP_PORT)('POST', '/auth/request', { email: `last${i}@example.org` })).status, 200);
+  assert.equal(mailSent.length, before + 8 - lettersSoFar);
+  const over = await client(SIGNUP_PORT)('POST', '/auth/request', { email: 'over@example.org' });
+  assert.equal(over.status, 503);
+  assert.match(over.data.error, /מחר/);
+  assert.equal(mailSent.length, before + 8 - lettersSoFar);
+  const { lettersToday, lettersLimit } = (await bossOpen.call('GET', '/admin/overview')).data;
+  assert.deepEqual([lettersToday, lettersLimit], [8, 8]);
+});
+
+test('while the door is closed a letter goes only to a member or to the invited, and the answer gives nothing away', async () => {
+  const boss = await theBoss();
+  assert.equal((await googleFlow('google-boss-closed:boss@example.com', { user: boss, mail: true })).result, 'mail');
+  const before = mailSent.length;
+  const stranger = await client(INVITE_PORT)('POST', '/auth/request', { email: 'nobody.here@example.org' });
+  assert.equal(stranger.status, 200);
+  assert.equal(mailSent.length, before);
+  const member = await client(INVITE_PORT)('POST', '/auth/request', { email: 'lior@example.com' });
+  assert.equal(member.status, 200);
+  assert.deepEqual(Object.keys(member.data), Object.keys(stranger.data));
+  assert.equal(mailSent.length, before + 1);
+  assert.equal(readLetter(mailSent.at(-1).message).to, 'lior@example.com');
+  // Someone invited by the admin gets a letter too, and the link takes their invitation.
+  await boss.call('POST', '/admin/email-invites', { email: 'waiting@example.org', name: 'מחכה', send: false });
+  assert.equal((await client(INVITE_PORT)('POST', '/auth/request', { email: 'Waiting@example.org' })).status, 200);
+  assert.equal(mailSent.length, before + 2);
+  const invited = client(INVITE_PORT);
+  assert.equal((await invited('POST', '/auth/verify', { token: tokenIn(readLetter(mailSent.at(-1).message).text) })).data.joined, true);
+  assert.equal((await invited('GET', '/me')).data.user.name, 'מחכה');
+  assert.deepEqual((await invited('GET', '/friends')).data.friends.map((user) => user.name), ['boss']);
+  assert.ok(!(await boss.call('GET', '/admin/overview')).data.emailInvites.some((item) => item.email === 'waiting@example.org'));
+  await boss.call('DELETE', '/admin/mailer');
+});
+
+test('a blocked member is logged out everywhere and cannot come back, until the admin relents', async () => {
+  const boss = await theBoss();
+  const victim = await signUp('victim', INVITE_PORT);
+  assert.equal((await googleFlow('google-victim:victim@example.com', { user: victim, link: true })).result, 'linked');
+  const stranger = await signUp('bystander', INVITE_PORT);
+  assert.equal((await stranger.call('PUT', `/admin/members/${victim.id}/blocked`, { blocked: true })).status, 403);
+  assert.equal((await boss.call('PUT', `/admin/members/${boss.id}/blocked`, { blocked: true })).status, 400);
+  assert.equal((await boss.call('PUT', `/admin/members/${victim.id}/blocked`, { blocked: true })).status, 200);
+  assert.equal((await victim.call('GET', '/me')).data.user, null);
+  assert.equal((await googleFlow('google-victim')).result, 'blocked');
+  const { devLink } = (await client(INVITE_PORT)('POST', '/auth/request', { email: 'victim@example.com' })).data;
+  assert.equal((await client(INVITE_PORT)('POST', '/auth/verify', { token: tokenIn(devLink) })).status, 403);
+  assert.deepEqual((await boss.call('GET', '/users?q=victim')).data.users, []);
+  const { members } = (await boss.call('GET', '/admin/overview')).data;
+  assert.ok(members.find((member) => member.id === victim.id).blockedAt);
+  assert.equal((await boss.call('PUT', `/admin/members/${victim.id}/blocked`, { blocked: false })).status, 200);
+  assert.equal((await googleFlow('google-victim')).result, 'login');
+  assert.equal((await boss.call('PUT', '/admin/members/9999/blocked', { blocked: true })).status, 404);
 });
 
 test('the admin screen reports usage against the limits', async () => {
@@ -2621,7 +2799,14 @@ try {
     '--var', 'GOOGLE_CLIENT_ID:test-client', '--var', 'GOOGLE_CLIENT_SECRET:test-secret',
     '--var', `GOOGLE_TOKEN_URL:http://localhost:${YOUTUBE_PORT}/token`, '--var', `GOOGLE_PICTURE_ORIGIN:http://localhost:${YOUTUBE_PORT}`,
     '--var', `GMAIL_ORIGIN:http://localhost:${YOUTUBE_PORT}`, '--var', `GOOGLE_REVOKE_URL:http://localhost:${YOUTUBE_PORT}/revoke`]);
-  await Promise.all([PORT, PROD_PORT, STORAGE_PORT, UPLOADS_PORT, INVITE_PORT].map(waitFor));
+  // The open network has no dev shortcut: accounts come only through Google and letters, as in
+  // the real one. Its limits are small, so the tests reach them.
+  startServer(SIGNUP_PORT, ['--var', 'INVITE_ONLY:1', '--var', 'OPEN_SIGNUP:1', '--var', 'ADMIN_EMAIL:boss@example.com',
+    '--var', 'LOGIN_LETTERS_PER_IP_PER_HOUR:3', '--var', 'LOGIN_LETTERS_PER_DAY:8', '--var', 'SIGNUPS_PER_IP_PER_DAY:2',
+    '--var', 'GOOGLE_CLIENT_ID:test-client', '--var', 'GOOGLE_CLIENT_SECRET:test-secret',
+    '--var', `GOOGLE_TOKEN_URL:http://localhost:${YOUTUBE_PORT}/token`, '--var', `GOOGLE_PICTURE_ORIGIN:http://localhost:${YOUTUBE_PORT}`,
+    '--var', `GMAIL_ORIGIN:http://localhost:${YOUTUBE_PORT}`, '--var', `GOOGLE_REVOKE_URL:http://localhost:${YOUTUBE_PORT}/revoke`]);
+  await Promise.all([PORT, PROD_PORT, STORAGE_PORT, UPLOADS_PORT, INVITE_PORT, SIGNUP_PORT].map(waitFor));
   for (const [name, fn] of tests) {
     try {
       await fn();

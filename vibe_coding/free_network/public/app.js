@@ -88,7 +88,9 @@ const APK = '/downloads/free-network.apk';
 // The version of the Android app that is offered for download (android/app/build.gradle.kts).
 const APP_VERSION = '1.1';
 let me = null;
-let inviteOnly = false;
+// Whether anyone may open an account by themselves, and whether a login link can be mailed.
+let openSignup = false;
+let emailLogin = false;
 let googleLogin = false;
 // The public key that pushes are signed with, or null when this network sends none.
 let pushKey = null;
@@ -98,9 +100,12 @@ const GOOGLE_MESSAGES = {
   'mail-refused': 'גוגל לא נתן רשות לשלוח, אז שום דבר לא חובר. בחיבור צריך לסמן את ההרשאה "שליחת אימייל בשמך".',
   login: null,
   joined: null,
-  unknown: 'חשבון הגוגל הזה לא מוכר כאן. נכנסים עם חשבון Google של הכתובת שאליה נשלחה ההזמנה, או עם הקישור האישי שבמייל.',
+  unknown: 'חשבון הגוגל הזה לא מוכר כאן, וההרשמה סגורה כרגע. נכנסים עם חשבון Google של הכתובת שאליה נשלחה ההזמנה, או עם הקישור האישי שבמייל.',
   taken: 'חשבון הגוגל הזה כבר מחובר למשתמש אחר.',
+  'address-taken': 'הכתובת הזאת כבר שייכת לחשבון ברשת, שמחובר לחשבון Google אחר. אפשר להיכנס אליו בקישור למייל ממסך הכניסה.',
   failed: 'הכניסה עם גוגל לא הצליחה, נסו שוב.',
+  blocked: 'החשבון הזה נחסם. אפשר לכתוב למי שמנהל את הרשת.',
+  'too-many': 'נפתחו היום יותר מדי חשבונות מהחיבור הזה לאינטרנט. נסו שוב מחר.',
   quiet: null,
 };
 // In the installed app, a phone that is signed in to Google lets its member in by itself. It is
@@ -2134,8 +2139,15 @@ async function friendsPage() {
     }, 250);
   });
 
+  // Someone with nobody here yet is told how to start, and how to bring their own people in.
+  const share = el('button', { className: 'ghost small', type: 'button' }, navigator.share ? 'שליחת הקישור לרשת' : 'העתקת הקישור לרשת');
+  share.addEventListener('click', () => shareLink(location.origin, share));
+  const newcomer = friends.length || incoming.length || outgoing.length ? null : el('div', { className: 'newcomer' },
+    el('p', { className: 'flush' }, 'ככה מתחילים: מחפשים כאן לפי שם מישהו שכבר ברשת ושולחים בקשת חברות. הפיד שלך יתמלא ממה שהחברים כותבים.'),
+    openSignup ? el('div', { className: 'row' }, el('span', {}, 'מי שעוד לא כאן יכול להצטרף בעצמו:'), share) : null);
   const card = el('section', { className: 'card people' },
     el('div', { className: 'group-title' }, el('h1', {}, 'חברים'), link('/groups', labelled('group', 'קבוצות'))),
+    newcomer,
     el('label', { className: 'search' }, icon('search'), search),
     results);
   if (incoming.length) {
@@ -2614,9 +2626,43 @@ function completeFromContacts(box) {
 
 async function adminPage() {
   const paint = painter();
-  const { usage, users, posts, comments, members, emailInvites, mailer, defaultNote } = await api('/admin/overview');
+  const { usage, users, posts, comments, members, emailInvites, mailer, defaultNote, openSignup: open, lettersToday, lettersLimit } = await api('/admin/overview');
   const gb = (bytes) => (bytes / 1024 ** 3).toFixed(2);
   const result = el('div');
+
+  // The members, newest first, with how each one came in. Someone who turns out to be a nuisance
+  // is blocked here: logged out everywhere, and not let back in until the admin says so.
+  const HOW = {
+    'invite-link': 'הזמנה בקישור', 'invite-email': 'הזמנה במייל', 'invite-google': 'הזמנה, כניסה עם Google',
+    google: 'הצטרפות עצמית עם Google', letter: 'הצטרפות עצמית במייל',
+  };
+  function memberRow(member) {
+    const row = () => {
+      const note = [format({ day: 'numeric', month: 'short', year: 'numeric' }).format(member.joinedAt), HOW[member.joinedHow] ?? 'מהימים הראשונים', member.email].filter(Boolean).join(' · ');
+      const toggle = member.bot || member.id === me.id ? null : el('button', {
+        className: `plain small${member.blockedAt ? '' : ' danger'}`,
+        type: 'button',
+        onclick: async () => {
+          const who = member.name || 'החשבון הזה';
+          if (!member.blockedAt && !await ask(`לחסום את ${who}? החשבון ינותק מכל המכשירים ולא יוכל להיכנס. מה שנכתב נשאר.`, 'חסימה')) return;
+          try {
+            ({ blockedAt: member.blockedAt } = await api(`/admin/members/${member.id}/blocked`, { method: 'PUT', body: { blocked: !member.blockedAt } }));
+            shown.replaceWith(shown = row());
+          } catch (err) {
+            tell(err.message);
+          }
+        },
+      }, member.blockedAt ? 'ביטול החסימה' : 'חסימה');
+      const line = personNoted({ ...member, name: member.name || 'עוד לא בחר שם' }, note,
+        member.blockedAt ? el('span', { className: 'chip public' }, 'חסום') : null,
+        member.blockedAt ? null : el('button', { className: 'plain small', type: 'button', onclick: () => invite(member.id) }, 'קישור כניסה חדש'),
+        toggle);
+      if (member.blockedAt) line.classList.add('blocked');
+      return line;
+    };
+    let shown = row();
+    return shown;
+  }
 
   async function invite(userId) {
     const { link: url } = await api('/admin/invites', { method: 'POST', body: { userId } });
@@ -2774,8 +2820,13 @@ async function adminPage() {
     el('section', { className: 'card' },
       el('h1', {}, 'ניהול'),
       el('p', { className: 'muted' }, `${users} משתמשים · ${posts} פוסטים · ${comments} תגובות`),
+      el('p', { className: 'muted' }, el('span', { className: `chip ${open ? 'friends' : 'public'}` }, open ? 'ההרשמה פתוחה' : 'ההרשמה סגורה'), ' ',
+        open ? 'כל אחד יכול לפתוח חשבון עם Google או עם המייל שלו. סוגרים במשתנה OPEN_SIGNUP בהגדרות הפריסה.'
+          : 'נכנסים רק בהזמנה. פותחים במשתנה OPEN_SIGNUP בהגדרות הפריסה.'),
       meter('אחסון תמונות', usage.bytes, usage.storageLimit, `${gb(usage.bytes)} מתוך ${gb(usage.storageLimit)}GB`),
-      meter('העלאות ב-24 השעות האחרונות', usage.today, usage.uploadLimit, `${usage.today} מתוך ${usage.uploadLimit}`)),
+      meter('העלאות ב-24 השעות האחרונות', usage.today, usage.uploadLimit, `${usage.today} מתוך ${usage.uploadLimit}`),
+      meter('מכתבי כניסה ב-24 השעות האחרונות', lettersToday, lettersLimit, `${lettersToday} מתוך ${lettersLimit}`),
+      mailer ? null : el('p', { className: 'note' }, 'מכתבי כניסה (למי שמבקש קישור במסך הכניסה) יוצאים מה-Gmail שמחובר למטה. בלי חיבור נשארת רק כניסה עם Google.')),
     el('section', { className: 'card' },
       el('h2', {}, 'הזמנה במייל'),
       el('p', { className: 'muted' }, 'כל מוזמן מקבל ממך מכתב עם קישור אישי ועם סרטון ההסבר. מי שהוזמן בכתובת של Google יכול גם להיכנס ישר עם Google, והתמונה שלו מגיעה משם.'),
@@ -2784,13 +2835,11 @@ async function adminPage() {
       el('h2', {}, 'הזמנה בקישור, בלי מייל'),
       el('p', { className: 'muted' }, 'למי שמעדיפים וואטסאפ. בלי כתובת אי אפשר להיכנס עם Google עד שמחברים אותו מהדף האישי.'),
       el('div', { className: 'row' }, el('button', { type: 'button', onclick: () => invite() }, 'יצירת קישור הזמנה')),
-      result,
-      el('h2', {}, 'חברי הרשת'),
-      ...members.map((member) => person({ ...member, name: member.name || 'עוד לא בחר שם' }, el('button', {
-        className: 'plain',
-        type: 'button',
-        onclick: () => invite(member.id),
-      }, 'קישור כניסה חדש')))));
+      result),
+    el('section', { className: 'card people members' },
+      el('h2', {}, `חברי הרשת (${members.length}), החדשים קודם`),
+      el('p', { className: 'note flush-top' }, 'ליד כל אחד: מתי ואיך הגיע, והכתובת שלו. חסימה מנתקת מכל המכשירים ומונעת כניסה. מה שנכתב נשאר.'),
+      ...members.map(memberRow)));
 }
 
 function promise(picture, title, text) {
@@ -2894,38 +2943,77 @@ function appHint() {
   return card;
 }
 
+// The door: joining and coming back, on one card. Google first, because it takes one press, and
+// a link by mail under it for any address. When the door is closed, only members get in.
 function loginPage() {
-  const email = el('input', { type: 'email', required: true, placeholder: 'כתובת מייל', dir: 'ltr' });
-  const message = el('p', { className: 'muted' });
-  const inviteNote = el('div', { className: 'card' },
-    el('p', { className: 'flush' }, 'הרשת נמצאת בניסוי סגור. נכנסים עם הקישור האישי שבמייל ההזמנה, או עם חשבון Google של הכתובת שאליה היא נשלחה.'));
+  const email = el('input', { type: 'email', required: true, placeholder: 'כתובת מייל', dir: 'ltr', autocomplete: 'email', ariaLabel: 'כתובת מייל' });
+  const message = el('p', { className: 'muted entry-message', hidden: true });
+  const submit = el('button', { type: 'submit' }, 'שליחת קישור');
+  const googleGo = googleLogin ? googleButton('/api/auth/google', '') : null;
+  const intro = el('p', { className: 'entry-intro' });
+  const terms = el('p', { className: 'note entry-terms' }, 'בהצטרפות מאשרים את ', el('a', { href: '/privacy' }, 'הפרטיות והתנאים'), ' של הרשת. ', el('span', { className: 'nowrap' }, 'מגיל 14.'));
+  let joining = openSignup;
+
+  // One screen, two wordings: the person chooses whether they are new here or coming back.
+  const segments = openSignup ? el('div', { className: 'segments', role: 'tablist' }) : null;
+  const segment = (label, join) => el('button', {
+    className: 'segment', type: 'button', role: 'tab', ariaSelected: String(join === joining),
+    onclick: () => { joining = join; wordIt(); },
+  }, label);
+  function wordIt() {
+    if (segments) {
+      segments.replaceChildren(segment('הצטרפות לרשת', true), segment('כניסה', false));
+    }
+    intro.textContent = joining
+      ? 'חשבון חדש נפתח עם המייל שלך, בלי סיסמה. בלי פרסומות, בלי מכירת מידע, והפיד הוא רק מה שהחברים כתבו.'
+      : openSignup ? 'כניסה לחשבון שכבר יש לך, מכל מכשיר.' : 'הרשת נמצאת כרגע בהזמנה בלבד. נכנסים עם הקישור האישי שבמייל ההזמנה, או עם חשבון Google של הכתובת שאליה היא נשלחה.';
+    if (googleGo) googleGo.lastChild.textContent = joining ? 'הצטרפות עם Google' : 'כניסה עם Google';
+    submit.textContent = joining ? 'הצטרפות בקישור למייל' : 'שליחת קישור כניסה';
+    terms.hidden = !joining;
+    message.hidden = true;
+  }
+  wordIt();
+
+  const mail = !emailLogin ? null : el('form', {
+    className: 'entry-mail',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      try {
+        const { devLink } = await api('/auth/request', { method: 'POST', body: { email: email.value } });
+        const typed = email.value.trim();
+        message.replaceChildren(openSignup
+          ? `שלחנו קישור ל-${typed}. הוא עובד שעה, פעם אחת. אם הוא לא הגיע תוך כמה דקות, כדאי להסתכל גם בספאם.`
+          : `אם הכתובת ${typed} שייכת לחבר ברשת, נשלח אליה עכשיו קישור כניסה. כדאי להסתכל גם בספאם.`);
+        if (devLink) message.append(' ', el('a', { href: devLink }, 'קישור כניסה (מצב פיתוח)'));
+      } catch (err) {
+        message.textContent = err.message;
+      }
+      message.hidden = false;
+      submit.disabled = false;
+    },
+  },
+  googleGo ? el('p', { className: 'entry-or' }, el('span', {}, 'או עם קישור למייל, לכל כתובת')) : el('p', { className: 'entry-or' }, el('span', {}, 'עם קישור למייל, בלי סיסמה')),
+  el('div', { className: 'entry-row' }, email, submit),
+  message);
+
   app.replaceChildren(el('section', { className: 'hero' },
     el('img', { src: '/favicon.svg', alt: '' }),
     el('h1', {}, 'השכונה שלך, בלי הרעש'),
     el('p', {}, 'רשת חברתית לחברים ולשכנים, שלא מנסה למכור לך כלום.')),
-  googleLogin ? el('div', { className: 'card' }, el('p', { className: 'flush' }, 'הוזמנת בכתובת של Google, או כבר חיברת חשבון?'),
-    el('div', { className: 'row' }, googleButton('/api/auth/google', 'כניסה עם Google'))) : '',
-  inviteOnly ? inviteNote : el('form', {
-    className: 'card',
-    onsubmit: async (e) => {
-      e.preventDefault();
-      try {
-        const { devLink } = await api('/auth/request', { method: 'POST', body: { email: email.value } });
-        message.replaceChildren(el('a', { href: devLink }, 'קישור כניסה (מצב פיתוח)'));
-      } catch (err) {
-        message.textContent = err.message;
-      }
-    },
-  },
-  el('p', { style: 'margin-top: 0' }, 'נכנסים עם קישור למייל, בלי סיסמה.'),
-  email,
-  el('div', { className: 'row' }, el('button', { type: 'submit' }, 'שליחת קישור כניסה')),
-  message),
+  el('section', { className: 'card entry' },
+    segments ?? el('h2', { className: 'entry-title' }, 'כניסה'),
+    intro,
+    googleGo ? el('div', { className: 'row entry-google' }, googleGo) : null,
+    mail,
+    !googleGo && !mail ? el('p', { className: 'note' }, 'הכניסה עוד לא הוגדרה בעותק הזה של הרשת.') : null,
+    terms),
   el('ul', { className: 'promises' },
     promise('eye', 'החברים שלך באמת יראו', 'כל פוסט מגיע לפיד של כל החברים, בלי סינון.'),
     promise('comment', 'כל התגובות, לפי הסדר', 'בלי "הרלוונטיות ביותר" ובלי תגובות שנעלמות.'),
     promise('leaf', 'בלי פרסומות', 'פרויקט ללא מטרות רווח, שיעבור לעמותה. אין מי שמרוויח מהזמן שלך.')),
   el('p', { className: 'feed-rule' }, el('a', { href: '/intro' }, 'סרטון קצר: מה זה ולמה'), ' · ', el('a', { href: '/why' }, 'למה בכלל צריך רשת חדשה?'),
+    ' · ', el('a', { href: '/privacy' }, 'פרטיות ותנאים'),
     INSTALLED ? null : ' · ', INSTALLED ? null : link('/app', 'אפליקציה לטלפון')));
 }
 
@@ -2958,6 +3046,9 @@ function welcomePage() {
       try {
         if (name.value.trim() !== me.name) await api('/me', { method: 'PUT', body: { name: name.value } });
         welcomeFlag(false);
+        // Someone with nobody here yet goes to find their first friends; everyone else to the feed.
+        const { friends, incoming } = await api('/friends');
+        if (!friends.length && !incoming.length) history.replaceState(null, '', '/friends');
         await start();
       } catch (err) {
         error.textContent = err.message;
@@ -2973,6 +3064,7 @@ function welcomePage() {
   me.name ? google : null,
   el('label', { className: 'field' }, el('span', {}, 'השם שיוצג לאחרים'), name),
   el('div', { className: 'row' }, el('button', { type: 'submit' }, 'כניסה לרשת')), error,
+  el('p', { className: 'note' }, 'אחרי זה מחפשים חברים לפי שם. בכניסה מאשרים את ', el('a', { href: '/privacy', target: '_blank' }, 'הפרטיות והתנאים'), '.'),
   // Someone who already has an account and got here through an old link, on another device.
   googleLogin && !me.name ? el('p', { className: 'note welcome-other' }, 'כבר יש לך חשבון ברשת? ',
     el('a', { href: '/api/auth/google' }, 'כניסה עם Google'), ' תפתח אותו במקום ליצור חדש.') : null));
@@ -3137,16 +3229,16 @@ async function show(post, profile, messages, friendsOf, group) {
 
 async function start() {
   const token = new URLSearchParams(location.hash.slice(1)).get('token');
-  let linkFailed = false;
+  let linkFailed = null;
   if (token) {
     history.replaceState(null, '', '/');
     try {
       if ((await api('/auth/verify', { method: 'POST', body: { token } })).joined) welcomeFlag(true);
-    } catch {
-      linkFailed = true;
+    } catch (err) {
+      linkFailed = err.message || 'הקישור לא תקין';
     }
   }
-  ({ user: me, inviteOnly, googleLogin, pushKey } = await api('/me'));
+  ({ user: me, openSignup, emailLogin, googleLogin, pushKey } = await api('/me'));
   if (me) pushKeep(pushKey, api, report).catch((err) => report(`push keep: ${err.message}`));
   if (me) {
     try {
@@ -3167,7 +3259,11 @@ async function start() {
     if (google === 'joined') welcomeFlag(true);
     if (GOOGLE_MESSAGES[google]) tell(GOOGLE_MESSAGES[google]);
   }
-  if (linkFailed && !me) tell('הקישור הזה כבר נוצל או שפג תוקפו. בקשו קישור כניסה חדש ממי שהזמין אתכם.');
+  // A blocked account is told so; any other failed link is simply spent or old.
+  if (linkFailed && !me) {
+    tell(linkFailed.includes('נחסם') ? linkFailed
+      : `הקישור הזה כבר נוצל או שפג תוקפו. ${emailLogin ? 'אפשר לבקש קישור חדש במסך הכניסה.' : 'בקשו קישור כניסה חדש ממי שהזמין אתכם.'}`);
+  }
   renderNav();
   if (location.pathname === '/login' && me) history.replaceState(null, '', '/');
   await route();

@@ -4,7 +4,7 @@ import { outsideNews, israelNews, PICTURE_HOSTS } from './digest.js';
 import { deviceName, writeJournal, writeLog } from './log.js';
 import { pushDevice, pushReady, sendPush } from './push.js';
 import { pagePicture, pageUrl, readPage } from './page.js';
-import { CONTACT_SCOPES, DEFAULT_NOTE, MAX_NOTE, SEND_SCOPE, googleContacts, inviteLetter, seal, sendFromGmail, unseal } from './mail.js';
+import { CONTACT_SCOPES, DEFAULT_NOTE, MAX_NOTE, SEND_SCOPE, googleContacts, inviteLetter, loginLetter, seal, sendFromGmail, unseal } from './mail.js';
 
 const SESSION_COOKIE = 'session';
 const SESSION_MS = 90 * 24 * 60 * 60 * 1000;
@@ -14,6 +14,16 @@ const INVITE_MS = 7 * 24 * 60 * 60 * 1000;
 const EMAIL_INVITE_MS = 30 * 24 * 60 * 60 * 1000;
 const NO_MAILBOX = '@invite.invalid';
 const LOGIN_REQUESTS_PER_HOUR = 5;
+// A login link that travels by mail is given an hour: mail is slow, and people read it later.
+const LOGIN_LETTER_MS = 60 * 60 * 1000;
+// The letters leave from the admin's own Gmail, so what one internet address may ask for, and
+// what the whole network sends in a day, are both capped. Gmail itself stops a person at a few
+// hundred a day; the cap stays well under it, and can be moved from the settings.
+const LOGIN_LETTERS_PER_IP_PER_HOUR = 10;
+const LOGIN_LETTERS_PER_DAY = 100;
+// New accounts from one internet address in a day. A household shares one address, and so
+// does a hall full of people joining together at a meeting, so it is not tight.
+const SIGNUPS_PER_IP_PER_DAY = 20;
 const PAGE_SIZE = 30;
 // One length for everything a person writes: long enough for an essay, and the page tells the
 // writer before sending if they passed it (public/limit.js holds the same number).
@@ -156,6 +166,53 @@ function isLocalhost(c) {
 
 function isAdmin(c) {
   return !!c.env.ADMIN_EMAIL && c.get('user')?.email === c.env.ADMIN_EMAIL;
+}
+
+// Whether someone with no invitation may open an account by themselves. OPEN_SIGNUP opens the
+// door and can be taken away at once to close it. INVITE_ONLY by itself keeps the network to
+// invitations, and a copy with neither setting (the developer's machine) is open.
+function signupOpen(env) {
+  return env.OPEN_SIGNUP === '1' || env.INVITE_ONLY !== '1';
+}
+
+// The internet address a request came from, as Cloudflare reports it. Only a hash of it is
+// ever written down, so the database does not hold who came from where.
+async function addressHash(c) {
+  return sha256(`arrival:${c.req.header('CF-Connecting-IP') ?? 'unknown'}`);
+}
+
+// How many of a kind of arrival there were since a moment, from one address or from everywhere.
+async function arrivalsSince(db, kind, since, ipHash = null) {
+  const row = await db
+    .prepare('SELECT COUNT(*) AS n FROM arrivals WHERE kind = ?1 AND created_at > ?2 AND (?3 IS NULL OR ip_hash = ?3)')
+    .bind(kind, since, ipHash)
+    .first();
+  return row.n;
+}
+
+// Writes down an arrival, and lets go of the ones that are older than anyone asks about.
+function recordArrival(db, kind, ipHash, now) {
+  return db.batch([
+    db.prepare('INSERT INTO arrivals (kind, ip_hash, created_at) VALUES (?, ?, ?)').bind(kind, ipHash, now),
+    db.prepare('DELETE FROM arrivals WHERE created_at < ?').bind(now - DAY_MS),
+  ]);
+}
+
+// Too many new accounts from this address today? Checked before an account is made by someone
+// who was not invited, with Google or with a letter.
+async function signupsExhausted(c, ipHash, now) {
+  const limit = Number(c.env.SIGNUPS_PER_IP_PER_DAY ?? SIGNUPS_PER_IP_PER_DAY);
+  return (await arrivalsSince(c.env.DB, 'account', now - DAY_MS, ipHash)) >= limit;
+}
+
+// The Gmail the network sends from: the admin's, if they connected it from /admin. The sender's
+// name goes into the letter.
+async function networkMailer(c) {
+  if (!c.env.ADMIN_EMAIL) return null;
+  return c.env.DB
+    .prepare('SELECT m.user_id, m.refresh_token, u.name FROM mailers m JOIN users u ON u.id = m.user_id WHERE u.email = ?')
+    .bind(c.env.ADMIN_EMAIL)
+    .first();
 }
 
 async function imageUsage(c) {
@@ -509,6 +566,25 @@ async function befriend(db, inviter, joined, now) {
     .bind(inviter, joined, now)
     .run();
 }
+
+// The invitation that waits for an address, taken now: whoever sent it, and the name they knew
+// the person by. Null when nobody invited this address.
+async function takeInvite(db, email, now) {
+  return db
+    .prepare(`UPDATE login_tokens SET used_at = ?1 WHERE token_hash = (SELECT token_hash FROM login_tokens
+        WHERE email = ?2 AND invited_by IS NOT NULL AND used_at IS NULL AND expires_at > ?1 ORDER BY created_at DESC LIMIT 1)
+      RETURNING invited_by, name`)
+    .bind(now, email)
+    .first();
+}
+
+// A new member starts as a friend of whoever invited them, who is told that they came.
+async function welcomeInvited(c, invite, user, now) {
+  await befriend(c.env.DB, invite.invited_by, user.id, now);
+  await notify(c, { id: user.id, name: invite.name ?? user.name ?? '' }, [{ user: invite.invited_by, kind: 'joined' }]);
+}
+
+const BLOCKED_MESSAGE = 'החשבון הזה נחסם. אפשר לכתוב למי שמנהל את הרשת.';
 
 async function loadVisiblePost(c, id) {
   const db = c.env.DB;
@@ -966,7 +1042,7 @@ async function sessionUser(c) {
   const user = await c.env.DB
     .prepare(`SELECT u.id, u.name, u.email, u.avatar_id, u.cover_id, u.google_sub, u.lat, u.lng, u.status_text, u.status_at, u.notices_seen_at, u.push_muted, u.push_quiet_until, u.prefs, u.bot, u.name_alts, u.name_alts_by_hand, s.seen_at AS session_seen
       FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = ? AND s.expires_at > ?`)
+      WHERE s.token_hash = ? AND s.expires_at > ? AND u.blocked_at IS NULL`)
     .bind(hash, now)
     .first();
   if (!user) return null;
@@ -1010,15 +1086,19 @@ async function requireAdmin(c, next) {
   await next();
 }
 
+// A login link by mail, for whoever types their address on the login screen: a member without
+// Google, or someone new. The letter leaves from the admin's Gmail, so an address and the whole
+// network are each held to a few letters. The answer is the same whether the address belongs
+// to a member or not, so the screen gives away nobody's membership.
 app.post('/api/auth/request', async (c) => {
   const { email: rawEmail } = await readJson(c);
-  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return c.json({ error: 'כתובת המייל לא תקינה' }, 400);
-  }
+  const typed = typeof rawEmail === 'string' ? rawEmail.trim() : '';
+  const email = typed.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed) ? normalizeGoogleEmail(typed) : null;
+  if (!email || email.endsWith(NO_MAILBOX)) return c.json({ error: 'כתובת המייל לא תקינה' }, 400);
 
+  const db = c.env.DB;
   const now = Date.now();
-  const recent = await c.env.DB
+  const recent = await db
     .prepare('SELECT COUNT(*) AS n FROM login_tokens WHERE email = ? AND created_at > ?')
     .bind(email, now - 60 * 60 * 1000)
     .first();
@@ -1026,45 +1106,94 @@ app.post('/api/auth/request', async (c) => {
 
   // The dev shortcut works only on localhost, even if the variable leaks into production.
   const devLogin = c.env.DEV_LOGIN === '1' && isLocalhost(c);
-  if (!devLogin) return c.json({ error: 'שליחת מיילים עוד לא הוגדרה' }, 503);
+  const mailer = await networkMailer(c);
+  if (!mailer && !devLogin) return c.json({ error: 'שליחת מיילים עוד לא הוגדרה' }, 503);
+  if (mailer) {
+    const ip = await addressHash(c);
+    if ((await arrivalsSince(db, 'letter', now - 60 * 60 * 1000, ip)) >= Number(c.env.LOGIN_LETTERS_PER_IP_PER_HOUR ?? LOGIN_LETTERS_PER_IP_PER_HOUR)) {
+      return c.json({ error: 'יותר מדי בקשות מהחיבור הזה לאינטרנט, נסו שוב בעוד שעה' }, 429);
+    }
+    if ((await arrivalsSince(db, 'letter', now - DAY_MS)) >= Number(c.env.LOGIN_LETTERS_PER_DAY ?? LOGIN_LETTERS_PER_DAY)) {
+      return c.json({ error: 'הרשת שלחה היום את כל המכתבים שהיא יכולה. נסו שוב מחר, או היכנסו עם Google' }, 503);
+    }
+    await recordArrival(db, 'letter', ip, now);
+  }
 
+  // Who gets a letter: everyone while the door is open; otherwise members and the invited. For
+  // anyone else the token is written down already spent, so the counting above sees no
+  // difference between an address that is known here and one that is not.
+  let welcome = signupOpen(c.env);
+  if (!welcome) {
+    const known = await db
+      .prepare(`SELECT 1 FROM users WHERE email = ?1
+        UNION ALL SELECT 1 FROM login_tokens WHERE email = ?1 AND invited_by IS NOT NULL AND used_at IS NULL AND expires_at > ?2 LIMIT 1`)
+      .bind(email, now)
+      .first();
+    welcome = !!known;
+  }
+  const live = welcome || devLogin;
   const token = randomToken();
-  await c.env.DB
-    .prepare('INSERT INTO login_tokens (token_hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)')
-    .bind(await sha256(token), email, now, now + LOGIN_TOKEN_MS)
+  const expiresAt = now + (mailer ? LOGIN_LETTER_MS : LOGIN_TOKEN_MS);
+  await db
+    .prepare('INSERT INTO login_tokens (token_hash, email, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(await sha256(token), email, now, expiresAt, live ? null : now)
     .run();
-  return c.json({ ok: true, devLink: `${new URL(c.req.url).origin}/login#token=${token}` });
+  const site = new URL(c.req.url).origin;
+  const link = `${site}/login#token=${token}`;
+  if (mailer && welcome) {
+    // Addressed as typed: Gmail ignores the dots, but people do not.
+    const outcome = await sendFromGmail(c.env, mailer.refresh_token, { to: typed, ...loginLetter({ sender: mailer.name, link, site, expiresAt }) });
+    if (outcome === 'expired') await db.prepare('DELETE FROM mailers WHERE user_id = ?').bind(mailer.user_id).run();
+    if (outcome !== 'sent') return c.json({ error: 'שליחת המכתב לא הצליחה כרגע. נסו שוב מאוחר יותר, או היכנסו עם Google' }, 503);
+  }
+  return c.json(devLogin ? { ok: true, devLink: link } : { ok: true });
 });
 
 // The link in the email opens a page that POSTs here, so mail scanners that prefetch links
-// cannot use up the token.
+// cannot use up the token. Whoever holds a live token for an address owns that address: a
+// member comes back, and someone new gets an account, by invitation or by themselves.
 app.post('/api/auth/verify', async (c) => {
   const { token } = await readJson(c);
   if (typeof token !== 'string') return c.json({ error: 'הקישור לא תקין' }, 400);
 
+  const db = c.env.DB;
   const now = Date.now();
-  const used = await c.env.DB
+  const used = await db
     .prepare(`UPDATE login_tokens SET used_at = ?1
       WHERE token_hash = ?2 AND used_at IS NULL AND expires_at > ?1 RETURNING email, invited_by, name`)
     .bind(now, await sha256(token))
     .first();
   if (!used) return c.json({ error: 'הקישור פג או שכבר השתמשו בו' }, 400);
 
-  const created = await c.env.DB
-    .prepare('INSERT INTO users (email, name, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING')
-    .bind(used.email, used.name ?? '', now)
-    .run();
-  const user = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(used.email).first();
-  if (used.invited_by) await befriend(c.env.DB, used.invited_by, user.id, now);
-  if (used.invited_by && created.meta.changes) await notify(c, { id: user.id, name: used.name ?? '' }, [{ user: used.invited_by, kind: 'joined' }]);
+  let user = await db.prepare('SELECT id, name, blocked_at FROM users WHERE email = ?').bind(used.email).first();
+  if (user?.blocked_at) return c.json({ error: BLOCKED_MESSAGE }, 403);
+  let joined = false;
+  if (!user) {
+    // An invitation that waited for this address is taken by whichever link the person opened.
+    const invite = used.invited_by ? { invited_by: used.invited_by, name: used.name } : await takeInvite(db, used.email, now);
+    if (!invite) {
+      const ip = await addressHash(c);
+      if (await signupsExhausted(c, ip, now)) return c.json({ error: 'נפתחו היום יותר מדי חשבונות מהחיבור הזה לאינטרנט. נסו שוב מחר' }, 429);
+      await recordArrival(db, 'account', ip, now);
+    }
+    const how = !invite ? 'letter' : used.email.endsWith(NO_MAILBOX) ? 'invite-link' : 'invite-email';
+    const created = await db
+      .prepare('INSERT INTO users (email, name, created_at, joined_how) VALUES (?, ?, ?, ?) ON CONFLICT (email) DO NOTHING')
+      .bind(used.email, invite?.name ?? '', now, how)
+      .run();
+    joined = !!created.meta.changes;
+    user = await db.prepare('SELECT id, name FROM users WHERE email = ?').bind(used.email).first();
+    if (invite && joined) await welcomeInvited(c, invite, user, now);
+  }
 
-  await createSession(c, user.id, created.meta.changes ? 'link, joined' : 'link');
-  return c.json({ ok: true, joined: !!created.meta.changes });
+  await createSession(c, user.id, joined ? 'link, joined' : 'link');
+  return c.json({ ok: true, joined });
 });
 
-// Google signs in only someone who linked it from their page, or whose invitation was sent to
-// the address Google vouches for, so the network stays invitation-only. The state cookie proves
-// the redirect back belongs to this browser.
+// Google signs in someone who linked it from their page, or whose invitation was sent to the
+// address Google vouches for. While the door is open (signupOpen) it also makes an account for
+// anyone new, with the name and picture of their Google account. The state cookie proves the
+// redirect back belongs to this browser.
 app.get('/api/auth/google', (c) => {
   if (!c.env.GOOGLE_CLIENT_ID) return c.json({ error: 'לא נמצא' }, 404);
   // quiet: the installed app asks Google, without showing anything, who is signed in on the
@@ -1130,7 +1259,7 @@ app.get('/api/auth/google/callback', async (c) => {
       .run();
     return back('mail');
   }
-  const owner = await db.prepare('SELECT id FROM users WHERE google_sub = ?').bind(subject).first();
+  const owner = await db.prepare('SELECT id, blocked_at FROM users WHERE google_sub = ?').bind(subject).first();
   if (mode === 'link') {
     const user = c.get('user');
     if (!user) return finish('failed');
@@ -1140,6 +1269,7 @@ app.get('/api/auth/google/callback', async (c) => {
     return finish('linked');
   }
   if (owner) {
+    if (owner.blocked_at) return finish('blocked');
     await createSession(c, owner.id, mode === 'quiet' ? 'google, quiet' : 'google');
     return finish('login');
   }
@@ -1147,33 +1277,37 @@ app.get('/api/auth/google/callback', async (c) => {
 
   // A member who was invited at this address: Google vouches that it is theirs, so the account
   // is linked from now on.
-  const member = await db.prepare('SELECT id FROM users WHERE email = ? AND google_sub IS NULL').bind(google.email).first();
+  const member = await db.prepare('SELECT id, blocked_at FROM users WHERE email = ? AND google_sub IS NULL').bind(google.email).first();
   if (member) {
+    if (member.blocked_at) return finish('blocked');
     await db.prepare('UPDATE users SET google_sub = ? WHERE id = ?').bind(subject, member.id).run();
     await importGooglePicture(c, member.id, google.picture);
     await createSession(c, member.id, mode === 'quiet' ? 'google by address, quiet' : 'google by address');
     return finish('login');
   }
 
-  // Someone new whose invitation still waits: signing in with that address takes it. Only when
-  // they asked to, not in a quiet attempt.
+  // Someone new: an invitation that waits for the address is taken, and without one the door
+  // has to be open. Only when they asked to, not in a quiet attempt.
   if (mode === 'quiet') return finish('unknown');
   const now = Date.now();
-  const invite = await db
-    .prepare(`UPDATE login_tokens SET used_at = ?1 WHERE token_hash = (SELECT token_hash FROM login_tokens
-        WHERE email = ?2 AND invited_by IS NOT NULL AND used_at IS NULL AND expires_at > ?1 ORDER BY created_at DESC LIMIT 1)
-      RETURNING invited_by, name`)
-    .bind(now, google.email)
-    .first();
-  if (!invite) return finish('unknown');
+  // An address that already belongs to an account linked to another Google account. A second
+  // account with the same address cannot be made (the address is unique), and the first is not
+  // unlinked behind its owner's back: whoever holds the mailbox gets in with a letter.
+  if (await db.prepare('SELECT 1 FROM users WHERE email = ?').bind(google.email).first()) return finish('address-taken');
+  const invite = await takeInvite(db, google.email, now);
+  if (!invite && !signupOpen(c.env)) return finish('unknown');
+  if (!invite) {
+    const ip = await addressHash(c);
+    if (await signupsExhausted(c, ip, now)) return finish('too-many');
+    await recordArrival(db, 'account', ip, now);
+  }
   const user = await db
-    .prepare('INSERT INTO users (email, name, google_sub, created_at) VALUES (?, ?, ?, ?) RETURNING id')
-    .bind(google.email, invite.name ?? google.name ?? '', subject, now)
+    .prepare('INSERT INTO users (email, name, google_sub, created_at, joined_how) VALUES (?, ?, ?, ?, ?) RETURNING id, name')
+    .bind(google.email, invite?.name ?? google.name ?? '', subject, now, invite ? 'invite-google' : 'google')
     .first();
-  await befriend(db, invite.invited_by, user.id, now);
-  await notify(c, { id: user.id, name: invite.name ?? google.name ?? '' }, [{ user: invite.invited_by, kind: 'joined' }]);
+  if (invite) await welcomeInvited(c, invite, user, now);
   await importGooglePicture(c, user.id, google.picture);
-  await createSession(c, user.id, 'google, joined');
+  await createSession(c, user.id, invite ? 'google, joined' : 'google, signed up');
   return finish('joined');
 });
 
@@ -1220,8 +1354,10 @@ app.get('/api/me', async (c) => {
       nameAlts: user.name_alts ?? '',
       nameAltsByHand: !!user.name_alts_by_hand,
     } : null,
-    inviteOnly: c.env.INVITE_ONLY === '1',
+    openSignup: signupOpen(c.env),
     googleLogin: !!c.env.GOOGLE_CLIENT_ID,
+    // A login link by mail is offered only when there is a Gmail to send it from.
+    emailLogin: !!(await networkMailer(c)) || (c.env.DEV_LOGIN === '1' && isLocalhost(c)),
     // The public half of the key that pushes are signed with. Without one there are no pushes.
     pushKey: pushReady(c.env) ? c.env.VAPID_PUBLIC : null,
   });
@@ -2227,7 +2363,7 @@ app.get('/api/users', requireUser, async (c) => {
   if (q.length < 2) return c.json({ users: [] });
   const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
   const { results } = await c.env.DB
-    .prepare(`SELECT id, name, avatar_id AS avatar FROM users WHERE name LIKE ? ESCAPE '\\' AND name <> '' AND id <> ? ORDER BY name LIMIT 20`)
+    .prepare(`SELECT id, name, avatar_id AS avatar FROM users WHERE name LIKE ? ESCAPE '\\' AND name <> '' AND id <> ? AND blocked_at IS NULL ORDER BY name LIMIT 20`)
     .bind(pattern, c.get('user').id)
     .all();
   return c.json({ users: results });
@@ -2765,7 +2901,10 @@ app.get('/api/admin/overview', requireAdmin, async (c) => {
     db.prepare(`SELECT (SELECT COUNT(*) FROM users) AS users,
       (SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL) AS posts,
       (SELECT COUNT(*) FROM comments WHERE removed_by IS NULL) AS comments`),
-    db.prepare('SELECT id, name, avatar_id AS avatar, created_at AS joinedAt FROM users ORDER BY id'),
+    // The members, newest first, with how each came in and whether they are blocked: this is
+    // where the admin looks over who joined by themselves.
+    db.prepare(`SELECT id, name, email, avatar_id AS avatar, created_at AS joinedAt, joined_how AS joinedHow, blocked_at AS blockedAt, bot
+      FROM users ORDER BY id DESC`),
   ]);
   const { results: emailInvites } = await db
     .prepare(`SELECT email, name, MAX(created_at) AS createdAt, MAX(expires_at) AS expiresAt FROM login_tokens
@@ -2777,11 +2916,33 @@ app.get('/api/admin/overview', requireAdmin, async (c) => {
   return c.json({
     usage: await imageUsage(c),
     ...counts.results[0],
-    members: members.results,
+    members: members.results.map((row) => ({ ...row, bot: !!row.bot, email: row.email.endsWith(NO_MAILBOX) ? null : row.email })),
     emailInvites,
     mailer: mailer && { address: mailer.address, contacts: !!mailer.contacts },
     defaultNote: DEFAULT_NOTE,
+    openSignup: signupOpen(c.env),
+    lettersToday: await arrivalsSince(db, 'letter', Date.now() - DAY_MS),
+    lettersLimit: Number(c.env.LOGIN_LETTERS_PER_DAY ?? LOGIN_LETTERS_PER_DAY),
   });
+});
+
+// Shuts an account, or opens it again. A blocked member is logged out on every device and
+// cannot come back, by link or with Google, until the admin lets them. What they wrote stays.
+app.put('/api/admin/members/:id/blocked', requireAdmin, async (c) => {
+  const id = parseId(c.req.param('id'));
+  const { blocked } = await readJson(c);
+  if (!id || typeof blocked !== 'boolean') return c.json({ error: 'בקשה לא תקינה' }, 400);
+  if (id === c.get('user').id) return c.json({ error: 'אי אפשר לחסום את עצמך' }, 400);
+  const db = c.env.DB;
+  const member = await db.prepare('SELECT id FROM users WHERE id = ?').bind(id).first();
+  if (!member) return c.json({ error: 'המשתמש לא נמצא' }, 404);
+  const now = Date.now();
+  await db.batch([
+    db.prepare('UPDATE users SET blocked_at = ? WHERE id = ?').bind(blocked ? now : null, id),
+    ...(blocked ? [db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id), db.prepare('DELETE FROM push_devices WHERE user_id = ?').bind(id)] : []),
+  ]);
+  await journal(c, 'block', blocked ? `member ${id} blocked` : `member ${id} unblocked`);
+  return c.json({ ok: true, blockedAt: blocked ? now : null });
 });
 
 // The admin's own contacts, for completing an address while an invitation is typed. They are

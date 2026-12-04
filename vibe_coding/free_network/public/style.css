@@ -2975,3 +2975,36 @@ html.page-full main { z-index: 100; }
 .file-note { color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
 .file-adding { display: grid; gap: 8px; margin-top: 12px; }
 .file-chosen { margin: 0; padding-inline-start: 18px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+
+/* The door: joining and coming back on one card, with Google first and a link by mail under it. */
+.entry { padding-top: 14px; }
+.entry-title { margin: 4px 0 0; font-size: 22px; }
+.segments { display: flex; gap: 4px; padding: 4px; background: var(--hover); border-radius: 999px; }
+.segment { flex: 1; padding: 9px 12px; font-size: 15.5px; font-weight: 600; color: var(--muted); background: transparent; box-shadow: none; border-radius: 999px; }
+.segment:hover { color: var(--text); filter: none; }
+.segment[aria-selected="true"] { color: var(--text); background: var(--card); box-shadow: var(--shadow); }
+.entry-intro { margin: 14px 2px 4px; color: var(--muted); font-size: 15.5px; line-height: 1.5; }
+.entry-google { justify-content: center; margin-top: 14px; }
+.entry-google .google-button { width: 100%; max-width: 22em; justify-content: center; }
+.entry-or { display: flex; align-items: center; gap: 12px; margin: 18px 0 10px; color: var(--quiet); font-size: 14px; }
+.entry-or::before, .entry-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.entry-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.entry-row input { flex: 1 1 180px; min-width: 0; margin: 0; }
+.entry-row button { white-space: nowrap; }
+.entry-message { margin: 10px 2px 0; }
+.entry-terms { text-align: center; }
+.entry-terms[hidden] { display: none; }
+
+/* A member with nobody here yet is told how to start. */
+.newcomer { margin: 8px 0 14px; padding: 12px 14px; background: var(--citrus-soft); border-radius: 14px; font-size: 15px; line-height: 1.5; }
+.newcomer .row { margin-top: 8px; }
+
+/* The members on the admin's screen, and the ones who were blocked. */
+.members .person { flex-wrap: wrap; gap: 6px 12px; }
+.members .person .head { flex: 1 1 220px; }
+.members .person-note { white-space: normal; }
+.members .person.blocked .head { opacity: 0.55; }
+.members .person .row { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
+
+/* A few words that must stay on one line, like an age. */
+.nowrap { white-space: nowrap; }

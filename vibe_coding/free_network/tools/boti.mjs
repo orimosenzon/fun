@@ -10,12 +10,13 @@
 // A message waits as a text file named by the member's id, in ~/.config/free-network/boti-outbox/.
 // Boti is marked as the bot of the network (migrations/0025_bot.sql), so it may write to every
 // member, and every member to it.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, appendFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const SITE = 'https://free-network.orimosenzon.workers.dev';
+const SITE = process.env.BOTI_SITE ?? 'https://free-network.orimosenzon.workers.dev';   // another address only in a test
 const HOME = join(homedir(), '.config/free-network');
 const OUTBOX = join(HOME, 'boti-outbox');
 const cookie = readFileSync(join(HOME, 'boti-session'), 'utf8').trim();
@@ -79,21 +80,69 @@ const ORI_ID = 1;
 const ORI_SESSION = join(HOME, 'boti-ori-session');
 const ORI_ROOM = join(homedir(), 'fun/vibe_coding');
 
-function thinkWithOri(text) {
+// A task of Ori's may take long (building a feature, tests, a deploy). So that he is never left
+// with silence: after STILL_MS with no answer he is told the work goes on, and when ORI_MS is up
+// Claude is stopped and he is told that too. The session stays on disk either way, and the next
+// message goes on from the same point. Once, a task longer than the limit was started again from
+// the beginning in a new session, twice, and Ori got nothing for an hour.
+const ORI_MS = Number(process.env.BOTI_ORI_MS ?? 60 * 60000);
+const STILL_MS = Number(process.env.BOTI_STILL_MS ?? 3 * 60000);
+const STILL_WORDS = 'קיבלתי, אני עובד על זה. זה לוקח יותר מכמה דקות, אכתוב לך כשאסיים.';
+const LATE_WORDS = `הזמן שמוקצב לי למשימה אחת (${Math.round(ORI_MS / 60000)} דקות) נגמר לפני שסיימתי, ונעצרתי באמצע. מה שכבר עשיתי נשאר במקומו והשיחה שמורה. כתוב לי "המשך" ואמשיך מאותה נקודה.`;
+
+// One run of Claude for Ori. It does not block, so words can reach Ori while the work goes on.
+// An error marked late means the time was up, and nothing else.
+function runForOri(args, text, ms) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(CLAUDE, args, { cwd: ORI_ROOM, stdio: ['pipe', 'pipe', 'inherit'] });
+    let printed = '';
+    let late = false;
+    const clock = setTimeout(() => {
+      late = true;
+      child.kill();
+      setTimeout(() => child.kill('SIGKILL'), 10000).unref();
+    }, Math.max(ms, 1000));
+    child.stdout.setEncoding('utf8').on('data', (part) => { printed += part; });
+    child.stdin.on('error', () => {});   // Claude that ended at once is told by its exit, not by the pipe
+    child.on('error', (error) => { clearTimeout(clock); reject(error); });
+    // When the time is up the exit is enough: something Claude started may still hold the pipe open.
+    child.on('exit', () => {
+      if (late) reject(Object.assign(new Error('out of time'), { late: true }));
+    });
+    child.on('close', (code) => {
+      clearTimeout(clock);
+      if (late) return;
+      try {
+        resolve(JSON.parse(printed));
+      } catch {
+        reject(new Error(`claude ended with ${code} and no answer`));
+      }
+    });
+    child.stdin.end(text);
+  });
+}
+
+async function thinkWithOri(text) {
   const prompt = readFileSync(new URL('./boti_ori_prompt.md', import.meta.url), 'utf8');
   let session = '';
   try {
     session = readFileSync(ORI_SESSION, 'utf8').trim();
   } catch {}
-  const run = (resume) => JSON.parse(execFileSync(CLAUDE, ['-p', '--dangerously-skip-permissions', '--output-format', 'json',
-    '--max-budget-usd', '20', '--append-system-prompt', prompt, ...(resume ? ['--resume', resume] : [])],
-    { cwd: ORI_ROOM, input: text, encoding: 'utf8', timeout: 1800000, maxBuffer: 64 * 1024 * 1024 }));
+  const until = Date.now() + ORI_MS;
+  const run = (which) => runForOri(['-p', '--dangerously-skip-permissions', '--output-format', 'json',
+    '--max-budget-usd', '20', '--append-system-prompt', prompt, ...which], text, until - Date.now());
   let out;
-  try {
-    out = run(session);
-  } catch (error) {
-    if (!session) throw error;
-    out = run('');   // the kept session could not be resumed: a fresh one
+  if (session) {
+    out = await run(['--resume', session]).catch((error) => {
+      if (error.late) throw error;   // out of time is not a session that cannot be resumed
+    });
+  }
+  if (!out) {
+    // No session yet, or the kept one could not be resumed: a fresh one. Its id is kept before it
+    // starts, so that running out of time does not lose it.
+    session = randomUUID();
+    writeFileSync(ORI_SESSION, session);
+    out = await run(['--session-id', session]);
   }
   if (out.session_id) writeFileSync(ORI_SESSION, out.session_id);
   return String(out.result ?? '').trim() || 'לא הצלחתי לסיים את זה (אולי נגמר התקציב או הזמן). כתוב לי שוב ואמשיך מאותה נקודה.';
@@ -107,11 +156,22 @@ async function answerOri(member, shown, memory) {
   } catch {}
   const fresh = resumed ? shown.filter((message) => !message.mine && message.id > known) : shown.slice(-CONTEXT_MESSAGES);
   const lines = fresh.map((message) => `${message.mine ? 'בוטי' : 'אורי'}: ${message.body}${message.image ? ' [צירף תמונה, שאינך רואה]' : ''}`);
-  const said = thinkWithOri(`${resumed ? 'הודעה חדשה מאורי ברשת:' : 'השיחה עם אורי ברשת עד עכשיו, מהישן לחדש. ענה על ההודעה האחרונה.'}\n\n${lines.join('\n\n')}`);
+  const still = setTimeout(() => call('POST', `/messages/${member.id}`, { body: STILL_WORDS }).catch(() => {}), STILL_MS);
+  let said;
+  let how = 'answered with every tool';
+  try {
+    said = await thinkWithOri(`${resumed ? 'הודעה חדשה מאורי ברשת:' : 'השיחה עם אורי ברשת עד עכשיו, מהישן לחדש. ענה על ההודעה האחרונה.'}\n\n${lines.join('\n\n')}`);
+  } catch (error) {
+    // Ori is told, and the messages count as answered: the same task is never started again by itself.
+    said = error.late ? LATE_WORDS : `נתקלתי בתקלה ולא הצלחתי לענות (${String(error.message).slice(0, 200)}). כתוב לי שוב ואנסה שוב.`;
+    how = error.late ? `out of time after ${Math.round(ORI_MS / 60000)} minutes, Ori was told` : `failed (${error.message}), Ori was told`;
+  } finally {
+    clearTimeout(still);
+  }
   await call('POST', `/messages/${member.id}`, { body: said.slice(0, 50000) });
   memory.upTo[member.id] = shown.at(-1).id;
   writeFileSync(ANSWERED, JSON.stringify(memory));
-  console.log(`${member.name} (${member.id}): answered with every tool`);
+  console.log(`${member.name} (${member.id}): ${how}`);
 }
 
 async function answer() {
@@ -120,15 +180,19 @@ async function answer() {
   const prompt = readFileSync(new URL('./boti_prompt.md', import.meta.url), 'utf8');
   const { conversations } = await call('GET', '/messages');
   for (const { user: member, last } of conversations) {
-    if (last.mine || last.removed) continue;
+    // Ori may write while a task of his still runs, and then the last word in the conversation is
+    // Boti's answer to the task: his conversation is always read, and what counts is his messages
+    // that were not answered yet.
+    const ori = Number(member.id) === ORI_ID;
+    if (!ori && (last.mine || last.removed)) continue;
     const { messages, canSend } = await call('GET', `/messages/${member.id}`);
     const shown = messages.filter((message) => !message.removed);
     const upTo = shown.at(-1)?.id ?? 0;
-    if (!canSend || !shown.length || shown.at(-1).mine || upTo <= (memory.upTo[member.id] ?? 0)) continue;
-    if (Number(member.id) === ORI_ID) {
-      await answerOri(member, shown, memory);
+    if (ori) {
+      if (canSend && shown.some((message) => !message.mine && message.id > (memory.upTo[member.id] ?? 0))) await answerOri(member, shown, memory);
       continue;
     }
+    if (!canSend || !shown.length || shown.at(-1).mine || upTo <= (memory.upTo[member.id] ?? 0)) continue;
     const day = memory.days[member.id]?.day === today ? memory.days[member.id] : { day: today, n: 0 };
     if (day.n >= ANSWERS_A_DAY) {
       console.log(`${member.name} (${member.id}): the day's answers are used up`);
@@ -188,7 +252,7 @@ if (process.argv[2] === 'watch') {
   for (let round = 0; ; round++) {
     try {
       const me = await call('GET', '/me');
-      if (me.user?.unreadMessages) execFileSync(cron, { stdio: 'inherit', timeout: 2400000 });   // a task of Ori's may take a while
+      if (me.user?.unreadMessages) execFileSync(cron, { stdio: 'inherit', timeout: ORI_MS + 600000 });   // a task of Ori's may take a while, and stops itself before this
     } catch (error) {
       console.error(`${new Date().toISOString()} ${error.message}`);
     }
