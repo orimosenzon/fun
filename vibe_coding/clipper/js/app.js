@@ -23,6 +23,7 @@
       textOn: false, textTop: '', textBottom: '', textSize: 7, textColor: '#ffffff',
       batchText: '',
       captions: {},        // כיתובים לכל הקלטה: { 'שם|אורך': [כיתוב] }, ראה compose.js
+      cuts: {},            // קטעים שהוסרו מאמצע ההקלטה: { 'שם|אורך': [[מ, עד]] }, ממוין וממוזג
       frames: {},          // מסגור נפרד לסרטונים מהרשימה: { 'מ-עד+מ-עד': { zoom, px, py } }
       corner: 'tr', logoSize: 18, logoOpacity: 0.9, logoAll: false,
       use: { intro: true, outro: true, logo: true },   // מה נכנס לסרטון (הקבצים נשארים גם כשלא מסומן)
@@ -32,6 +33,7 @@
     mode: 'idle',        // idle | play | sequence | export
     seq: null,
     scrubbing: false,
+    cutEdit: null,       // בזמן שמסמנים קטע להסרה: { clip: [מ, עד] של הקטע עצמו, orig: הקטע שעורכים או null }
   };
   window.__clipper = S;  // לבדיקות אוטומטיות
 
@@ -44,6 +46,29 @@
   let capSel = null;     // id של הכיתוב שנערך
   let capDrag = null;    // גרירת כיתוב על התצוגה
   const capCur = () => caps().find((c) => c.id === capSel) || null;
+  // ── קטעים שהוסרו מאמצע הסרטון ───────────────────────────────────────────
+  // נשמרים לפי ההקלטה, כמו הכיתובים: רגע שהוסר לא נכנס לשום סרטון שנוצר ממנה,
+  // לא מהקטע המסומן ולא מהרשימה. מה שנשאר משני הצדדים מתחבר, כמו טווחים עם And ברשימה.
+  const MIN_PART = 0.2;   // שארית קצרה מזה בין שני קטעים שהוסרו לא שווה חלק משלה
+  const cuts = () => S.set.cuts[capKey()] || [];
+  /** הטווחים שנשארים אחרי שמורידים מהם את הקטעים שהוסרו */
+  function keep(ranges, holes = cuts()) {
+    const out = [];
+    for (let [a, b] of ranges) {
+      for (const [x, y] of holes) {
+        if (y <= a || x >= b) continue;
+        if (x - a >= MIN_PART) out.push([a, x]);
+        a = Math.max(a, y);
+        if (a >= b) break;
+      }
+      if (b - a >= MIN_PART) out.push([a, b]);
+    }
+    return out;
+  }
+  const effLen = (ranges) => keep(ranges).reduce((sum, [a, b]) => sum + b - a, 0);
+  /** הקטע שממנו נוצר הסרטון. בזמן שמסמנים מה להסיר, הבחירה בטיימליין היא הקטע שמסירים והקטע עצמו שמור בצד */
+  const clipRange = () => (S.cutEdit ? S.cutEdit.clip : [S.selIn, S.selOut]);
+
   // ── מסגור לכל סרטון ─────────────────────────────────────────────────────
   // כשסרטון מהרשימה מסומן, הגרירה והזום חלים רק עליו (נשמר לפי הטווחים, כך שעריכה של
   // טקסט אחר בשורה לא מאבדת אותו). סרטון בלי מסגור משלו משתמש במסגור הכללי.
@@ -106,7 +131,7 @@
     const { W, H } = outSize();
     return have.find((v) => (v.videoHeight > v.videoWidth) === (H > W)) || have[0];
   }
-  function totalSeconds() { return Math.max(0, S.selOut - S.selIn) + brandSeconds(); }
+  function totalSeconds() { return effLen([clipRange()]) + brandSeconds(); }
 
   const tooLong = () => !!(S.file && plat()?.maxSec && totalSeconds() > plat().maxSec + 0.05);
 
@@ -304,7 +329,11 @@
     $('timecode').textContent = `${fmtTime(src.currentTime || 0)} / ${fmtTime(S.dur)}`;
     if (document.activeElement !== $('inIn')) $('inIn').value = fmtTime(S.selIn);
     if (document.activeElement !== $('inOut')) $('inOut').value = fmtTime(S.selOut);
-    $('selLen').textContent = $('selLen2').textContent = fmtTime(Math.max(0, S.selOut - S.selIn));
+    // אורך הקטע הוא מה שנשאר ממנו אחרי ההסרות. במצב הסרה השדות מראים את הקטע שמסירים
+    const [ci, co] = clipRange();
+    const net = effLen([[ci, co]]);
+    $('selLen').textContent = S.cutEdit ? fmtTime(Math.max(0, S.selOut - S.selIn)) : fmtTime(net);
+    $('selLen2').textContent = fmtTime(net);
     $('totalLen').textContent = fmtTime(totalSeconds());
     const long = tooLong();
     $('totalLen').classList.toggle('bad', long);
@@ -318,7 +347,7 @@
     S.selIn = a; S.selOut = b;
     if (!fromTimeline) tl.setSelection(a, b);
     updateTimes();
-    writeBack();        // שורה מהרשימה מסומנת: הדיוק נכתב אליה
+    if (!S.cutEdit) writeBack();   // שורה מהרשימה מסומנת: הדיוק נכתב אליה (לא כשמסמנים קטע להסרה)
     updateBatchSum();   // הסיכום למטה ובלשונית תלוי באורך הקטע
   }
 
@@ -327,7 +356,7 @@
     onSeek: (tt) => { stopAll(); src.currentTime = tt; tl.setPlayhead(tt); updateTimes(); },
     onSelect: (a, b, kind) => {
       // גרירה של קטע חדש היא בחירה חדשה, לא דיוק של השורה המסומנת. הזזת קצה כן מדייקת אותה.
-      if (kind === 'track' && B.cur) { B.cur = null; markCur(); }
+      if (kind === 'track' && B.cur && !S.cutEdit) { B.cur = null; markCur(); }
       setSelection(a, b, true);
     },
     onScrub: (on) => { S.scrubbing = on; },
@@ -368,8 +397,9 @@
     tl.setDuration(S.dur, src.videoWidth / src.videoHeight);
     $('rngZoom').value = 0;
     // ברירת מחדל: כל הסרטון, עד דקה. בלי שורה מסומנת, כדי שהבחירה הזו לא תיכתב לרשימה
-    B.cur = null; capSel = null;
+    B.cur = null; capSel = null; S.cutEdit = null;
     setSelection(0, Math.min(S.dur, 60));
+    syncCutUI();
     renderCaps();
     Promise.all(caps().map(C.ensureFont)).then(drawPreview);
     drawPreview();
@@ -398,12 +428,16 @@
 
   // ── ניגון חופשי ────────────────────────────────────────────────────────
   let playStopAt = null;   // בניגון קטע: עוצרים בסוף הקטע
+  let playSkips = [];      // קטעים שהוסרו: הניגון מדלג עליהם, כמו שהתוצאה תישמע
 
   function playLoop() {
     if (S.mode !== 'play') return;
     drawPreview();
     tl.setPlayhead(src.currentTime, true);
     updateTimes();
+    const now = src.currentTime;
+    const sk = playSkips.find(([a, b]) => now >= a - 0.02 && now < b - 0.05);
+    if (sk) src.currentTime = sk[1];
     if (playStopAt != null && src.currentTime >= playStopAt) {
       stopAll();
       src.currentTime = playStopAt;
@@ -413,7 +447,7 @@
     requestAnimationFrame(playLoop);
   }
 
-  function play(from, to) {
+  function play(from, to, skips) {
     if (!S.file) { toast(t('noVideo')); return; }
     stopAll();
     const g = C.audio.gainFor(src);
@@ -421,6 +455,9 @@
     g.gain.value = 1;
     if (from != null) src.currentTime = from;
     playStopAt = to ?? null;
+    // קטע שהניגון מתחיל בתוכו מתנגן עד סופו: ככה אפשר לשמוע מה הוסר
+    const t0 = src.currentTime;
+    playSkips = (skips || cuts()).filter(([a, b]) => !(t0 > a + 0.01 && t0 < b - 0.01));
     S.mode = 'play';
     $('btnPlay').textContent = '⏸';
     src.play().then(() => requestAnimationFrame(playLoop)).catch((e) => { console.warn(e); stopAll(); });
@@ -454,12 +491,16 @@
   $('rngVolume').addEventListener('input', (e) => { S.set.volume = +e.target.value; S.set.muted = false; applyVolume(); saveSettings(); });
   $('btnSetIn').addEventListener('click', () => setSelection(src.currentTime, Math.max(src.currentTime + 0.1, S.selOut)));
   $('btnSetOut').addEventListener('click', () => setSelection(Math.min(S.selIn, src.currentTime - 0.1), src.currentTime));
-  $('btnPlaySel').addEventListener('click', () => play(S.selIn, S.selOut));
+  $('btnPlaySel').addEventListener('click', () => {
+    const [a, b] = clipRange();
+    play(a, b, S.cutEdit ? [...cuts(), [S.selIn, S.selOut]] : null);   // במצב הסרה: כאילו הקטע כבר הוסר
+  });
 
   // ── רצף מלא (פתיחה + קטע + סיום) ────────────────────────────────────────
   /** ranges: טווחי הקטע בסרטון המקור. כמה טווחים = כמה חלקים ברצף, עם דהייה ביניהם.
    *  frame: המסגור של הקטע (ברירת מחדל: מה שמוצג עכשיו) */
-  function buildParts(ranges = [[S.selIn, S.selOut]], frame = F()) {
+  function buildParts(ranges = [clipRange()], frame = F()) {
+    ranges = keep(ranges);   // בלי מה שהוסר מהאמצע: כל חלק שנשאר הוא חלק ברצף
     const parts = [];
     // פתיחה וסיום אף פעם לא נחתכים: יש בהם טקסט וכתובות שחייבים להיראות במלואם
     const brandLook = { zoom: 1, px: 0.5, py: 0.5, text: null, captions: null };
@@ -475,7 +516,8 @@
 
   function checkReady() {
     if (!S.file) { toast(t('noVideo')); return false; }
-    if (S.selOut - S.selIn < 0.2) { toast(t('selTooShort')); return false; }
+    if (cutBusy()) return false;
+    if (effLen([clipRange()]) < 0.2) { toast(t('selTooShort')); return false; }
     return true;
   }
 
@@ -591,9 +633,11 @@
   window.__batch = B;
   const short = (x) => fmtTime(x).replace(/\.00$/, '');
   /** האורך בשורה, עם 🔍 לסרטון שיש לו מסגור משלו */
-  const rowLen = (it) => (it.n ? (ownFrame(it) ? '🔍 ' : '') + short(C.batch.length(it)) : '');
+  const lenOf = (it) => effLen(it.ranges);   // אורך הסרטון של שורה, בלי מה שהוסר מהאמצע
+  const allCut = (it) => it.ranges.length > 0 && cuts().length > 0 && !keep(it.ranges).length;
+  const rowLen = (it) => (it.n ? (ownFrame(it) ? '🔍 ' : '') + short(lenOf(it)) : '');
   const stamp = (x) => { x = Math.floor(x); return `${Math.floor(x / 3600)}-${String(Math.floor(x / 60) % 60).padStart(2, '0')}-${String(x % 60).padStart(2, '0')}`; };
-  const okItem = (it) => it.n && !it.errors.length && !(S.file && it.ranges.some(([, b]) => b > S.dur + 0.05));
+  const okItem = (it) => it.n && !it.errors.length && !(S.file && it.ranges.some(([, b]) => b > S.dur + 0.05)) && !allCut(it);
   const chosen = () => B.items.filter((it) => okItem(it) && !B.off.has(it.text));
 
   function renderBatch() {
@@ -610,7 +654,8 @@
       const msgs = it.errors.map((k) => t(k));
       const warns = [];
       if (S.file && it.ranges.some(([, b]) => b > S.dur + 0.05)) msgs.push(t('bPastEnd', short(S.dur)));
-      const len = C.batch.length(it) + brandSeconds();
+      if (allCut(it)) msgs.push(t('bAllCut'));
+      const len = lenOf(it) + brandSeconds();
       if (it.n && max && len > max + 0.05) warns.push(t('bTooLong', short(len), short(max)));
       if (B.sim.has(it)) warns.push(t('bSimilar', B.sim.get(it)));
       const bad = !okItem(it);
@@ -632,7 +677,7 @@
       const l = document.createElement('span'); l.className = 'bl'; l.textContent = rowLen(it);
       const pb = document.createElement('button'); pb.className = 'bplay'; pb.textContent = '▶'; pb.title = t('batchPlay');
       pb.hidden = bad || !S.file;
-      pb.addEventListener('click', (e) => { e.stopPropagation(); if (S.mode !== 'export') { B.cur = it.text; markCur(); playSequence(buildParts(it.ranges, frameOf(it))); } });
+      pb.addEventListener('click', (e) => { e.stopPropagation(); if (S.mode !== 'export') { endCut('cancel'); B.cur = it.text; markCur(); playSequence(buildParts(it.ranges, frameOf(it))); } });
       row.append(cb, n, r, l, pb);
       if (msgs.length || warns.length) {
         const m = document.createElement('div'); m.className = 'bmsg'; m.textContent = [...msgs, ...warns].join(' · ');
@@ -676,6 +721,7 @@
   function showItem(it, k = 0) {
     if (!S.file || S.mode === 'export') return;
     stopAll();
+    endCut('cancel');   // בחירת סרטון מהרשימה באמצע סימון של קטע להסרה מבטלת את הסימון
     B.cur = it.text; B.curRange = clamp(k, 0, it.ranges.length - 1); markCur();
     const [a, b] = it.ranges[B.curRange];
     setSelection(a, b);
@@ -701,7 +747,7 @@
     let sum;
     if (!S.file) sum = t('dockNoVideo');
     else if (list) {
-      sum = t('dockList', c.length, short(c.reduce((x, it) => x + C.batch.length(it) + brandSeconds(), 0)), fmt);
+      sum = t('dockList', c.length, short(c.reduce((x, it) => x + lenOf(it) + brandSeconds(), 0)), fmt);
       if (B.items.some((it) => !okItem(it))) sum += `\n${t('batchFixErrors')}`;
     } else sum = t('dockOne', short(totalSeconds()), fmt);
     $('dockSum').innerHTML = sum;
@@ -713,7 +759,7 @@
   function renderTabSums() {
     const c = chosen();
     $('sumText').textContent = caps().length ? t('sumCaps', caps().length) : S.set.textOn ? t('sumBands') : '';
-    $('sumClips').textContent = B.items.some((it) => it.n) ? t('sumList', c.length) : S.file ? t('sumOne', short(S.selOut - S.selIn)) : '';
+    $('sumClips').textContent = B.items.some((it) => it.n) ? t('sumList', c.length) : S.file ? t('sumOne', short(effLen([clipRange()]))) : '';
     $('sumFormat').textContent = `${platName()} · ${S.set.format === 'source' ? t('fmtSource') : S.set.format}`;
     const parts = [useIntro() && t('blkIntro'), useOutro() && t('blkOutro'), logoOn() && t('slotLogo')].filter(Boolean);
     $('sumBrand').textContent = parts.length ? parts.join(' · ') : t('sumNone');
@@ -763,6 +809,7 @@
 
   $('btnBatchRun').addEventListener('click', async () => {
     if (!S.file) { toast(t('noVideo')); return; }
+    if (cutBusy()) return;
     const list = chosen();
     if (!list.length) { toast(t('batchNoneSelected')); return; }
     // בכרום ובאדג' שומרים ישר לתיקייה, וכל קובץ משתחרר מהזיכרון מיד. בשאר הדפדפנים: הורדה רגילה לכל קובץ.
@@ -849,7 +896,10 @@
   }));
   // שתי השניות שליד החיתוך: אחרי ההתחלה, ולפני הסוף. בדרך כלל שומעים איפה לחתוך לפני שרואים
   document.querySelectorAll('[data-listen]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.listen === 'in') play(S.selIn, Math.min(S.selOut, S.selIn + 2));
+    const cut = !!S.cutEdit, inn = b.dataset.listen === 'in';
+    // במצב הסרה מה שחשוב הוא מה שנשאר: שתי השניות שלפני הקטע שמסירים, ושתי השניות שאחריו
+    if (cut) { if (inn) play(Math.max(0, S.selIn - 2), S.selIn); else play(S.selOut, Math.min(S.dur, S.selOut + 2)); }
+    else if (inn) play(S.selIn, Math.min(S.selOut, S.selIn + 2));
     else play(Math.max(S.selIn, S.selOut - 2), S.selOut);
   }));
 
@@ -877,6 +927,145 @@
     wbTimer = setTimeout(saveSettings, 400);
     toast(t('batchUpdated', curItem()?.n, text), 2500);
   }
+
+  // ── הסרת קטע מהאמצע ─────────────────────────────────────────────────────
+  // כמו ב-YouTube Studio: לוחצים "הסר קטע", ומאותו רגע הבחירה בטיימליין וכל כלי הדיוק
+  // (שדות הזמן, ‎±0.1, סמן התחלה/סוף, גרירה) מסמנים את מה שמסירים ולא את הקטע. "✓ הסר" מאשר,
+  // והקטע חוזר להיות הבחירה. מה שהוסר מופיע כתגית מתחת, ואפשר לשנות אותו או להחזיר אותו.
+  let cutTimer = null;
+  function cutsChanged() {
+    const k = capKey();
+    if (k) {
+      // ממוין וממוזג: שני קטעים חופפים או צמודים הם קטע אחד
+      const out = [];
+      for (const [a, b] of [...cuts()].sort((p, q) => p[0] - q[0])) {
+        const last = out[out.length - 1];
+        if (last && a <= last[1] + 0.01) last[1] = Math.max(last[1], b); else out.push([a, b]);
+      }
+      if (out.length) S.set.cuts[k] = out; else delete S.set.cuts[k];
+    }
+    renderCuts();
+    updateTimes();
+    renderBatch();
+    clearTimeout(cutTimer);
+    cutTimer = setTimeout(saveSettings, 400);
+  }
+
+  function renderCuts() {
+    tl.setCuts(cuts());
+    const box = $('cutChips');
+    box.innerHTML = '';
+    const list = cuts();
+    box.hidden = !list.length || !!S.cutEdit;
+    $('tlHint').hidden = !box.hidden;   // התגיות תופסות את המקום של הרמז, מעל הטיימליין
+    if (box.hidden) return;
+    const lab = document.createElement('span'); lab.className = 'cc-label'; lab.textContent = t('cutList');
+    box.appendChild(lab);
+    list.forEach(([a, b], i) => {
+      const chip = document.createElement('span'); chip.className = 'cut-chip';
+      const main = document.createElement('button'); main.className = 'cc-main';
+      main.textContent = `✂ ${short(a)}–${short(b)}`;
+      main.title = t('tipCutChip', short(b - a));
+      main.addEventListener('click', () => startCut(i));
+      const x = document.createElement('button'); x.className = 'cc-x'; x.textContent = '×'; x.title = t('cutRestore');
+      x.addEventListener('click', () => {
+        S.set.cuts[capKey()] = cuts().filter((_, j) => j !== i);
+        cutsChanged();
+        toast(t('cutRestored'));
+      });
+      chip.append(main, x);
+      box.appendChild(chip);
+    });
+    const sum = document.createElement('span'); sum.className = 'cc-sum';
+    sum.textContent = t('cutNote', short(list.reduce((x, [a, b]) => x + b - a, 0)));
+    box.appendChild(sum);
+  }
+
+  function syncCutUI() {
+    const e = S.cutEdit;
+    $('cutBar').classList.toggle('cutting', !!e);
+    const swap = (id, key, attr = 'i18n') => { const el = $(id); el.dataset[attr] = key; if (attr === 'i18n') el.textContent = t(key); else el.title = t(key); };
+    swap('lblSelIn', e ? 'cutFrom' : 'lblIn');
+    swap('lblSelOut', e ? 'cutTo' : 'lblOut');
+    swap('lblSelLen', e ? 'cutLen' : 'lblLen');
+    swap('tlHint', e ? 'cutHint' : 'tlHint');
+    swap('btnListenIn', e ? 'tipListenCutIn' : 'tipListenIn', 'i18nTitle');
+    swap('btnListenOut', e ? 'tipListenCutOut' : 'tipListenOut', 'i18nTitle');
+    $('btnCutBack').hidden = !(e && e.orig);
+    tl.setCutMode(e ? e.clip : null);
+    renderCuts();
+    updateTimes();
+  }
+
+  /** i = קטע קיים שעורכים, או בלי כלום לקטע חדש שמתחיל איפה שהסרטון עומד */
+  function startCut(i) {
+    if (!S.file) { toast(t('noVideo')); return; }
+    if (S.cutEdit || S.mode === 'export') return;
+    stopAll();
+    const clip = [S.selIn, S.selOut];
+    let a, b, orig = null;
+    if (i != null) {
+      orig = cuts()[i];
+      [a, b] = orig;
+      S.set.cuts[capKey()] = cuts().filter((_, j) => j !== i);
+    } else {
+      // מתחיל איפה שהסרטון עומד, ברוחב שרואים בטיימליין גם בסרטון של שעה. את הסוף מסמנים אחר כך
+      const [vs, vl] = tl.view();
+      const len = Math.max(5, vl * 0.04);
+      const t0 = src.currentTime;
+      if (t0 > clip[0] + 0.2 && t0 < clip[1] - 0.4) { a = t0; b = Math.min(clip[1], a + len); }
+      else {
+        // הסרטון עומד בתחילת הקטע או מחוצה לו: מתחילים באמצע החלק של הקטע שרואים
+        const lo = Math.max(clip[0], vs), hi = Math.min(clip[1], vs + vl);
+        const mid = hi > lo ? (lo + hi) / 2 : (clip[0] + clip[1]) / 2;
+        a = Math.max(0, mid - len / 2); b = Math.min(S.dur, a + len);
+      }
+    }
+    S.cutEdit = { clip, orig };
+    syncCutUI();
+    setSelection(a, b);
+    src.currentTime = a;
+    updateBatchSum();
+  }
+
+  /** how: 'apply' מסיר את מה שמסומן, 'cancel' מחזיר למצב שהיה, 'restore' מחזיר לסרטון קטע שנערך */
+  function endCut(how) {
+    const e = S.cutEdit;
+    if (!e) return;
+    const hole = [S.selIn, S.selOut];
+    if (how === 'apply' && hole[1] - hole[0] < 0.1) { toast(t('cutTooShort')); return; }
+    stopAll();
+    const list = [...cuts()];
+    if (how === 'apply') list.push(hole);
+    else if (how === 'cancel' && e.orig) list.push(e.orig);
+    S.set.cuts[capKey()] = list;
+    S.cutEdit = null;
+    setSelection(e.clip[0], e.clip[1]);
+    syncCutUI();
+    cutsChanged();
+    if (how === 'apply') toast(t('cutDone', short(hole[1] - hole[0])));
+    else if (how === 'restore') toast(t('cutRestored'));
+  }
+
+  /** ייצוא או ניגון התוצאה באמצע סימון: קודם מסיימים, כדי שלא ייווצר סרטון עם קטע שהתכוונו להסיר */
+  function cutBusy() {
+    if (!S.cutEdit) return false;
+    toast(t('cutFinishFirst'), 5000);
+    $('cutBar').classList.remove('flash');
+    void $('cutBar').offsetWidth;
+    $('cutBar').classList.add('flash');
+    return true;
+  }
+
+  $('btnCutNew').addEventListener('click', () => startCut());
+  $('btnCutApply').addEventListener('click', () => endCut('apply'));
+  $('btnCutCancel').addEventListener('click', () => endCut('cancel'));
+  $('btnCutBack').addEventListener('click', () => endCut('restore'));
+  // איך החיבור יישמע: שתי שניות לפני הקטע, דילוג עליו, ושתי שניות אחריו
+  $('btnCutJoin').addEventListener('click', () => {
+    if (!S.cutEdit) return;
+    play(Math.max(0, S.selIn - 2), Math.min(S.dur, S.selOut + 2), [...cuts(), [S.selIn, S.selOut]]);
+  });
 
   // ── כיתובים ────────────────────────────────────────────────────────────
   const CAP_DEFAULT = { font: 'rubik', size: 6, bold: true, color: '#ffffff', style: 'outline', bg: '#000000', x: 0.5, y: 0.86 };   // y: בפועל לפי האזור הבטוח
@@ -1312,6 +1501,7 @@
     else if (e.key === 'ArrowRight') { e.preventDefault(); stepFrame(e.shiftKey ? 5 : 1 / 30); }
     else if (e.key === 'Home') { stopAll(); src.currentTime = S.selIn; }
     else if (e.key === 'End') { stopAll(); src.currentTime = S.selOut; }
+    else if (e.key === 'Escape' && S.cutEdit) endCut('cancel');
   });
 
   // ── זום ────────────────────────────────────────────────────────────────
@@ -1336,7 +1526,7 @@
   $('btnLog').addEventListener('click', () => C.log.download());
   $('btnLang').addEventListener('click', () => {
     C.setLang(C.lang === 'he' ? 'en' : 'he');
-    renderPlatforms(); sizePreview(); renderBrandStatus(); drawPreview(); updateTimes(); renderBatch(); renderStruct(); renderCaps();
+    renderPlatforms(); sizePreview(); renderBrandStatus(); drawPreview(); updateTimes(); renderBatch(); renderStruct(); renderCaps(); renderCuts();
   });
 
   // ── אתחול ──────────────────────────────────────────────────────────────
@@ -1348,6 +1538,7 @@
     if (S.set.platform && C.platform(S.set.platform)?.format !== S.set.format) S.set.platform = null;
     S.set.use = { intro: true, outro: true, logo: true, ...(S.set.use || {}) };
     S.set.captions ||= {};
+    S.set.cuts ||= {};
     syncControls();
     setTab(S.set.tab || 'clips');
     renderBatch();

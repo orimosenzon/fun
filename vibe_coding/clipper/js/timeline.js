@@ -10,6 +10,9 @@
  *                   (גרירה בתוך הקטע יוצרת קטע חדש ולא מזיזה אותו: כשהקטע הוא כל
  *                   הסרטון אין שום מקום "מחוצה לו", ובחירה מחדש היא הפעולה הנפוצה)
  *   פס סקירה        לחיצה/גרירה = מעבר לאזור אחר בסרטון
+ *
+ * קטעים שהוסרו מאמצע הסרטון מצוירים באדום עם קווים אלכסוניים. במצב הסרה (setCutMode)
+ * הבחירה היא הקטע שמסירים, באדום, והקטע עצמו נשאר מסומן במסגרת דקה.
  *   גלגלת           גלילה הצידה; עם Ctrl = זום סביב העכבר
  */
 window.C = window.C || {};
@@ -33,6 +36,8 @@ C.Timeline = function (canvas, wrap, cb) {
   let peaks = null;
   let ranges = [];   // קטעים מהרשימה: { a, b, n, k, key, on, cur }
   let caps = [];     // כיתובים: { a, b, cur }
+  let cuts = [];     // קטעים שהוסרו מהאמצע: [a, b]
+  let cutClip = null;   // במצב הסרה: [a, b] של הקטע עצמו. הבחירה היא מה שמסירים
   let drag = null;
   let dirty = true;
 
@@ -158,28 +163,58 @@ C.Timeline = function (canvas, wrap, cb) {
       }
     }
 
-    // הקטע הנבחר: מחשיכים את מה שמחוץ לו
+    // קטעים שהוסרו: אדום כהה עם קווים אלכסוניים
+    const TH = TRACK_BOT - TRACK_TOP;
+    const hatch = (a, b, live) => {
+      const x1 = Math.max(0, t2x(a)), x2 = Math.min(W, t2x(b));
+      if (x2 <= x1) return;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x1, TRACK_TOP, x2 - x1, TH); ctx.clip();
+      ctx.fillStyle = live ? 'rgba(150,20,36,0.5)' : 'rgba(46,8,14,0.78)';
+      ctx.fillRect(x1, TRACK_TOP, x2 - x1, TH);
+      ctx.strokeStyle = live ? 'rgba(255,120,132,0.75)' : 'rgba(255,77,94,0.5)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      const off = (viewStart * pps) % 10;   // הקווים צמודים לסרטון ולא למסך, כדי שלא ירצדו בגלילה
+      for (let x = Math.floor((x1 - TH) / 10) * 10 - off; x < x2; x += 10) { ctx.moveTo(x, TRACK_BOT); ctx.lineTo(x + TH, TRACK_TOP); }
+      ctx.stroke();
+      ctx.restore();
+    };
+    for (const [a, b] of cuts) hatch(a, b, false);
+
+    // הקטע הנבחר: מחשיכים את מה שמחוץ לו. במצב הסרה הקטע הוא cutClip, והבחירה היא מה שמסירים
+    const [keepIn, keepOut] = cutClip || [selIn, selOut];
+    const ki = t2x(keepIn), ko = t2x(keepOut);
     const xi = t2x(selIn), xo = t2x(selOut);
     ctx.fillStyle = 'rgba(8,9,12,0.62)';
-    if (xi > 0) ctx.fillRect(0, TRACK_TOP, Math.min(W, xi), TRACK_BOT - TRACK_TOP);
-    if (xo < W) ctx.fillRect(Math.max(0, xo), TRACK_TOP, W - Math.max(0, xo), TRACK_BOT - TRACK_TOP);
+    if (ki > 0) ctx.fillRect(0, TRACK_TOP, Math.min(W, ki), TH);
+    if (ko < W) ctx.fillRect(Math.max(0, ko), TRACK_TOP, W - Math.max(0, ko), TH);
+    if (cutClip) {
+      ctx.strokeStyle = C_ACCENT + '99';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ki + 0.5, TRACK_TOP + 0.5, ko - ki - 1, TH - 1);
+      ctx.fillStyle = C_ACCENT + '55';
+      ctx.fillRect(ki, RULER - 4, ko - ki, 4);
+      if (selOut > selIn) hatch(selIn, selOut, true);
+    }
     if (selOut > selIn) {
-      ctx.strokeStyle = C_ACCENT;
+      const C_SEL = cutClip ? C_PLAY : C_ACCENT;
+      ctx.strokeStyle = C_SEL;
       ctx.lineWidth = 2;
-      ctx.strokeRect(xi + 1, TRACK_TOP + 1, xo - xi - 2, TRACK_BOT - TRACK_TOP - 2);
+      ctx.strokeRect(xi + 1, TRACK_TOP + 1, xo - xi - 2, TH - 2);
       // ידיות
-      ctx.fillStyle = C_ACCENT;
+      ctx.fillStyle = C_SEL;
       for (const [x, dir] of [[xi, 1], [xo, -1]]) {
         const hx = dir > 0 ? x : x - 7;
-        ctx.fillRect(hx, TRACK_TOP, 7, TRACK_BOT - TRACK_TOP);
+        ctx.fillRect(hx, TRACK_TOP, 7, TH);
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         const gy = (TRACK_TOP + TRACK_BOT) / 2;
         ctx.fillRect(hx + 2, gy - 8, 1, 16);
         ctx.fillRect(hx + 4, gy - 8, 1, 16);
-        ctx.fillStyle = C_ACCENT;
+        ctx.fillStyle = C_SEL;
       }
       // סימון הקטע גם על הסרגל
-      ctx.fillStyle = C_ACCENT + '55';
+      ctx.fillStyle = C_SEL + (cutClip ? 'cc' : '55');
       ctx.fillRect(xi, RULER - 4, xo - xi, 4);
     }
 
@@ -230,7 +265,10 @@ C.Timeline = function (canvas, wrap, cb) {
     ctx.fillRect(0, OVER_TOP, W, OVER);
     const k = W / dur;
     ctx.fillStyle = C_ACCENT + 'aa';
-    ctx.fillRect(selIn * k, OVER_TOP + 3, Math.max(2, (selOut - selIn) * k), OVER - 6);
+    ctx.fillRect(keepIn * k, OVER_TOP + 3, Math.max(2, (keepOut - keepIn) * k), OVER - 6);
+    ctx.fillStyle = C_PLAY;
+    for (const [a, b] of cuts) ctx.fillRect(a * k, OVER_TOP + 3, Math.max(1, (b - a) * k), OVER - 6);
+    if (cutClip) ctx.fillRect(selIn * k, OVER_TOP + 1, Math.max(2, (selOut - selIn) * k), OVER - 2);
     for (const r of ranges) {
       ctx.fillStyle = r.cur ? C_ACCENT : r.on ? '#5b8fd6' : '#4a4f5c';
       ctx.fillRect(r.a * k, OVER_TOP + 1, Math.max(2, (r.b - r.a) * k), 3);
@@ -374,6 +412,9 @@ C.Timeline = function (canvas, wrap, cb) {
     setPeaks(p) { peaks = p; dirty = true; },
     setRanges(list) { ranges = list || []; dirty = true; },
     setCaptions(list) { caps = list || []; dirty = true; },
+    setCuts(list) { cuts = list || []; dirty = true; },
+    /** clip = [a, b] של הקטע בזמן שמסמנים מה להסיר ממנו, או null בסיום */
+    setCutMode(clip) { cutClip = clip || null; dirty = true; },
     setSelection(a, b) { setSel(a, b, false); },
     setPlayhead(t, follow) {
       playhead = t;
@@ -406,6 +447,8 @@ C.Timeline = function (canvas, wrap, cb) {
       clampView();
       dirty = true;
     },
+    /** [תחילת החלק שרואים, האורך שלו] בשניות */
+    view() { return [viewStart, viewLen()]; },
     redraw() { dirty = true; },
   };
 };

@@ -370,3 +370,25 @@ body:not(.has-video) .frame-bar { opacity: .45; pointer-events: none; }
 .cut-len { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .cut-len .mono { color: var(--text); font-size: 13px; }
 .ver { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ── הסרת קטע מהאמצע ───────────────────────────────────── */
+.cut-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cut-bar .cut-editing { display: none; }
+.cut-bar.cutting .cut-editing { display: flex; }
+.cut-bar.cutting .cut-normal { display: none; }
+.cut-bar.cutting { border-color: var(--playhead); background: #2a1519; }
+.cut-bar.cutting .cut-group label, .cut-bar.cutting .cut-len { color: #ffb3bb; }
+.cut-bar.cutting .time-input:focus, .cut-bar.cutting .nudge button:hover { border-color: var(--playhead); }
+.cut-bar.cutting .nudge .listen { color: var(--playhead); }
+.cut-bar.flash { animation: cutflash .9s ease-out; }
+@keyframes cutflash { 0%, 40% { box-shadow: 0 0 0 3px var(--playhead); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.btn.danger { background: var(--playhead); border-color: var(--playhead); color: #fff; font-weight: 600; }
+.btn.danger:hover { filter: brightness(1.1); background: var(--playhead); }
+.cut-chips { margin-inline-start: 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.cut-chip { direction: ltr; display: inline-flex; border: 1px solid #6b2a33; border-radius: 6px; overflow: hidden; background: #2a1519; }
+.cut-chip button { font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; background: transparent; color: #ffc9cf; border: 0; padding: 3px 7px; cursor: pointer; }
+.cut-chip button:hover { background: #45202a; color: #fff; }
+.cut-chip .cc-x { border-inline-start: 1px solid #6b2a33; font-size: 14px; line-height: 1; padding: 3px 8px; }
+.cut-chips[hidden] { display: none; }
+.cut-chips .cc-sum { color: #ffb3bb; }
+.cut-bar { gap: 8px 14px; }
