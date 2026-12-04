@@ -29,7 +29,7 @@ INVITE_ONLY = "1"
 # The door for people who were not invited. With OPEN_SIGNUP = "1" anyone makes an account for
 # themselves, with Google or with a login letter to their address; take the line away (and
 # deploy) to close it at once. Without it INVITE_ONLY keeps the network to invitations.
-# OPEN_SIGNUP = "1"
+OPEN_SIGNUP = "1"
 # The login letters leave from the admin's Gmail (connected on /admin), so they are capped:
 # LOGIN_LETTERS_PER_DAY (100) for the whole network, LOGIN_LETTERS_PER_IP_PER_HOUR (10) for one
 # internet address, and SIGNUPS_PER_IP_PER_DAY (20) new accounts from one address.
