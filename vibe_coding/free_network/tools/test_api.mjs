@@ -1927,13 +1927,14 @@ test('with OPEN_SIGNUP a stranger joins with Google, with the name and picture o
   assert.equal((await bossOpen.call('GET', '/me')).data.user.admin, true);
   const overview = (await bossOpen.call('GET', '/admin/overview')).data;
   assert.equal(overview.openSignup, true);
-  const newbie = overview.members.find((member) => member.name === 'שם מגוגל');
-  assert.deepEqual([newbie.joinedHow, newbie.email, newbie.blockedAt], ['google', 'newbie@gmail.com', null]);
+  // The fake Google gives every account the same name, so the newcomer is found by address.
+  const newbie = overview.members.find((member) => member.email === 'newbie@gmail.com');
+  assert.deepEqual([newbie.name, newbie.joinedHow, newbie.blockedAt], ['שם מגוגל', 'google', null]);
   assert.equal(overview.members[0].joinedHow, 'google');
 });
 
 test('new accounts from one internet address stop at the daily limit', async () => {
-  const ip = ipOf();
+  const ip = freshAddress();
   assert.equal((await googleFlow('google-flood-1:flood1@gmail.com', { port: SIGNUP_PORT, ip })).result, 'joined');
   assert.equal((await googleFlow('google-flood-2:flood2@gmail.com', { port: SIGNUP_PORT, ip })).result, 'joined');
   const third = await googleFlow('google-flood-3:flood3@gmail.com', { port: SIGNUP_PORT, ip });
