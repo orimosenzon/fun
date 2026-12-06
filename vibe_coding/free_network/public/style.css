@@ -1706,8 +1706,12 @@ dialog { color: var(--text); font: inherit; }
 .profile-body .row .chip { padding-block: 3px; font-size: 14px; }
 
 /* Private messages: the conversations on one side and the open one beside them. On a narrow
-   screen each of the two is a page of its own. */
-.messenger { display: grid; gap: 16px; }
+   screen each of the two is a page of its own. The one column is minmax(0, 1fr) and not auto:
+   an auto track grows to the longest unbroken preview line in the list, and on a phone that made
+   the whole page three screens wide (Ori, 6/12/2026). */
+.messenger { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+.messenger > .convo-list, .messenger > .chat { min-width: 0; }
 
 .messenger .card { margin: 0; }
 
