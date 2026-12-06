@@ -12,7 +12,7 @@
 // member, and every member to it.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, appendFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, appendFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -148,14 +148,45 @@ async function thinkWithOri(text) {
   return String(out.result ?? '').trim() || 'לא הצלחתי לסיים את זה (אולי נגמר התקציב או הזמן). כתוב לי שוב ואמשיך מאותה נקודה.';
 }
 
+// A picture Ori attaches is brought to this computer, so that Claude can open it with Read and
+// see it (a screenshot of the phone, mostly). It is fetched as Boti, who is in the conversation,
+// and kept outside the repository with the rest of Boti's things; a month later it is removed.
+const INBOX = join(HOME, 'boti-inbox');
+const INBOX_DAYS = 30;
+
+async function attached(message) {
+  mkdirSync(INBOX, { recursive: true });
+  const path = join(INBOX, `${message.id}.jpg`);
+  try {
+    if (!existsSync(path)) {
+      const response = await fetch(`${SITE}/api/images/${message.image}`, { headers: { Cookie: cookie } });
+      if (!response.ok) throw new Error(`${response.status}`);
+      writeFileSync(path, Buffer.from(await response.arrayBuffer()));
+    }
+    return ` [צירף תמונה. היא שמורה בקובץ ${path}; פתח אותו עם הכלי Read כדי לראות אותה]`;
+  } catch (error) {
+    return ` [צירף תמונה, שלא הצלחתי להביא (${String(error.message).slice(0, 80)})]`;
+  }
+}
+
+function tidyInbox() {
+  try {
+    for (const name of readdirSync(INBOX)) {
+      const path = join(INBOX, name);
+      if (Date.now() - statSync(path).mtimeMs > INBOX_DAYS * 24 * 60 * 60000) rmSync(path);
+    }
+  } catch {}
+}
+
 async function answerOri(member, shown, memory) {
+  tidyInbox();
   const known = memory.upTo[member.id] ?? 0;
   let resumed = false;
   try {
     resumed = Boolean(readFileSync(ORI_SESSION, 'utf8').trim());
   } catch {}
   const fresh = resumed ? shown.filter((message) => !message.mine && message.id > known) : shown.slice(-CONTEXT_MESSAGES);
-  const lines = fresh.map((message) => `${message.mine ? 'בוטי' : 'אורי'}: ${message.body}${message.image ? ' [צירף תמונה, שאינך רואה]' : ''}`);
+  const lines = await Promise.all(fresh.map(async (message) => `${message.mine ? 'בוטי' : 'אורי'}: ${message.body}${message.image ? await attached(message) : ''}`));
   const still = setTimeout(() => call('POST', `/messages/${member.id}`, { body: STILL_WORDS }).catch(() => {}), STILL_MS);
   let said;
   let how = 'answered with every tool';
