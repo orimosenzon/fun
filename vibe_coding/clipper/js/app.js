@@ -1490,6 +1490,7 @@
   // ── מקלדת ──────────────────────────────────────────────────────────────
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input, select, textarea')) return;
+    if (e.target.closest('dialog[open]')) return;   // a window over the editor (Ask Claude, the result) owns the keys
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (e.key === ' ') { e.preventDefault(); $('btnPlay').click(); }

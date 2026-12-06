@@ -8,7 +8,7 @@
 window.C = window.C || {};
 
 C.log = (() => {
-  const VERSION = '2026-10-08a';
+  const VERSION = '2026-12-06a';
   const KEY = 'clipper.log', PREV = 'clipper.log.prev', MAX = 1500;
   const t0 = performance.now();
   const started = new Date().toISOString();
