@@ -18,7 +18,7 @@ const format = (options) => new Intl.DateTimeFormat('he-IL', options);
 const hour = (ms) => format({ timeStyle: 'short' }).format(ms);
 
 export async function messenger({ me, withId, ui }) {
-  const { el, icon, avatar, link, api, ask, tell, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread } = ui;
+  const { el, icon, avatar, link, api, ask, tell, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread, closeNotifications } = ui;
   const [{ conversations }, open] = await Promise.all([api('/messages'), withId ? api(`/messages/${withId}`) : null]);
   let convos = conversations;
 
@@ -327,6 +327,8 @@ export async function messenger({ me, withId, ui }) {
       try {
         await api(`/messages/${other.id}/read`, { method: 'PUT', body: { upTo: markedUpTo } });
         touchList();
+        // The conversation was read here, so its notification on this device has nothing to say.
+        closeNotifications?.((path) => path === `/messages/${other.id}`);
         if (unread()) pulse();
       } catch {
         markedUpTo = before;

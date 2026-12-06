@@ -1418,7 +1418,7 @@ async function messagesPage(id) {
   const page = await messenger({
     me,
     withId: id ? Number(id) : null,
-    ui: { el, icon, avatar, link, api, ask, tell, toast, go, prefs: () => me?.prefs ?? {}, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread: () => me?.unreadMessages ?? 0 },
+    ui: { el, icon, avatar, link, api, ask, tell, toast, go, prefs: () => me?.prefs ?? {}, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread: () => me?.unreadMessages ?? 0, closeNotifications: closeShownNotifications },
   });
   if (paint.stale()) {
     page.leave();
@@ -1431,12 +1431,26 @@ async function messagesPage(id) {
 
 const pushUi = () => ({ el, icon, avatar, link, api, tell, toast, report, phone: PHONE, installed: INSTALLED, apk: APK });
 
+// A notification the phone or the desktop still shows about something the member has since
+// looked at is taken down. Nothing else does it: a notification from a push stays in the tray
+// until it is swiped away, and the icon of the app keeps its dot, so Ori saw "an alert all the
+// time, and nothing inside" (6/12/2026). `match` gets the path the notification opens.
+async function closeShownNotifications(match = () => true) {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    for (const shown of (await registration?.getNotifications()) ?? []) if (match(shown.data?.path ?? '/notices')) shown.close();
+  } catch {
+    // No service worker, or a browser without notifications: nothing to take down.
+  }
+}
+
 // Opening the page is what marks the notices as seen, on every device of the member.
 async function noticesShown(upTo) {
   if (!me?.notices) return;
   await api('/notices/seen', { method: 'PUT', body: { upTo } });
   me.notices = 0;
   renderNav();
+  closeShownNotifications((path) => !path.startsWith('/messages/'));
 }
 
 async function noticesRoute() {
@@ -1593,6 +1607,7 @@ function commentThread(postId, top, replies) {
 }
 
 async function postPage(id) {
+  closeShownNotifications((path) => path === `/p/${id}`);
   const paint = painter();
   const { post, comments } = await api(`/posts/${id}`);
   const back = !me ? null : el('a', {
@@ -3155,7 +3170,12 @@ function renderNav() {
   // Everything that waits for the member: on the tab of the browser and on the icon of the app.
   const waiting = me.unreadMessages + me.notices;
   document.title = waiting ? `(${waiting}) ${TITLE}` : TITLE;
-  navigator.setAppBadge?.(waiting).catch(() => {});
+  if (waiting) navigator.setAppBadge?.(waiting).catch(() => {});
+  else {
+    // Nothing waits, so whatever the tray still shows is old news.
+    navigator.clearAppBadge?.().catch(() => {});
+    closeShownNotifications();
+  }
   const world = link('/globe', labelled('globe', 'גלובוס'));
   const groups = link('/groups', labelled('group', 'קבוצות'));
   groups.classList.add('desktop-only');
