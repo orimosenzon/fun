@@ -1,0 +1,34 @@
+{
+ "_doc": "Rules for fb_events.py. queries: Facebook event searches. area_tokens: an event is local only if its page (place, address, first lines) has one of these. deny: substrings of title/description that keep an event off the board. deny_places: venues outside the moshava that still mention it.",
+ "queries": [
+  "פרדס חנה",
+  "כרכור",
+  "Pardes Hanna",
+  "Karkur",
+  "אורוות האמנים",
+  "מתנס פרדס חנה"
+ ],
+ "area_tokens": [
+  "פרדס חנה",
+  "פרדס-חנה",
+  "כרכור",
+  "Pardes Hanah",
+  "Pardes Hanna",
+  "Pardes Hana",
+  "Karkur",
+  "פרדס חנה-כרכור",
+  "אורוות האמנים",
+  "Hana Bar",
+  "חנה בר"
+ ],
+ "deny": [
+  "טנטרה",
+  "טיול",
+  "סיור לצפון",
+  "סבסטיה"
+ ],
+ "deny_places": [
+  "מוסררה",
+  "Musrara"
+ ]
+}

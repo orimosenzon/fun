@@ -27,3 +27,10 @@ drive_scan_cron.log
 cron_alert_state.json
 hood_maps/out/
 sweep_cron.log
+facebook_credentials.json
+facebook/out/
+facebook/drafts/
+fb_weekly_cron.log
+facebook/fb_events.json
+facebook/fb_events.json.tmp
+fb_events_cron.log

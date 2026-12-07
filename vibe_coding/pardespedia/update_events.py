@@ -819,12 +819,74 @@ def fetch_manual() -> list:
             rows.append(r)
     return rows
 
+FB_CACHE = os.path.join(HERE, "facebook", "fb_events.json")
+
+# words in a Facebook event's title/description -> the board's vocabulary;
+# first match wins, the default is a show
+FB_CATEGORY_WORDS = [
+    (("מסיבה", "מסיבת", "DJ", "רייב", "Rave", "טראנס", "Party", "party"), "מסיבות ופסטיבלים"),
+    (("סטנדאפ", "סטנד-אפ", "Stand-up", "stand up"), "סטנדאפ וקומדיה"),
+    (("הצגה", "תיאטרון", "קומדיה פיזית"), "תיאטרון"),
+    (("סדנה", "סדנת", "הרצאה", "Workshop", "workshop"), "הרצאות וסדנאות"),
+    (("לילדים", "משפחות", "ילדים"), "משפחה וילדים"),
+    (("הדלקת נרות", "קהילתי", "קהילתית", "יריד", "שוק"), "קהילה"),
+    (("תערוכה", "גלריה"), "אמנות ותרבות"),
+    (("מדיטציה", "ניגונים", "מעגל"), "רוחניות והתפתחות אישית"),
+]
+
+
+def fetch_facebook() -> list:
+    """Events read from Facebook by facebook/fb_events.py (a nightly cron at 23:15).
+
+    This only reads that script's cache, so Facebook being slow, blocked or
+    logged out never touches the board: the cache just stops growing, and
+    the cron wrapper of fb_events.py raises the alert. No images (covers stay
+    on Facebook); the main link is the Facebook event, tickets go in links.
+    """
+    if not os.path.exists(FB_CACHE):
+        return []
+    with open(FB_CACHE, encoding="utf-8") as f:
+        cache = json.load(f)
+    updated = cache.get("updated", "")
+    if updated and (dt.datetime.now().astimezone() - dt.datetime.fromisoformat(updated)).days >= 3:
+        print(f"  facebook cache is stale (updated {updated})", file=sys.stderr)
+    rows, seen_tickets = [], set()
+    for ev in sorted(cache.get("events", {}).values(), key=lambda e: e.get("start") or ""):
+        if not ev.get("keep") or not ev.get("start"):
+            continue
+        start = dt.datetime.fromisoformat(ev["start"])
+        # the venue and the artist often each open a Facebook event for one
+        # show, at different times (doors / start): one ticket link, one show
+        if ev.get("tickets"):
+            tk = (start.date(), ev["tickets"])
+            if tk in seen_tickets:
+                continue
+            seen_tickets.add(tk)
+        # the same event opened twice by two organisers, words reordered
+        sig = (ev["start"], ev.get("place", ""),
+               frozenset(re.findall(r"\w+", (ev.get("title") or "").casefold())))
+        if sig in seen_tickets:
+            continue
+        seen_tickets.add(sig)
+        hay = f"{ev.get('title', '')} {ev.get('desc', '')}"
+        cat = next((c for words, c in FB_CATEGORY_WORDS if any(w in hay for w in words)),
+                   "מופעים והופעות")
+        links = [(link_label(ev["tickets"]), ev["tickets"])] if ev.get("tickets") else []
+        rows.append(_row(
+            start.date(), start.strftime("%H:%M") if (start.hour or start.minute) else "",
+            ev.get("title"), ev.get("url"), cat, ev.get("place", ""), "",
+            f"fb-{ev['id']}", "", desc=ev.get("desc", ""), links=links,
+            cancelled=bool(ev.get("cancelled"))))
+    return rows
+
+
 # Local sources before regional ones: when two of them describe one event,
 # collect() keeps the first, and the moshava's own boards title a moshava
 # event better than a regional aggregator does.
 SOURCES = [("eventschedule", fetch_eventschedule), ("מתנ\"ס", fetch_matnas),
            ("האולם", fetch_haulam), ("חיבור מקומי", fetch_hub),
-           ("עמק הופעות", fetch_emeklive), ("ידני", fetch_manual)]
+           ("עמק הופעות", fetch_emeklive), ("פייסבוק", fetch_facebook),
+           ("ידני", fetch_manual)]
 
 
 def _clock_times(s: str) -> set:
