@@ -24,7 +24,9 @@ How:
 
 Read only, human pace. A checkpoint or an "unusual activity" page stops the run
 with exit code 3, and the cron wrapper alerts on the bot's talk page.
-No images are taken: event covers stay on Facebook.
+The cover image of a kept event is saved to facebook/covers/<id>.jpg, and
+update_events.py uploads it to the board (Ori, 7/12/2026: whoever publishes
+an event wants it seen, flyers included).
 """
 import datetime as dt
 import json
@@ -42,6 +44,7 @@ PROFILE = os.path.expanduser("~/.config/pardespedia/fb_profile")
 TZ = ZoneInfo("Asia/Jerusalem")
 MAX_DETAIL = 30
 REFRESH_DAYS = 3
+COVERS = os.path.join(HERE, "covers")
 SCROLLS = 3
 WARN_WORDS = ["unusual activity", "temporarily blocked", "We limit how often",
               "You’re Temporarily Blocked", "Your account has been locked"]
@@ -131,6 +134,30 @@ def read_event(pg, eid):
             "suggested": event_links(pg)}
 
 
+def save_cover(pg, eid):
+    """The event's cover, as the page shows it, to covers/<id>.jpg.
+
+    The cover is the wide picture at the head of the event (top < 400px,
+    rendered 400px+ wide); of its renderings the largest file is taken.
+    Not the "cover_photo" in the page's JSON: that one can belong to a
+    suggested event, and 8 of 17 events got the same flyer (7/12/2026).
+    Facebook image links expire after some days, so the bytes are kept."""
+    imgs = pg.eval_on_selector_all('div[role="main"] img', """els => els.map(e => {
+        const r = e.getBoundingClientRect();
+        return [r.top + window.scrollY, r.width, e.naturalWidth, e.src]; })""")
+    imgs = sorted((i for i in imgs if i[0] < 400 and i[1] >= 400), key=lambda i: -i[2])
+    if not imgs:
+        return ""
+    r = pg.request.get(imgs[0][3])
+    if r.status != 200 or len(r.body()) < 5000:
+        return ""
+    os.makedirs(COVERS, exist_ok=True)
+    path = os.path.join(COVERS, f"{eid}.jpg")
+    with open(path, "wb") as f:
+        f.write(r.body())
+    return path
+
+
 def keep(ev, rules):
     if not ev or not ev.get("public"):
         return False
@@ -180,6 +207,9 @@ def run():
                 start = dt.datetime.fromisoformat(ev["start"]) if ev.get("start") else None
                 if start and start < now:
                     return False
+                # kept before covers were saved (7/12/2026): read once more for it
+                if ev.get("keep") and "cover" not in ev:
+                    return True
                 fetched = dt.datetime.fromisoformat(ev["fetched"])
                 return (now - fetched).days >= REFRESH_DAYS
 
@@ -199,6 +229,12 @@ def run():
                     evs[eid] = {"id": eid, "fetched": now.isoformat(timespec="seconds"), "start": None}
                     continue
                 ev["keep"] = keep(ev, rules)
+                if ev["keep"]:
+                    try:
+                        ev["cover"] = save_cover(pg, eid)
+                    except Exception as ex:
+                        print("  cover", eid, "failed:", str(ex)[:120])
+                        ev["cover"] = ""
                 evs[eid] = ev
                 print(f"  {ev['start'][:16]} {'KEEP' if ev['keep'] else 'skip'} {ev['title'][:60]} @ {ev['place'][:40]}")
                 # suggested events on a kept page are often local too

@@ -840,8 +840,9 @@ def fetch_facebook() -> list:
 
     This only reads that script's cache, so Facebook being slow, blocked or
     logged out never touches the board: the cache just stops growing, and
-    the cron wrapper of fb_events.py raises the alert. No images (covers stay
-    on Facebook); the main link is the Facebook event, tickets go in links.
+    the cron wrapper of fb_events.py raises the alert. The image is the cover
+    fb_events.py saved (a local path); the main link is the Facebook event,
+    tickets go in links.
     """
     if not os.path.exists(FB_CACHE):
         return []
@@ -875,7 +876,8 @@ def fetch_facebook() -> list:
         rows.append(_row(
             start.date(), start.strftime("%H:%M") if (start.hour or start.minute) else "",
             ev.get("title"), ev.get("url"), cat, ev.get("place", ""), "",
-            f"fb-{ev['id']}", "", desc=ev.get("desc", ""), links=links,
+            f"fb-{ev['id']}", ev.get("cover") if ev.get("cover") and os.path.isfile(ev["cover"]) else "",
+            desc=ev.get("desc", ""), links=links,
             cancelled=bool(ev.get("cancelled"))))
     return rows
 
@@ -1145,9 +1147,14 @@ def ensure_images(client, rows: list) -> None:
             if _file_exists(client, fn):
                 r["image_file"] = fn
                 continue
-            resp = requests.get(r["image_url"], timeout=30, headers={"User-Agent": "Mozilla/5.0 Pardespedia-Bot"})
-            resp.raise_for_status()
-            im = Image.open(io.BytesIO(resp.content)).convert("RGB")
+            if os.path.isfile(r["image_url"]):     # a cover fb_events.py saved
+                with open(r["image_url"], "rb") as f:
+                    content = f.read()
+            else:
+                resp = requests.get(r["image_url"], timeout=30, headers={"User-Agent": "Mozilla/5.0 Pardespedia-Bot"})
+                resp.raise_for_status()
+                content = resp.content
+            im = Image.open(io.BytesIO(content)).convert("RGB")
             w, h = im.size
             nw = min(360, w)
             im = im.resize((nw, int(h * nw / w)), Image.LANCZOS)

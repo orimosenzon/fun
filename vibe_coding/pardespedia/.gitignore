@@ -33,6 +33,7 @@ facebook/drafts/
 fb_weekly_cron.log
 facebook/fb_events.json
 facebook/fb_events.json.tmp
+facebook/covers/
 fb_events_cron.log
 facebook/daily/
 facebook/daily_log.json
