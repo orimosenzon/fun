@@ -1068,7 +1068,7 @@ const JOURNAL_WORD = /^[\w.:/-]{1,80}$/;
 
 app.post('/api/journal', async (c) => {
   const input = await readJson(c);
-  const words = ['mode', 'display', 'from', 'path', 'app', 'note']
+  const words = ['mode', 'display', 'from', 'path', 'app', 'note', 'device']
     .filter((name) => typeof input[name] === 'string' && JOURNAL_WORD.test(input[name]))
     .map((name) => `${name}=${input[name]}`);
   await journal(c, 'open', words.join(' '));

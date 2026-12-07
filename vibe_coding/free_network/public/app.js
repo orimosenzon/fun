@@ -165,7 +165,7 @@ function report(message, stack) {
 
 // Tells the journal that the network was opened here and how, so that a question like "the app
 // did not know me" has an answer. No words of anyone, and the numbers in the path are dropped.
-function reportOpen(note) {
+function reportOpen(note, device) {
   const words = {
     mode: INSTALLED ? (PHONE === 'ios' ? 'home-screen' : 'app') : 'browser',
     display: STANDALONE ? 'standalone' : 'tab',
@@ -173,6 +173,7 @@ function reportOpen(note) {
     path: location.pathname.replace(/\d+/g, 'N'),
     app: APP_VERSION,
     note,
+    device,
   };
   fetch('/api/journal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(words), keepalive: true }).catch(() => {});
 }
@@ -1435,13 +1436,39 @@ const pushUi = () => ({ el, icon, avatar, link, api, tell, toast, report, phone:
 // looked at is taken down. Nothing else does it: a notification from a push stays in the tray
 // until it is swiped away, and the icon of the app keeps its dot, so Ori saw "an alert all the
 // time, and nothing inside" (6/12/2026). `match` gets the path the notification opens.
-async function closeShownNotifications(match = () => true) {
+// What the last taking-down found on this device, for the journal (deviceNote).
+let deviceNotifications = null;
+
+async function closeShownNotifications(match = null) {
   try {
     const registration = await navigator.serviceWorker?.getRegistration();
-    for (const shown of (await registration?.getNotifications()) ?? []) if (match(shown.data?.path ?? '/notices')) shown.close();
+    const shown = (await registration?.getNotifications()) ?? [];
+    let closed = 0;
+    for (const one of shown) {
+      if (match && !match(one.data?.path ?? '/notices')) continue;
+      one.close();
+      closed++;
+    }
+    // The worker is asked as well: it owns them, and on a phone it may reach what the page cannot.
+    if (!match) registration?.active?.postMessage({ type: 'clear' });
+    const left = (await registration?.getNotifications()) ?? [];
+    deviceNotifications = { shown: shown.length, closed, left: left.length, tags: shown.map((one) => one.tag || 'untagged') };
   } catch {
     // No service worker, or a browser without notifications: nothing to take down.
+    deviceNotifications = { error: true };
   }
+}
+
+// A line for the journal about what this device shows on its own: how many notifications it still
+// had when the network opened, how many were taken down, how many stayed, and whether the browser
+// lets the app set the number on its icon. Ori's phone kept a "3" on the icon with nothing new
+// inside (7/12/2026), and from the server it cannot be seen where the number comes from.
+async function deviceNote() {
+  if (!deviceNotifications) await closeShownNotifications(() => false);   // only looks
+  const found = deviceNotifications;
+  if (found.error) return `shown-error:badge-${'setAppBadge' in navigator ? 'api' : 'none'}`;
+  const tags = found.tags.slice(0, 3).map((tag) => tag.replace(/[^\w-]/g, '') || 'untagged').join('/');
+  return `shown-${found.shown}:closed-${found.closed}:left-${found.left}${tags ? ':' + tags : ''}:badge-${'setAppBadge' in navigator ? 'api' : 'none'}`;
 }
 
 // Opening the page is what marks the notices as seen, on every device of the member.
@@ -3269,8 +3296,10 @@ async function start() {
   // A phone that holds a nameless account from an old link is asked too: if Google vouches for
   // a member there, that account opens instead.
   const going = !me?.name && !token && !cameBack && quietGoogle();
-  reportOpen([token ? (linkFailed ? 'link-failed' : 'link') : null, cameBack ? `google:${cameBack}` : null, going ? 'asking-google-quietly' : null,
-    me && !me.name ? 'no-name' : null].filter(Boolean).join('/') || null);
+  const opened = [token ? (linkFailed ? 'link-failed' : 'link') : null, cameBack ? `google:${cameBack}` : null, going ? 'asking-google-quietly' : null,
+    me && !me.name ? 'no-name' : null].filter(Boolean).join('/') || null;
+  // The device is asked a moment after the menu is drawn, which is where stale notifications are taken down.
+  setTimeout(async () => reportOpen(opened, me ? await deviceNote() : null), 1500);
   if (going) return;
   // Opening an old link again is normal: someone already logged in just continues to the site.
   const google = new URLSearchParams(location.search).get('google');
@@ -3291,7 +3320,9 @@ async function start() {
 
 // A phone keeps the page open for days, so the count is refreshed on coming back to it.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && me) pulse().catch(() => {});
+  if (document.hidden || !me) return;
+  // Coming back to the page: the counts again, and when nothing waits, the tray is emptied too.
+  pulse().then(() => { if (me && !(me.unreadMessages + me.notices)) closeShownNotifications(); }).catch(() => {});
 });
 setInterval(() => {
   if (!document.hidden && me) pulse().catch(() => {});

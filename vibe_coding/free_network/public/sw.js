@@ -53,6 +53,15 @@ self.addEventListener('notificationclick', (event) => {
   })());
 });
 
+// The page, when nothing waits any more, asks that whatever this device still shows be taken
+// down. The worker owns the notifications, so it is asked as well as the page trying itself.
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'clear') return;
+  event.waitUntil((async () => {
+    for (const shown of await self.registration.getNotifications()) shown.close();
+  })());
+});
+
 // The browser replaced the address it is reached at: the new one is handed to the server.
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil((async () => {
