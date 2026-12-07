@@ -260,6 +260,8 @@ kbd {
   border-radius: 12px;
   border: 1px solid var(--amber);
 }
+.answer-note { margin: 0; text-align: center; white-space: pre-line; line-height: 1.5; }
+.answer-note-field { margin-top: 10px; }
 
 /* ---------- report ---------- */
 

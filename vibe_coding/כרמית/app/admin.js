@@ -2,7 +2,7 @@
 // Images are shrunk in the browser and kept inside the Firestore documents as data URLs, so no Storage
 // bucket (and no billing) is needed. Routing is by hash: '' = all quizzes, '#pool', '#quiz/<id>', '#bundle/<id>'.
 import { app, db, fs, ADMINS, LEVELS, GENERAL, loadRiddles, loadQuizzes, loadBundles, loadLetters, loadCategories, loadRatings, loadComments, loadVisits, loadGever, sendGever, markOwnDevice, dayKey, primaryAnswer, hasAnswer, DEFAULT_COVER, levelOf, levelLabel,
-  hasHeading, fillHeading, safeUrl } from './fb.js?v=202611301102';
+  hasHeading, fillHeading, safeUrl } from './fb.js?v=202612071527';
 
 const au = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
 const auth = au.getAuth(app);
@@ -166,7 +166,7 @@ $('backup-btn').addEventListener('click', async () => {
   const status = $('backup-status');
   btn.disabled = true;
   try {
-    const { buildBackup } = await import('./backup.js?v=202611301102');
+    const { buildBackup } = await import('./backup.js?v=202612071527');
     const { blob, filename, counts } = await buildBackup((msg) => { status.textContent = msg; });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -2154,6 +2154,7 @@ function openRiddle(r, quiz = null) {
     showPreview($('answer-preview'), answerImage);
     $('question').value = r.question || '';
     $('hint').value = r.hint || '';
+    $('answer-note').value = r.answerNote || '';
     $('ai-image').checked = !!r.aiImage;
     // A slide made here opens with its sentence, so changing the wording or the size is easy.
     if (r.slide?.text) {
@@ -2208,6 +2209,8 @@ $('riddle-form').addEventListener('submit', async (e) => {
     answers,
     primary,
     answerImage: type === 'image' ? answerImage : '',
+    // A few words under the answer picture, for when the picture alone doesn't explain itself.
+    answerNote: type === 'image' ? $('answer-note').value.trim() : '',
     by: auth.currentUser.email,
   };
   const unanswered = hasAnswer(data) ? '' : '. בלי תשובה השחקנים לא יראו אותה';

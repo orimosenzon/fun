@@ -11,7 +11,7 @@
 // (quiz.closing). Links used to name the letters themselves (&b=, &a=, and &m= before that); those are read only
 // for a quiz from before letters were marked in quizzes, so that what Carmit sees in the admin is what is shown.
 import { loadQuiz, loadQuizzes, loadBundle, loadLetter, primaryAnswer, isCorrect, DEFAULT_COVER, levelOf, levelLabel, playerPath, watchAdmin,
-  hasHeading, fillHeading, safeUrl, saveRating, saveComment, saveVisit, isOwnDevice, randomId } from './fb.js?v=202611301102';
+  hasHeading, fillHeading, safeUrl, saveRating, saveComment, saveVisit, isOwnDevice, randomId } from './fb.js?v=202612071527';
 
 const $ = (id) => document.getElementById(id);
 const startScreen = $('start-screen');
@@ -29,6 +29,7 @@ const hintBtn = $('hint-btn');
 const answerInput = $('answer-input');
 const submitBtn = $('submit-btn');
 const answerImage = $('answer-image');
+const answerNote = $('answer-note');
 const selfCheck = $('self-check');
 const feedback = $('feedback');
 const nextBtn = $('next-btn');
@@ -208,6 +209,7 @@ function showRiddle() {
   submitBtn.innerHTML = isImageAnswer(r) ? 'הצגת התשובה' : 'בדיקה <kbd>↵</kbd>';
   answerImage.classList.add('hidden');
   answerImage.removeAttribute('src');
+  answerNote.classList.add('hidden');
   selfCheck.classList.add('hidden');
   feedback.textContent = '';
   feedback.className = 'feedback hidden';
@@ -226,8 +228,7 @@ function showRiddle() {
     if (hintUsed) useHint();
     answered = true;
     if (isImageAnswer(r)) {
-      answerImage.src = r.answerImage;
-      answerImage.classList.remove('hidden');
+      showImageAnswer(r);
     } else {
       answerInput.value = done.userAnswer;
     }
@@ -248,14 +249,21 @@ function useHint() {
   hintBox.classList.remove('hidden');
 }
 
+// The answer picture, with Carmit's few words of explanation under it when she wrote some.
+function showImageAnswer(r) {
+  answerImage.src = r.answerImage;
+  answerImage.classList.remove('hidden');
+  answerNote.textContent = r.answerNote || '';
+  answerNote.classList.toggle('hidden', !r.answerNote);
+}
+
 function submitAnswer() {
   if (answered) return;
   const r = riddle();
   if (isImageAnswer(r)) {
     answered = true;
     submitBtn.disabled = true;
-    answerImage.src = r.answerImage;
-    answerImage.classList.remove('hidden');
+    showImageAnswer(r);
     selfCheck.classList.remove('hidden');
     // The answer is in view now: the player grades themselves before moving on.
     prevBtn.disabled = true;
