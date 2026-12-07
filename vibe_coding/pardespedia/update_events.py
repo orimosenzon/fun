@@ -908,7 +908,7 @@ def _same_event(a, b) -> bool:
         return False
     ta, tb = _clock_times(a["time"]), _clock_times(b["time"])
     if ta and tb and not (ta & tb):        # no shared showing -> different events
-        return _retimed_listing(a, b)
+        return _retimed_listing(a, b) or _facebook_relisting(a, b)
     na, nb = norm(a["name"]), norm(b["name"])
     if bool(na and nb) and (na in nb or nb in na):
         return True
@@ -974,6 +974,45 @@ def _retimed_listing(a, b) -> bool:
     if _source_of(a) == _source_of(b) or not _same_venue(a, b):
         return False
     return len(_title_words(a["name"]) & _title_words(b["name"])) >= 2
+
+
+# words too common in event titles to tie two listings together
+FB_GENERIC_WORDS = {"מסיבת", "מסיבה", "הופעה", "הופעת", "בהופעה", "מופע", "ערב", "סדנה", "סדנת",
+                    "קונצרט", "פרדס", "כרכור", "בפרדס", "בכרכור", "חנה", "דצמבר", "ינואר",
+                    "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר",
+                    "אוקטובר", "נובמבר", "party", "live", "night", "with", "pardes", "hana"}
+
+
+def _place_words(s: str) -> set:
+    return {w for w in _title_words(s) if len(w) >= 4} - {"רחוב", "פרדס", "כרכור", "karkur",
+                                                          "israel", "ישראל"}
+
+
+def _minutes(t: str):
+    m = re.match(r"(\d{1,2}):(\d{2})", t or "")
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def _facebook_relisting(a, b) -> bool:
+    """A Facebook event that repeats a listing from another source.
+
+    Facebook events carry the organiser's own title and often the setup hour:
+    "שיקשוק דצמבר" at 07:00 on Facebook was "שיקשוק קהילתי" at 08:00 on the
+    hub (11/12/2026), and the board showed the market twice. So, for a
+    Facebook row against a row from another source, on the same day: a
+    distinctive title word in common, and either a street/venue word in
+    common or start times at most two hours apart."""
+    fa, fb = _source_of(a) == "fb", _source_of(b) == "fb"
+    if fa == fb:
+        return False
+    shared = {w for w in _title_words(a["name"]) & _title_words(b["name"])
+              if len(w) >= 4 and w not in FB_GENERIC_WORDS}
+    if not shared:
+        return False
+    if _place_words(a["venue"]) & _place_words(b["venue"]):
+        return True
+    ma, mb = _minutes(a["time"]), _minutes(b["time"])
+    return ma is not None and mb is not None and abs(ma - mb) <= 120
 
 
 def merge_showtimes(rows: list) -> list:
@@ -1112,6 +1151,13 @@ def collect(start: dt.date, end: dt.date) -> list:
             deduped.append(r)
         elif r["key"].startswith("man-") and not deduped[dup]["key"].startswith("man-"):
             deduped[dup] = r  # the manual entry carries curated details + wiki link
+        elif deduped[dup]["key"].startswith("fb-") and not r["key"].startswith("fb-"):
+            # Facebook is the last resort: an earlier-hour Facebook copy sorted
+            # first, but the other source's title and hour are the better ones
+            for f in ("image_url", "image_file"):
+                if not r.get(f) and deduped[dup].get(f):
+                    r[f] = deduped[dup][f]
+            deduped[dup] = r
         else:
             # the kept listing wins, but a field it left blank (the hub's
             # venue-less jazz jam) is taken from the duplicate, so the card
