@@ -34,3 +34,6 @@ fb_weekly_cron.log
 facebook/fb_events.json
 facebook/fb_events.json.tmp
 fb_events_cron.log
+facebook/daily/
+facebook/daily_log.json
+fb_daily_cron.log
