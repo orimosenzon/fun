@@ -42,10 +42,68 @@ def load_credentials():
         return json.load(f)
 
 
+class PatientSession(requests.Session):
+    """A session that waits out the host's bot wall instead of failing.
+
+    On 7/12/2026 from about 23:00 the host (GreenGeeks, shared hosting)
+    answered every request for two and a half hours with an HTML page,
+    "One moment, please... Please wait while your request is being
+    verified", status 200. Every script that expected JSON crashed with
+    JSONDecodeError. Now such an answer (or a 429/503) is retried with a
+    growing pause, up to PARDESPEDIA_MAX_WAIT seconds in all (default 90
+    minutes; the hourly talk-page job sets less, so runs do not pile up).
+
+    Writes (POST) are also spaced at least WRITE_GAP seconds apart: long
+    batches of edits may be what lit the wall in the first place."""
+
+    WRITE_GAP = 2.0
+
+    def __init__(self):
+        super().__init__()
+        self._last_write = 0.0
+        self.max_wait = float(os.environ.get("PARDESPEDIA_MAX_WAIT", 90 * 60))
+
+    @staticmethod
+    def blocked(r) -> bool:
+        if r.status_code in (429, 503):
+            return True
+        if "pardespedia.info" not in r.url or "text/html" not in r.headers.get("content-type", ""):
+            return False
+        head = r.text[:3000]
+        return "One moment, please" in head or "request is being verified" in head
+
+    def request(self, method, url, *args, **kwargs):
+        import time
+        waited, pause = 0.0, 60.0
+        while True:
+            if method.upper() == "POST":
+                gap = self.WRITE_GAP - (time.time() - self._last_write)
+                if gap > 0:
+                    time.sleep(gap)
+                self._last_write = time.time()
+            r = super().request(method, url, *args, **kwargs)
+            if not self.blocked(r):
+                return r
+            if waited >= self.max_wait:
+                print(f"  wiki: host still blocking after {waited / 60:.0f} min, giving up",
+                      file=sys.stderr)
+                return r
+            print(f"  wiki: host bot wall (status {r.status_code}), waiting {pause / 60:.0f} min",
+                  file=sys.stderr)
+            time.sleep(pause)
+            waited += pause
+            pause = min(pause * 2, 15 * 60)
+            # a file upload sends a stream that the first try consumed
+            for f in (kwargs.get("files") or {}).values():
+                fobj = f[1] if isinstance(f, tuple) else f
+                if hasattr(fobj, "seek"):
+                    fobj.seek(0)
+
+
 class WikiClient:
     def __init__(self):
-        self.session = requests.Session()
-        self.session.headers.update({"User-Agent": "Pardespedia-Bot/1.0 (orimosenzon@gmail.com)"})
+        self.session = PatientSession()
+        self.session.headers.update({"User-Agent": "Pardespedia-Bot/1.0 (+https://pardespedia.info)"})
         self.logged_in = False
 
     def login(self):

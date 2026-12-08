@@ -36,6 +36,7 @@ import time
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
 API = "https://pardespedia.info/api.php"
 LOG = os.path.join(HERE, "daily_log.json")
 WORK = os.path.join(HERE, "daily")
@@ -67,8 +68,8 @@ EXCLUDE_TITLE = re.compile(r"^(רשימת|עמוד ראשי|ארכיון|תמל�
 
 
 def _session():
-    import requests
-    s = requests.Session()
+    from wiki_client import PatientSession   # waits out the host's bot wall
+    s = PatientSession()
     s.headers["User-Agent"] = "pardespedia-bot"
     return s
 

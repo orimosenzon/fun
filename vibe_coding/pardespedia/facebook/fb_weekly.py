@@ -43,8 +43,8 @@ def section_title(date):
 
 
 def _session():
-    import requests
-    s = requests.Session()
+    from wiki_client import PatientSession   # waits out the host's bot wall
+    s = PatientSession()
     s.headers["User-Agent"] = "pardespedia-bot"
     return s
 

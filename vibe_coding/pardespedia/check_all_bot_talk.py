@@ -22,10 +22,16 @@ Usage:
 import argparse
 import sys
 
-import requests
+import os
 
-API = "https://pardespedia.info/api.php"
-H = {"User-Agent": "Pardespedia-Bot/1.0 (orimosenzon@gmail.com)"}
+from wiki_client import PatientSession
+
+# the hourly job must not wait past its next run: 40 minutes at most
+os.environ.setdefault("PARDESPEDIA_MAX_WAIT", str(40 * 60))
+requests = PatientSession()   # waits out the host's bot wall; same .get() as the module
+
+API ="https://pardespedia.info/api.php"
+H = {"User-Agent": "Pardespedia-Bot/1.0 (+https://pardespedia.info)"}
 BOT_NAME = "אורי מוסנזון בוט"
 USER_TALK_NS = 3
 
