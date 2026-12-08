@@ -4269,6 +4269,20 @@ body.arranging .menu, body.asking-plan .menu, body.flying .menu { display: none;
 .menu-item small { display: block; font-size: 12px; color: var(--muted); }
 .menu-ic { flex: none; width: 24px; text-align: center; font-size: 17px; }
 
+/* Source link, licence badge and author at the foot of the menu. `direction`
+   is pinned so the three sit in the same order as on hanadiv and letras. */
+.site-footer {
+  display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 8px; padding: 12px 0 2px; border-top: 1px solid var(--line);
+  direction: ltr; opacity: .6; transition: opacity .25s;
+}
+.site-footer:hover, .site-footer:focus-within { opacity: 1; }
+.site-footer a { text-decoration: none; display: flex; align-items: center; }
+.site-footer svg { width: auto; height: 22px; }
+.footer-credit { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; direction: rtl; }
+.footer-credit img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+.footer-sep { color: var(--muted); }
+
 @media (min-width: 860px) {
   .topbar, .menu { inset-inline-start: calc(var(--panel-w) + 12px); }
   .topbar { max-width: calc(100vw - var(--panel-w) - 80px); }

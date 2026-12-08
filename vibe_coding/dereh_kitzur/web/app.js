@@ -1,5 +1,16 @@
 /* דרך קיצור - trail browser for the walking shortcuts of Pardes Hanna-Karkur.
  *
+ * Copyright (C) 2026 Ori Mosenzon
+ *
+ * This program is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version. It is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+ * Public License (the LICENSE file one folder up) for more details. The
+ * notice covers every file of this project, not only this one.
+ *
  * Data arrives as layers (see layers.js): the initiative's own trails from
  * data/trails.json, the moshava's cycling-network plan from data/layers.json,
  * and whatever the visitor has recorded themselves, held by draft.js.
