@@ -186,7 +186,7 @@ async function answerOri(member, shown, memory) {
     resumed = Boolean(readFileSync(ORI_SESSION, 'utf8').trim());
   } catch {}
   const fresh = resumed ? shown.filter((message) => !message.mine && message.id > known) : shown.slice(-CONTEXT_MESSAGES);
-  const lines = await Promise.all(fresh.map(async (message) => `${message.mine ? 'בוטי' : 'אורי'}: ${message.body}${message.image ? await attached(message) : ''}`));
+  const lines = await Promise.all(fresh.map(async (message) => `${message.mine ? 'בוטי' : 'אורי'}: ${message.body ?? ''}${message.image ? await attached(message) : ''}`));
   const still = setTimeout(() => call('POST', `/messages/${member.id}`, { body: STILL_WORDS }).catch(() => {}), STILL_MS);
   let said;
   let how = 'answered with every tool';
@@ -230,7 +230,7 @@ async function answer() {
       continue;
     }
     const lines = shown.slice(-CONTEXT_MESSAGES).map((message) => {
-      const words = `${message.body.slice(0, MESSAGE_CHARS)}${message.image ? ' [תמונה, שאינך רואה]' : ''}`;
+      const words = `${(message.body ?? '').slice(0, MESSAGE_CHARS)}${message.image ? ' [תמונה, שאינך רואה]' : ''}`;
       return message.mine ? `<בוטי>${words}</בוטי>` : `<חבר>${words}</חבר>`;
     });
     const said = think(prompt, `השיחה עם ${member.name}, מהישן לחדש. ענה על ההודעה האחרונה.\n<שיחה>\n${lines.join('\n')}\n</שיחה>`);

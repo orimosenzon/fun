@@ -23,7 +23,9 @@ self.addEventListener('push', (event) => {
     // A page that is being looked at tells the news itself, unless the push asks to be shown.
     const shown = MUST_SHOW || !!message.show || !pages.some((page) => page.visibilityState === 'visible' && page.focused);
     for (const page of pages) page.postMessage({ type: 'push', message, shown });
-    if (Number.isInteger(message.count)) await self.navigator.setAppBadge?.(message.count).catch(() => {});
+    // The number on the icon. Not on Android: there it would stay after everything was read
+    // (see badge() in app.js), so there the notifications themselves carry it.
+    if (Number.isInteger(message.count) && !/Android/i.test(self.navigator.userAgent)) await self.navigator.setAppBadge?.(message.count).catch(() => {});
     if (!shown) return;
     await self.registration.showNotification(message.title ?? 'הרשת החופשית', {
       body: message.body ?? 'משהו חדש מחכה לך',

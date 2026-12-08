@@ -1436,6 +1436,19 @@ const pushUi = () => ({ el, icon, avatar, link, api, tell, toast, report, phone:
 // looked at is taken down. Nothing else does it: a notification from a push stays in the tray
 // until it is swiped away, and the icon of the app keeps its dot, so Ori saw "an alert all the
 // time, and nothing inside" (6/12/2026). `match` gets the path the notification opens.
+// The number on the icon of the app. On Android it is left to the notifications: Chrome there
+// writes the number the page gives it, but a request to take it away changed nothing on Ori's
+// phone (a "2" stayed on the icon with an empty tray, 8/12/2026). So on Android the page never
+// writes a number, and only ever asks, in both ways the API has, that it be taken away.
+function badge(count) {
+  if (!('setAppBadge' in navigator)) return;
+  if (count && PHONE !== 'android') navigator.setAppBadge(count).catch(() => {});
+  else {
+    navigator.setAppBadge(0).catch(() => {});
+    navigator.clearAppBadge?.().catch(() => {});
+  }
+}
+
 // What the last taking-down found on this device, for the journal (deviceNote).
 let deviceNotifications = null;
 
@@ -3166,7 +3179,7 @@ function renderNav() {
   getApp?.classList.add('desktop-only');
   if (!me) {
     document.title = TITLE;
-    navigator.clearAppBadge?.().catch(() => {});
+    badge(0);
     nav.replaceChildren(...[why, getApp, link('/login', labelled('user', 'כניסה'))].filter(Boolean));
     markNav();
     return;
@@ -3197,12 +3210,9 @@ function renderNav() {
   // Everything that waits for the member: on the tab of the browser and on the icon of the app.
   const waiting = me.unreadMessages + me.notices;
   document.title = waiting ? `(${waiting}) ${TITLE}` : TITLE;
-  if (waiting) navigator.setAppBadge?.(waiting).catch(() => {});
-  else {
-    // Nothing waits, so whatever the tray still shows is old news.
-    navigator.clearAppBadge?.().catch(() => {});
-    closeShownNotifications();
-  }
+  badge(waiting);
+  // Nothing waits, so whatever the tray still shows is old news.
+  if (!waiting) closeShownNotifications();
   const world = link('/globe', labelled('globe', 'גלובוס'));
   const groups = link('/groups', labelled('group', 'קבוצות'));
   groups.classList.add('desktop-only');
