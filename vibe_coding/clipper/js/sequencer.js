@@ -107,6 +107,8 @@ C.sequencer = (() => {
    *   look:    אפשרויות ל-C.compose.draw (fit, focus, logo, corner, ...)
    *   fades:   דהייה בין חלקים
    *   record:  { mime, bitrate } או null לניגון בלבד
+   *   music:   { el: <audio>, vol } או null. מתנגנת בשקט מתחת לחלקים שמסומנים music,
+   *            ממשיכה מאותו מקום מחלק לחלק (כמו שהקטעים מתחברים), נכנסת ויוצאת בדהייה
    *   onFrame(canvas), onProgress(frac, label)
    * }
    * @returns { done: Promise<Blob|null>, abort() }
@@ -118,6 +120,9 @@ C.sequencer = (() => {
     const W = o.canvas.width, H = o.canvas.height;
     const total = o.parts.reduce((s, p) => s + (p.to - p.from), 0);
     const last = o.parts.length - 1;
+    const mIdx = o.music ? o.parts.flatMap((p, i) => (p.music ? [i] : [])) : [];
+    const mFirst = mIdx[0], mLast = mIdx[mIdx.length - 1];
+    const MFADE = 1.2;   // מוזיקה נכנסת ויוצאת לאט יותר מהדהייה בין חלקים, אחרת זה נשמע כמו קטיעה
     let doneBefore = 0;
     let current = null;
     const stats = [];
@@ -139,8 +144,16 @@ C.sequencer = (() => {
       if (aborted) return;
       drawPart(p, i, p.from);
 
+      const m = p.music && o.music ? o.music.el : null;
+      if (m) {
+        // מחברים לגרף הקול לפני הניגון, אחרת היא נשמעת לרגע ברמקולים ולא נכנסת לקובץ
+        C.audio.gainFor(m).gain.setValueAtTime(0, C.audio.ctx.currentTime);
+        if (i === mFirst) await C.seekTo(m, 0).catch(() => {});
+      }
+
       current = v;
       await v.play();
+      if (m) await m.play().catch((e) => C.log.warn('music play failed', { err: String(e) }));
       // ההקלטה מושהית בין החלקים (seek והפעלה של וידאו חדש לוקחים עשיריות שנייה),
       // כך שהזמן הזה לא נכנס לקובץ בכלל, והמעבר בתוצאה חלק.
       if (rec && rec.state === 'paused') rec.resume();
@@ -159,6 +172,17 @@ C.sequencer = (() => {
       // רשת ביטחון: שעון האודיו מדויק גם כשה-JS מאחר במחשב עמוס, ולכן משתיקים
       // בדיוק בנקודת הסוף. בלי זה נכנס לקובץ קול מאחרי החיתוך.
       g.gain.setValueAtTime(0, now + len + 0.03);
+      if (m) {
+        const mg = C.audio.gainFor(m), vol = o.music.vol;
+        mg.gain.cancelScheduledValues(now);
+        mg.gain.setValueAtTime(i === mFirst ? 0 : vol, now);
+        if (i === mFirst) mg.gain.linearRampToValueAtTime(vol, now + Math.min(MFADE, len / 2));
+        if (i === mLast && len > 2 * MFADE) {
+          mg.gain.setValueAtTime(vol, now + len - MFADE);
+          mg.gain.linearRampToValueAtTime(0, now + len);
+        }
+        mg.gain.setValueAtTime(0, now + len + 0.03);
+      }
 
       const perf = { maxGap: 0, ticks: 0 };
       await new Promise((res) => {
@@ -179,6 +203,7 @@ C.sequencer = (() => {
         tick();
       });
       v.pause();
+      if (m) m.pause();
       if (rec && rec.state === 'recording') rec.pause();
       stats.push({ part: p.label, from: p.from, to: p.to, stoppedAt: v.currentTime, fps: Math.round(perf.ticks / len), maxGapMs: Math.round(perf.maxGap) });
       current = null;
@@ -214,6 +239,7 @@ C.sequencer = (() => {
         }
       } finally {
         if (current) current.pause();
+        o.music?.el.pause();
         if (rec && rec.state !== 'inactive') {
           o.onProgress?.(1, null);
           if (rec.state === 'paused') rec.resume();
@@ -230,7 +256,7 @@ C.sequencer = (() => {
     return {
       done,
       stats,
-      abort() { aborted = true; if (current) current.pause(); },
+      abort() { aborted = true; if (current) current.pause(); o.music?.el.pause(); },
     };
   }
 

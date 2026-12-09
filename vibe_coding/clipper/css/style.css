@@ -374,6 +374,10 @@ body:not(.has-video) .frame-bar { opacity: .45; pointer-events: none; }
 /* ── הסרת קטע מהאמצע ───────────────────────────────────── */
 .cut-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cut-bar .cut-editing { display: none; }
+.music { display: inline-flex; align-items: center; gap: 6px; }
+.music #btnMusic { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music.on #btnMusic { border-color: var(--accent, #6cf); }
+.music #rngMusic { width: 80px; }
 .cut-bar.cutting .cut-editing { display: flex; }
 .cut-bar.cutting .cut-normal { display: none; }
 .cut-bar.cutting { border-color: var(--playhead); background: #2a1519; }

@@ -29,10 +29,12 @@
       use: { intro: true, outro: true, logo: true },   // מה נכנס לסרטון (הקבצים נשארים גם כשלא מסומן)
       tab: 'clips',
       volume: 1, muted: false,
+      musicVol: 0.15,      // מוזיקת רקע: שקטה מספיק כדי שהדיבור יישמע בבירור
     },
     mode: 'idle',        // idle | play | sequence | export
     seq: null,
     scrubbing: false,
+    music: null,         // { blob, name }: השיר שנבחר לסרטון הזה (לא נשמר, בוחרים כל פעם)
     cutEdit: null,       // בזמן שמסמנים קטע להסרה: { clip: [מ, עד] של הקטע עצמו, orig: הקטע שעורכים או null }
   };
   window.__clipper = S;  // לבדיקות אוטומטיות
@@ -506,7 +508,7 @@
     const brandLook = { zoom: 1, px: 0.5, py: 0.5, text: null, captions: null };
     if (useIntro()) parts.push({ video: introV, from: 0, to: introV.duration, logo: S.set.logoAll && logoOn(), look: brandLook, label: t('stageIntro') });
     ranges.forEach(([from, to], k) => parts.push({
-      video: src, from, to, logo: logoOn(), look: frameLook(frame),
+      video: src, from, to, logo: logoOn(), look: frameLook(frame), music: true,
       label: ranges.length > 1 ? `${t('stageMain')} ${k + 1}/${ranges.length}` : t('stageMain'),
     }));
     const ov = useOutro();
@@ -527,7 +529,7 @@
     drawGhost();
     $('btnPlay').textContent = '⏸';
     S.seq = C.sequencer.run({
-      parts, canvas: preview, look: look(), fades: S.set.fades, record: null,
+      parts, canvas: preview, look: look(), fades: S.set.fades, record: null, music: musicOpt(),
       onProgress: (_f, label) => { if (label) $('stageBadge').textContent = label; $('stageBadge').hidden = !label; tl.setPlayhead(src.currentTime); },
     });
     try { await S.seq.done; } catch (e) { console.warn(e); }
@@ -556,7 +558,7 @@
     const t0 = performance.now();
     C.log.info('export start', { W, H, mime: fmt.mime, bitrate, parts: parts.map((p) => `${p.label} ${p.from.toFixed(2)}-${p.to.toFixed(2)}`) });
     const seq = S.seq = C.sequencer.run({
-      parts, canvas: cv, look: look(), fades: S.set.fades,
+      parts, canvas: cv, look: look(), fades: S.set.fades, music: musicOpt(),
       record: { mime: fmt.mime, bitrate },
       onFrame: (c) => pctx.drawImage(c, 0, 0, preview.width, preview.height),
       onProgress: (f, label) => {
@@ -1174,6 +1176,46 @@
   $('btnCapAdd').addEventListener('click', addCaption);
   // אותו כפתור גם מתחת לתצוגה: מי שלא פתח את לשונית הטקסט לא ידע שיש כיתובים
   $('btnCapAddMain').addEventListener('click', addCaption);
+
+  // ── מוזיקת רקע ──────────────────────────────────────────────────────────
+  // השיר מתנגן מתחת לחלקים של ההקלטה בלבד: לפתיחה ולסיום יש קול משלהם.
+  const musicA = $('musicAudio');
+  const musicOpt = () => (S.music && musicA.duration ? { el: musicA, vol: S.set.musicVol } : null);
+  function renderMusic() {
+    const on = !!S.music;
+    $('musicBox').classList.toggle('on', on);
+    $('btnMusic').textContent = on ? t('musicOn', S.music.name.replace(/\.[^.]+$/, '')) : t('musicAdd');
+    $('btnMusic').title = on ? `${S.music.name}\n${t('tipMusic')}` : t('tipMusic');
+    $('rngMusic').hidden = $('btnMusicOff').hidden = !on;
+    $('rngMusic').value = S.set.musicVol;
+  }
+  $('btnMusic').addEventListener('click', () => { $('musicInput').value = ''; $('musicInput').click(); });
+  $('musicInput').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    stopAll();
+    try {
+      if (musicA._url) URL.revokeObjectURL(musicA._url);
+      musicA._url = URL.createObjectURL(f);
+      const ok = C.once(musicA, 'loadedmetadata');
+      musicA.src = musicA._url;
+      await ok;   // קובץ שהדפדפן לא יודע לפתוח לא מגיע לכאן, ונופל ל-catch אחרי ההמתנה
+      S.music = { blob: f, name: f.name };
+      C.log.info('music', { name: f.name, kb: Math.round(f.size / 1024), sec: Math.round(musicA.duration) });
+    } catch (err) {
+      C.log.error('music load failed', { name: f.name, type: f.type, err: String(err) });
+      S.music = null; musicA.removeAttribute('src');
+      toast(t('musicBad'), 6000);
+    }
+    renderMusic();
+  });
+  $('rngMusic').addEventListener('input', (e) => { S.set.musicVol = +e.target.value; saveSettings(); });
+  $('btnMusicOff').addEventListener('click', () => {
+    stopAll();
+    S.music = null; musicA.pause(); musicA.removeAttribute('src');
+    C.log.info('music', { name: null });
+    renderMusic();
+  });
   $('inCapText').addEventListener('input', (e) => { const c = capCur(); if (c) { c.text = e.target.value; capChanged(true); } });
   for (const [id, which] of [['inCapA', 'a'], ['inCapB', 'b']]) {
     const el = $(id);
@@ -1527,7 +1569,7 @@
   $('btnLog').addEventListener('click', () => C.log.download());
   $('btnLang').addEventListener('click', () => {
     C.setLang(C.lang === 'he' ? 'en' : 'he');
-    renderPlatforms(); sizePreview(); renderBrandStatus(); drawPreview(); updateTimes(); renderBatch(); renderStruct(); renderCaps(); renderCuts();
+    renderPlatforms(); sizePreview(); renderBrandStatus(); drawPreview(); updateTimes(); renderBatch(); renderStruct(); renderCaps(); renderCuts(); renderMusic();
   });
 
   // ── אתחול ──────────────────────────────────────────────────────────────
@@ -1541,6 +1583,7 @@
     S.set.captions ||= {};
     S.set.cuts ||= {};
     syncControls();
+    renderMusic();
     setTab(S.set.tab || 'clips');
     renderBatch();
     applyVolume();
