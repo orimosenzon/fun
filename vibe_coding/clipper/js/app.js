@@ -1177,6 +1177,47 @@
   // אותו כפתור גם מתחת לתצוגה: מי שלא פתח את לשונית הטקסט לא ידע שיש כיתובים
   $('btnCapAddMain').addEventListener('click', addCaption);
 
+  // ── כתוביות אוטומטיות (בקשת יורם, אישור אורי 10/12/2026) ─────────────────
+  // Whisper מאזין לקטע שנבחר (או לכל ההקלטה) ומוסיף כיתובים רגילים, שאפשר לתקן
+  // ולעצב כמו כל כיתוב. ריצה חוזרת על אותו קטע מחליפה את הכתוביות האוטומטיות שבו.
+  let subsBusy = false;
+  const subsButtons = () => [$('btnSubs'), $('btnSubsMain')];
+  async function autoSubtitles() {
+    if (!S.file) { toast(t('noVideo')); return; }
+    if (subsBusy) return;
+    const whole = !(S.selOut > S.selIn + 0.5);
+    const from = whole ? 0 : S.selIn, to = whole ? S.dur : S.selOut;
+    if (whole && S.dur > 15 * 60 && !confirm(t('subsLongConfirm', Math.round(S.dur / 60)))) return;
+    stopAll();
+    subsBusy = true;
+    const say = (words) => subsButtons().forEach((b) => { b.textContent = words; b.disabled = true; });
+    try {
+      const model = S.set.subsModel || 'fast';
+      const lines = await C.subtitles.transcribe(S.file, { from, to, model, onProgress: (p) => say(t(`subs_${p.phase}`, p.pct ?? 0)) });
+      const list = caps();
+      for (let i = list.length - 1; i >= 0; i--) if (list[i].auto && list[i].a >= from - 0.01 && list[i].b <= to + 0.01) list.splice(i, 1);
+      const prev = caps()[caps().length - 1] || CAP_DEFAULT;
+      const style = Object.fromEntries(Object.keys(CAP_DEFAULT).map((k) => [k, prev[k] ?? CAP_DEFAULT[k]]));
+      const stamp = Date.now().toString(36);
+      const made = lines.map((l, i) => ({ ...style, x: 0.5, y: placeY('bottom'), id: `${stamp}s${i}`, text: l.text, a: l.a, b: l.b, auto: true }));
+      list.push(...made);
+      capChanged(true);
+      if (made.length) selectCap(made[0].id, true);
+      toast(made.length ? t('subsDone', made.length) : t('subsNone'));
+      C.log.info('subtitles', { from: +from.toFixed(1), to: +to.toFixed(1), model, lines: made.length });
+    } catch (e) {
+      C.log.info('subtitles failed', { error: String(e && e.message || e) });
+      toast(t('subsFailed', String(e && e.message || e).slice(0, 120)));
+    } finally {
+      subsBusy = false;
+      subsButtons().forEach((b) => { b.textContent = t('subsAdd'); b.disabled = false; });
+    }
+  }
+  $('btnSubs').addEventListener('click', autoSubtitles);
+  $('btnSubsMain').addEventListener('click', autoSubtitles);
+  $('selSubsModel').addEventListener('change', () => { S.set.subsModel = $('selSubsModel').value; saveSettings(); });
+  $('selSubsModel').value = S.set.subsModel || 'fast';
+
   // ── מוזיקת רקע ──────────────────────────────────────────────────────────
   // השיר מתנגן מתחת לחלקים של ההקלטה בלבד: לפתיחה ולסיום יש קול משלהם.
   const musicA = $('musicAudio');
