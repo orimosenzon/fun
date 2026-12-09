@@ -3043,6 +3043,8 @@ body.fly-bike .fly-thr.fly-lift { background: rgba(142, 195, 255, .18); }
 }
 .fly-msg.show { opacity: 1; }
 .fly-msg.crash { color: #ff6a5e; }
+.fly-msg.good { color: #ffe27a; text-shadow: 0 0 18px rgba(255, 200, 60, .8), 0 2px 10px rgba(0, 0, 0, .8); }
+.fly-gauge.prey b { color: #ffe27a; }
 @media (max-width: 560px) { .fly-msg { font-size: 19px; } }
 
 /* fable's touch controls, for the bike on a phone. Shown only there: a
@@ -3139,6 +3141,10 @@ body.fly-paused .fly-touch { display: none !important; }
 
 /* One intro per aircraft; the body class picks. */
 body.fly-balloon .fly-intro-card.jet,
+body.fly-hawk .fly-intro-card.jet,
+body:not(.fly-hawk) .fly-intro-card.hawk,
+body.fly-falkor .fly-intro-card.jet,
+body:not(.fly-falkor) .fly-intro-card.falkor,
 body.fly-bike .fly-intro-card.jet,
 body:not(.fly-balloon) .fly-intro-card.balloon,
 body:not(.fly-bike) .fly-intro-card.bike { display: none; }
@@ -3160,6 +3166,10 @@ body:not(.fly-car) .fly-intro-card.car { display: none; }
  * for the weight: the plain rules further down would otherwise win.) */
 @media (max-width: 560px) {
   body.flying .fly-readout { top: calc(86px + env(safe-area-inset-top, 0px)); gap: 14px; }
+  /* The hawk has a fourth gauge, what it has caught, and the row is full. */
+  body.flying.fly-falkor .fly-opt.fly-m3d { inset-inline-end: 14px; }
+  body.flying.fly-hawk .fly-readout { gap: 8px; }
+  body.flying.fly-hawk .fly-gauge b { font-size: 17px; }
   body.flying .fly-thr { top: calc(132px + env(safe-area-inset-top, 0px)); }
 }
 
@@ -3388,6 +3398,18 @@ body.fly-rig3d .fly-compass {
 .fly-cab .cab-off { display: none; }
 .fly-cab.off .cab-off { display: block; }
 .fly-cab.off .cab-on { opacity: .55; }
+/* Two more in the same row, for the balloon and the hawk (9/12/2026): the
+ * birds of prey that keep the balloon company, and the moshava as a model
+ * instead of a photograph. Each is struck through or dimmed when off, and
+ * says in a word under it what is showing now. */
+.fly-opt.fly-birds { inset-inline-end: 244px; }
+.fly-opt.fly-m3d { inset-inline-end: 290px; }
+body.fly-hawk .fly-opt.fly-m3d { inset-inline-end: 244px; }   /* the hawk has no birds button to stand past */
+.fly-opt .opt-off { display: none; }
+.fly-opt.off .opt-off { display: block; }
+.fly-opt.off .opt-on { opacity: .5; }
+.fly-m3d.off svg { opacity: .55; }
+.fly-m3d:not(.off) { background: rgba(27, 94, 32, .78); box-shadow: inset 0 0 0 1px rgba(190, 255, 200, .5); }
 .fly-model:hover { background: rgba(30, 44, 38, .78); }
 .fly-model svg { width: 21px; height: 21px; }
 .fly-model b {
@@ -3397,7 +3419,23 @@ body.fly-rig3d .fly-compass {
 }
 @media (max-width: 560px) {
   body.flying .fly-model { top: calc(58px + env(safe-area-inset-top, 0px)); inset-inline-end: 60px; }
+  /* A line of their own, the third: the second already reaches the gauges. */
+  body.flying .fly-opt.fly-m3d { top: calc(108px + env(safe-area-inset-top, 0px)); inset-inline-end: 14px; }
+  body.flying .fly-opt.fly-birds { top: calc(108px + env(safe-area-inset-top, 0px)); inset-inline-end: 60px; }
 }
+/* The hawk's own body, over the map, and what its sharp sight looks like:
+ * the bird fades out of its own way and the edges of the eye close in. */
+.fly-hawk { transition: opacity .12s linear; }
+body.fly-hawk .fly-basket, body.fly-falkor .fly-basket { display: none !important; }
+body.fly-hawk .fly-burner, body.fly-falkor .fly-burner { display: none; }
+body.fly-hawk .fly-thr, body.fly-falkor .fly-thr { background: rgba(255, 255, 255, .16); }
+body.fly-falkor .fly-opt.fly-m3d { inset-inline-end: 244px; }
+body.fly-hawk-zoom .fly-vig {
+  background: radial-gradient(ellipse at center, transparent 46%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .9) 100%);
+  opacity: 1;
+}
+/* The variometer lights when the air itself is carrying the hawk. */
+.fly-gauge.lift b { color: #b9f58c; text-shadow: 0 0 12px rgba(150, 255, 110, .7); }
 .fly-x:hover, .fly-help:hover, .fly-snd:hover, .fly-look:hover { background: rgba(30, 44, 38, .78); }
 
 /* One icon, two states: the waves when the engine can be heard, a cross when

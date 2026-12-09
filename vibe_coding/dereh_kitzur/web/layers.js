@@ -60,6 +60,7 @@ const Layers = (() => {
   const HANADIV_ID = 'hanadiv';
   const TREES_ID = 'trees';
   const MARKED_ID = 'marked';
+  const DOGS_ID = 'dogparks';
 
   /* The marked trails' key: the four colours of the Israel Trails Committee,
    * each a stripe between two white ones on the ground, and the long trails
@@ -669,7 +670,7 @@ const Layers = (() => {
 
   function init(data) {
     const { trails, network, places, art, shimur, makom, plans, blocks,
-            publicLand, houten, curitiba, hanadiv, canopy, trees, hoods } = data;
+            publicLand, houten, curitiba, hanadiv, canopy, trees, hoods, dogparks } = data;
     setMedia(data.media);
     const prefs = loadPrefs();
     const link = urlPrefs();
@@ -854,6 +855,32 @@ const Layers = (() => {
       linkTitle: 'הדף באתר מקום שמור',
       pinnable: false,                     // no arrange tool for this one yet
       on: isOn(MAKOM_ID, false)
+    });
+
+    // Where a dog may be let off the lead (Ori, 9/12/2026). The pins are the
+    // council's: it keeps a map of its fenced dog parks, eleven of them, and
+    // nobody knows better where it put a fence. The words are pardespedia's,
+    // which describes four of them inside the article of the garden or the
+    // neighbourhood each belongs to, and build_dogparks.py pulls each section
+    // as it stands. The other seven say only that the council lists them,
+    // because that is all anybody has written down. One colour: they are all
+    // the same kind of thing.
+    addPlaceLayer(DOGS_ID, dogparks, {
+      name: 'גינות כלבים',
+      category: 'places',
+      short: 'גינת כלבים',
+      unit: 'גינות',
+      color: '#3949ab',
+      note: 'שטחים מגודרים שבהם אפשר לשחרר כלב מהרצועה. המיקומים מהמפה של '
+        + 'המועצה' + (dogparks && dogparks.map && dogparks.map.asOf
+          ? `, שהמידע בה עדכני ל-${dogparks.map.asOf}` : '')
+        + '. התיאורים, היכן שיש, מהערכים בפרדספדיה.',
+      credit: 'המועצה המקומית · פרדספדיה',
+      sourceName: 'פרדספדיה',
+      sourceLine: 'המיקום ממפת גינות הכלבים של המועצה, התיאור מפרדספדיה',
+      linkTitle: 'הערך בפרדספדיה',
+      pinnable: false,                     // the council's own pins
+      on: isOn(DOGS_ID, false)
     });
 
     // Almost two thousand trees in the moshava's public space, each measured
@@ -3521,7 +3548,7 @@ const Layers = (() => {
     legendIsOpen, setLegendOpen,
     openSheet, closeSheet, render, clearAll, setOnly, onIds,
     TRAILS_ID, SPOTS_ID, HAZARDS_ID, HAZARD_RED, PLACES_ID, PENDING_ID, ART_ID, SHIMUR_ID, MAKOM_ID, PLANS_ID,
-    BLOCKS_ID, HOODS_ID, PARCELS_ID, PUBLIC_ID, LANDUSE_ID, OWNERSHIP_ID, CANOPY_ID, HANADIV_ID, TREES_ID, MARKED_ID, TRIPS_ID, TRIP_GAP_M, DIFFICULTY,
+    BLOCKS_ID, HOODS_ID, PARCELS_ID, PUBLIC_ID, LANDUSE_ID, OWNERSHIP_ID, CANOPY_ID, HANADIV_ID, TREES_ID, MARKED_ID, DOGS_ID, TRIPS_ID, TRIP_GAP_M, DIFFICULTY,
     SOVEV_ID,
     resolveTrip, toTrip, pathLength, metres, isLoop,
     trailHitLayers, turnOn, tripsUsing, setObjections, objectionsNow,

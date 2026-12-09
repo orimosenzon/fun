@@ -345,8 +345,11 @@ const Store = (() => {
     // pardespedia and writes it next to the app, and nothing here edits it.
     // And the neighbourhoods, which build_hoods.py writes off pardespedia's
     // division of the moshava (21/11/2026).
-    const [canopy, trees, hoods] = await Promise.all([
-      bundled('data/canopy.json'), bundled('data/trees.json'), bundled('data/hoods.json')]);
+    // And the dog parks (9/12/2026), which build_dogparks.py writes from the
+    // council's own map of them and pardespedia's descriptions.
+    const [canopy, trees, hoods, dogparks] = await Promise.all([
+      bundled('data/canopy.json'), bundled('data/trees.json'), bundled('data/hoods.json'),
+      bundled('data/dogparks.json')]);
     return {
       trails: absolutise(trails),
       network,
@@ -364,6 +367,7 @@ const Store = (() => {
       canopy,
       trees,
       hoods,
+      dogparks,
       offline: state.offline
     };
   }

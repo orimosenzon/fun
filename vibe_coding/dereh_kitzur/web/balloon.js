@@ -1445,6 +1445,13 @@ const Balloon = (() => {
     /* ----- motion ----- */
     let time = 0;
     let wide = true, fov0 = LENS.VFOV;
+
+    /* The birds of prey that share the air with the balloon, and now and
+     * then its rim (9/12/2026, raptor.js). They live in this scene, under
+     * this light; if that file is not here the balloon flies alone. */
+    const flock = typeof Raptor !== 'undefined'
+      ? Raptor.makeFlock(THREE, { scene, G, cast, wide: () => wide }) : null;
+    if (flock && opts.birds === false) flock.setEnabled(false);
     const state = { burn: 0, flick: 1 };
     const head = { x: 0, y: 0, vx: 0, vy: 0 };   // the head's lag behind the basket, metres
     const lag = { roll: 0, pit: 0 };             // the envelope's lag behind the basket, degrees
@@ -1576,6 +1583,12 @@ const Balloon = (() => {
         (wide ? LENS.YAW : LENS.YAW * 0.3) * (1 - dn) * RAD,
         roll * LENS.ROLL_K * RAD
       );
+
+      // The birds, last: one on the rim looks at where the head now is.
+      if (flock) {
+        if (s.birds !== undefined && flock.isEnabled() !== !!s.birds) flock.setEnabled(s.birds);
+        state.events = flock.update(s, dt, eye);
+      }
     }
 
     function render() { renderer.render(scene, camera); }
@@ -1598,9 +1611,9 @@ const Balloon = (() => {
     return {
       renderer, scene, camera, rig, resize, update, render, alphaAt,
       /** For the tests and the tuning page. */
-      state, LENS, G, sun, fire
+      state, LENS, G, sun, fire, flock
     };
   }
 
-  return { load, ready: () => !!THREE, makeRig, LENS, G };
+  return { load, ready: () => !!THREE, three: () => THREE, makeRig, LENS, G };
 })();

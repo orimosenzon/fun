@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<!-- The luck dragon, for the flight button when he is the aircraft
+     (9/12/2026): a long body in two waves, a dog's head with a hanging ear,
+     a plume at the end of the tail. The same yellow on the same green
+     roundel as the balloon and the F-16. -->
+<path fill="none" stroke="#fdcd01" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M12 66c8-12 16-12 24-2s16 8 22-4 8-22 16-26"/>
+<path fill="none" stroke="#fdcd01" stroke-width="5" stroke-linecap="round" d="M12 66c-3 3-5 7-5 11M12 66c-4 0-7 2-9 5"/>
+<path fill="#fdcd01" d="M66 30c2-7 9-11 16-10 5 1 9 4 13 9l2 4c0 3-3 5-7 5H78c-6 0-10-3-12-8z"/>
+<path fill="#fdcd01" d="M70 22c-4-1-8 1-10 5-2 5 0 11 3 15 3-4 5-9 7-20z"/>
+<circle cx="82" cy="27" r="2.200" fill="#3a2310"/>
+<ellipse cx="95" cy="31" rx="2.400" ry="1.900" fill="#3a2310"/>
+<path fill="none" stroke="#009f67" stroke-width="2" stroke-linecap="round" d="M30 60l3-5M36 64l3-5M50 62l4-4M56 54l4-3M62 44l4-2"/>
+<path fill="#fdcd01" d="M40 68l-2 9h6zM60 54l2 9h-6z"/>
+</svg>

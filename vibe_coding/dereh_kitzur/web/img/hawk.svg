@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<!-- A hawk from above, wings spread, for the flight button when the hawk is
+     the aircraft (9/12/2026). The same yellow on the same green roundel as
+     the balloon and the F-16. The primaries stand apart at the wing tips,
+     which is the one thing that says bird of prey at this size, and the
+     tail is banded and closed, as a sparrowhawk carries it in a glide. -->
+<path fill="#fdcd01" d="M50 30c5-3 12-5 20-5 10 0 18 2 27 7l-6 1.500 6 3.500-7 .500 5 4.500-7.500-.500 3 5-8-2c-6 3.500-14 5.500-24 5l-2.500 5 4.500 23h-21l4.500-23-2.500-5c-10 .500-18-1.500-24-5l-8 2 3-5-7.500.500 5-4.500-7-.500 6-3.500-6-1.500c9-5 17-7 27-7 8 0 15 2 20 5z"/>
+<path fill="#fdcd01" d="M44 22c0-6 3-10 6-10s6 4 6 10c0 4-2 7-4 8.500l-2 3.500-2-3.500C46 29 44 26 44 22z"/>
+<path fill="#3a2310" d="M48.500 12.500L50 8l1.500 4.500z"/>
+<path fill="none" stroke="#009f67" stroke-width="2.600" stroke-linecap="round" d="M43 66h14M42 72h16M41 78h18"/>
+<circle cx="47" cy="19" r="1.300" fill="#3a2310"/><circle cx="53" cy="19" r="1.300" fill="#3a2310"/>
+</svg>

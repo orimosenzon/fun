@@ -1,0 +1,123 @@
+<!doctype html>
+<!-- The birds of raptor.js on their own, for looking at them without flying.
+     Serve the project folder and open
+       tests/raptor_rig.html?kind=buzzard          six views of one bird
+       tests/raptor_rig.html?hawk=1&flap=1&bank=20 the camera on the hawk's back
+     kind: hawk, kestrel, buzzard, kite, eagle. For the flown bird: flap 0..1,
+     stoop 0..1, bank, roll and turn, load in g, look -1..1, perched=1,
+     strike 0..1, carry=1, t = seconds to run before the picture is held. -->
+<html lang="he">
+<head>
+<meta charset="utf-8">
+<title>raptor rig</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #7fa6cf; }
+  #bg { position: fixed; inset: 0; background: center / cover no-repeat; }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<canvas id="c"></canvas>
+<script src="../web/balloon.js"></script>
+<script src="../web/raptor.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? +q.get(k) : d);
+window.__ready = false;
+Balloon.load().then(() => {
+  const THREE = Balloon.three();
+  const canvas = document.getElementById('c');
+  if (q.get('hawk')) {
+    document.getElementById('bg').style.backgroundImage = `url(${q.get('bg') || 'fixtures/balloon_backdrop.jpg'})`;
+    for (const k of Object.keys(Raptor.HAWK_LENS)) {
+      if (q.has(k)) Raptor.HAWK_LENS[k] = q.get(k).includes(',') ? q.get(k).split(',').map(Number) : +q.get(k);
+    }
+    const rig = Raptor.makeHawkRig(THREE, canvas, { species: q.get('kind') || 'eagle' });
+    window.rig = rig;
+    const fit = () => rig.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 1.5));
+    addEventListener('resize', fit);
+    fit();
+    const s = { flap: num('flap', 0), stoop: num('stoop', 0), bank: num('bank', 0), bankRate: num('bankRate', 0),
+      turn: num('turn', 0), speed: num('speed', 13), bearing: num('bearing', 60), look: num('look', 0), perched: !!num('perched', 0),
+      roll: num('roll', 0), load: num('load', 1), strike: num('strike', 0), carry: !!num('carry', 0) };
+    const hold = num('t', 0);
+    let last = performance.now(), run = 0;
+    for (let i = 0; i < 90; i++) rig.update(s, 1 / 60);
+    const frame = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (!hold || run < hold) { run += dt; rig.update(s, dt); }
+      rig.render();
+      if (!window.__ready && (!hold || run >= hold)) window.__ready = true;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    return;
+  }
+
+  // One bird, six times: gliding from above and from below, mid-beat from
+  // the side, on a perch from the front and from the side, and stooping.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setClearColor(0x000000, 0);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.setScissorTest(true);
+  const kind = q.get('kind') || 'hawk';
+  const VIEWS = [
+    { name: 'glide, from above', az: 25, el: 55, set(p, sp) { p.tail = 0.5; } },
+    { name: 'glide, from below', az: 200, el: -60, set(p, sp) { p.tail = 0.7; p.flex = sp.dihedral > 5 ? 0.16 : -0.05; } },
+    { name: 'mid-beat', az: 70, el: 8, set(p, sp, b) { Raptor.beat(b, num('ph', 0.9), 0.62, 0); p.tail = 0.4; } },
+    { name: 'perched, front', az: 0, el: 4, perch: true },
+    { name: 'perched, side', az: 110, el: 6, perch: true, set(p) { p.headYaw = 0.9; } },
+    { name: 'stoop', az: 60, el: 25, set(p) { p.tuck = 0.92; p.tail = 0.05; } }
+  ];
+  // ?face=1: the last cell is the head, close, three-quarters on.
+  if (q.get('face')) VIEWS[5] = { name: 'face', az: 35, el: 6, perch: true, close: 0.33, cy: 0.82 };
+  const cells = VIEWS.map((v) => {
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xb4c8ea, 0x8a7a5e, 1.25));
+    const sun = new THREE.DirectionalLight(0xffdcb0, 3.6);
+    sun.position.set(3, 2.2, 1.5);
+    scene.add(sun);
+    const bird = Raptor.makeBird(THREE, kind, { seed: 11 });
+    const p = bird.pose;
+    if (v.perch) {
+      p.fold = 1; p.stand = 1.0; p.legs = 1; p.tail = 0.05;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 1.2, 16),
+        new THREE.MeshStandardMaterial({ color: 0x5a3a24, roughness: 0.7 }));
+      rim.rotation.z = Math.PI / 2;
+      rim.position.y = -0.058;
+      scene.add(rim);
+    }
+    if (v.set) v.set(p, bird.sp, bird);
+    bird.apply();
+    scene.add(bird.root);
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
+    const d = (v.perch ? 2.2 : 2.4) * Math.max(bird.S * 0.75, bird.L * 1.4) * num('dist', 1) * (v.close || 1);
+    const az = v.az * Math.PI / 180, el = v.el * Math.PI / 180;
+    const cy = v.perch ? bird.L * (v.cy || 0.45) : 0.03;
+    camera.position.set(Math.sin(az) * Math.cos(el) * d, cy + Math.sin(el) * d, -Math.cos(az) * Math.cos(el) * d);
+    camera.lookAt(0, cy, 0);
+    return { scene, camera };
+  });
+  window.birdCells = cells;
+  const draw = () => {
+    const W = canvas.width, H = canvas.height, cw = W / 3, ch = H / 2;
+    cells.forEach((c, i) => {
+      const x = (i % 3) * cw, y = (1 - Math.floor(i / 3)) * ch;
+      renderer.setViewport(x, y, cw, ch);
+      renderer.setScissor(x, y, cw, ch);
+      c.camera.aspect = cw / ch;
+      c.camera.updateProjectionMatrix();
+      renderer.render(c.scene, c.camera);
+    });
+    window.__ready = true;
+  };
+  draw();
+  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); draw(); });
+}).catch((e) => { document.title = 'failed: ' + e; console.error(e); });
+</script>
+</body>
+</html>

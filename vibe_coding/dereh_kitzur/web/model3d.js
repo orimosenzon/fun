@@ -142,8 +142,8 @@ const Model3D = (() => {
         const ring = unpack(row, 3, b.origin, b.q);
         if (ring.length < 3) continue;
         ring.push(ring[0]);
-        index.add(ring);
         const h = row[0];
+        index.add(ring, h);
         // `r` is the roof's colour, drawn by a second layer over the same
         // footprints (see attach).
         houses.push({ type: 'Feature',
@@ -206,13 +206,13 @@ const Model3D = (() => {
     const LAT0 = 32.4735, KX = M_LAT * Math.cos(LAT0 * RAD);
     const local = (lng, lat) => [(lng - 34.9765) * KX, (lat - LAT0) * M_LAT];
     const key = (i, j) => i * 100003 + j;
-    function add(ring) {
+    function add(ring, h) {
       const pts = ring.map(([lng, lat]) => local(lng, lat));
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const [x, y] of pts) {
         x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
       }
-      const poly = { pts, x0, y0, x1, y1 };
+      const poly = { pts, x0, y0, x1, y1, h: h || 0 };
       for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) {
         for (let j = Math.floor(y0 / CELL); j <= Math.floor(y1 / CELL); j++) {
           const k = key(i, j);
@@ -825,6 +825,14 @@ const Model3D = (() => {
     attach, detach, load,
     isActive: () => active,
     inStreet: () => !!street,
+    /** How high the roof is at a point, metres, or 0 on open ground. Only
+     *  once the model has loaded; before that everything is open ground.
+     *  The flight's hawk asks, to land on a roof and not inside a house. */
+    heightAt(lng, lat) {
+      if (!data) return 0;
+      const b = index.at(lng, lat);
+      return b ? b.h + 0.4 : 0;
+    },
     enterStreet, leaveStreet,
     // for the browser tests
     _state: () => street && { ...street, back: undefined },

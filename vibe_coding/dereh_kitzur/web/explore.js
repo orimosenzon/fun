@@ -52,6 +52,16 @@
  * core (car_rig.js, car_core.js). To this file it is a third bike - the
  * same rig, the same hands, the same chase camera - and its second view is
  * the driver's seat.
+ *
+ * Since 9/12/2026 there is a sixth, and it is not a machine: a sparrowhawk
+ * (raptor.js draws it, `hawkControls` flies it). It takes the balloon's
+ * picture - the map through the long lens, banked in CSS - and a flight of
+ * its own: it glides and sinks, beats to climb and tires of beating, folds
+ * its wings and stoops, rides the warm air where there is some, and lands
+ * on whatever is under it. The same day the balloon got company: birds of
+ * prey that circle it and sit on its rim, and the choice, for both of the
+ * quiet aircraft, to fly over the moshava as a model (model3d.js) and not
+ * only as a photograph.
  */
 'use strict';
 
@@ -244,6 +254,120 @@ const Explore = (() => {
     MSG_MS: 2400           // how long a message stays on the screen
   };
 
+  /* ---------- the hawk ----------
+   *
+   * The second version (9/12/2026, the same day as the first). The first was
+   * a sparrowhawk, the bird the word נץ names, and Ori's verdict on flying it
+   * was "almost a hummingbird": small wings beating fast is not what anybody
+   * means by being a hawk. What was wanted was to soar, on big wings, and to
+   * stoop on prey. So it is Bonelli's eagle now, עיט ניצי, and its numbers
+   * are a soaring eagle's. It glides at 47 km/h losing seventy centimetres a
+   * second, one metre down for eighteen along, which from a hundred and
+   * fifty metres is the whole moshava without a beat. It beats twice a
+   * second, deep and slow, and would rather not: a big bird climbs on rising
+   * air, and the wings tire in twenty seconds.
+   *
+   * It turns by banking, slowly into the bank and slowly out, and the turn
+   * is the bank's: g times the tangent of the bank over the speed. Speed and
+   * height are one account: what the stoop buys is spent on the way back up.
+   *
+   * The rising air is the one invention. Real thermals stand where the
+   * ground is warmest; these are sown on a grid, fixed for the flight. They
+   * are found the way a soaring bird finds them, by the eye and by the
+   * feel: a faint shimmer on the ground under each, and the variometer.
+   *
+   * And there is something to hunt. Hares, partridges and pigeons are out in
+   * the open ground around you, too small to see from soaring height with
+   * the whole eye. Z, or the right button, is the fovea: the field of view
+   * closes to a third, and what moves down there glints. Then ↓ folds the
+   * wings. In the stoop you fall along your own line of sight, so the middle
+   * of the screen is where you will arrive, and the mouse puts it on the
+   * prey. Arrive on it and it is caught, and a meal is strength in the
+   * wings; miss, and the eagle pulls out by itself a wing's length over the
+   * ground, with all that speed to turn back into height. Loiter low over
+   * prey instead of stooping, and it sees you and is gone. */
+  const HAWK = {
+    ALT_MIN: 2.2,          // metres of eye over open ground at the lowest: skimming
+    ALT_START: 150,
+    ALT_MAX: 1200,
+    PITCH_LOW: 82,         // skimming: nearly all horizon
+    PITCH_HIGH: 70,        // high: more of the ground
+    PITCH_SURVEY: 500,     // the height by which the view has tilted all the way down
+    PITCH_MIN: 16,
+    PITCH_MAX: 84,
+    V_GLIDE: 13,           // m/s
+    V_FLAP: 17,
+    V_STOOP: 46,           // 165 km/h; a Bonelli's eagle has been clocked faster
+    SINK: 0.7,             // m/s lost in a level glide
+    CLIMB: 2.3,            // m/s gained beating
+    ZOOM_K: 0.5,           // share of the speed above the glide's that turns back into climb, per second
+    BANK_MAX: 50,          // degrees
+    BANK_T: 0.6,           // seconds for the bank to follow the stick: a big bird rolls with weight
+    CAM_BANK: 0.6,         // the share of the bank the picture takes; the rest is seen on the bird
+    TIRE: 20,              // seconds of beating that empty the wings
+    REST: 12,              // and of gliding that fill them again
+    LOOK_UP: 5,            // degrees the eyes lift with the cursor above the middle
+    LOOK_DOWN: 24,         // and drop with it below
+    STOOP_LOOK: 34,        // in a stoop you look where you are falling
+    ZOOM_FOV: 11,          // degrees: the fovea, against VFOV for the whole eye
+    ZOOM_T: 0.22,
+    THERMAL: 3.6,          // m/s, the strongest lift
+    CELL: 300,             // metres between the places a thermal may stand
+    PULL_OUT: 3.2,         // metres over the ground at which a stoop that has not struck is pulled out of
+    STRIKE_R: 9,           // metres from the prey that still count as on it
+    PREY: 6,               // how many are out there at a time
+    PREY_NEAR: 220,        // metres: they are put down between this
+    PREY_FAR: 750,         // and this from you
+    PREY_GONE: 1300,       // and forgotten past this
+    ALARM_R: 55,           // metres: prey sees a bird this near,
+    ALARM_H: 45,           // this low,
+    ALARM_V: 22,           // and slower than this (m/s); a stoop arrives before it is seen
+    PERCH: 0.5,            // metres from the feet to the eye, standing
+    LAUNCH: 1.6,           // seconds of beating done for you after take-off
+    ZOOM_MAX: 24
+  };
+
+  /* ---------- the luck dragon ----------
+   *
+   * Falkor, of The NeverEnding Story (Ori, 9/12/2026; falkor.js draws him).
+   * He does not fly by any rule an aircraft knows. He has no wings and no
+   * engine and nothing to stall: he swims, and where his head goes the
+   * thirteen metres of him follow. So the flight is the simplest one here
+   * and has no failure in it. The stick turns his head and lifts or lowers
+   * it, he goes at the pace he likes unless he is asked for more, and he
+   * cannot be flown into anything: a luck dragon is lucky, and the ground
+   * and the roofs slide away under him at the height of a house however
+   * hard he is pointed at them. That is the film's own flight, down a
+   * street at window height with the whole of him rippling behind.
+   *
+   * 80 km/h is his amble and 170 his gallop. He turns as a long animal
+   * turns, wide and unhurried, more tightly when he is slow. */
+  const FALKOR = {
+    ALT_MIN: 6,            // metres over the ground or the roof under him: luck holds him here
+    EASE_H: 30,            // and begins to lift his nose this far above that
+    ALT_START: 110,
+    ALT_MAX: 3000,
+    PITCH_LOW: 82,
+    PITCH_HIGH: 70,
+    PITCH_SURVEY: 700,
+    PITCH_MIN: 44,
+    PITCH_MAX: 84,
+    V_CRUISE: 22,          // m/s
+    V_FAST: 47,
+    ACC: 7,                // m/s² going,
+    DEC: 4,                // and easing back
+    YAW: 30,               // degrees a second with the stick hard over, at the amble
+    BANK_K: 1.25,          // degrees of lean for each degree a second of turn,
+    BANK_MAX: 36,
+    BANK_T: 0.5,
+    CAM_BANK: 0.55,        // the share of the lean the picture takes
+    CLIMB: 34,             // degrees: as steeply as he goes up or down
+    GAMMA_T: 0.55,         // seconds for him to come round to what is asked
+    LOOK_K: 0.6,           // the eyes follow the climb by this share of it
+    LAUNCH: 1.2,
+    ZOOM_MAX: 24
+  };
+
   const REVEAL_K = 5.0;      // reveal radius = altitude * this
   const REVEAL_MIN = 420;
   const REVEAL_MAX = 3000;
@@ -378,7 +502,7 @@ const Explore = (() => {
    * there on the small button for whoever wants it. index.html and its
    * titles start from the same choice. */
   const KEY_CRAFT = 'dk.fly.craft';
-  const CRAFTS = ['balloon', 'jet', 'bike'];   // the bikes and the car are all 'bike': see PICKS
+  const CRAFTS = ['balloon', 'jet', 'bike', 'hawk', 'falkor'];   // the bikes and the car are all 'bike': see PICKS
   let craft = 'balloon';
   try { const c = localStorage.getItem(KEY_CRAFT); if (CRAFTS.includes(c)) craft = c; } catch (_) { /* private mode */ }
 
@@ -427,7 +551,9 @@ const Explore = (() => {
     { id: 'jet', craft: 'jet', name: 'מטוס קרב F-16' },
     { id: 'bike', craft: 'bike', model: 'hog', name: 'אופנוע סילון' },
     { id: 'f5', craft: 'bike', model: 'f5', name: 'אופנוע F-5' },
-    { id: 'car', craft: 'bike', model: 'car', name: 'מכונית מעופפת' }
+    { id: 'car', craft: 'bike', model: 'car', name: 'מכונית מעופפת' },
+    { id: 'hawk', craft: 'hawk', name: 'נץ' },
+    { id: 'falkor', craft: 'falkor', name: 'פאלקור, דרקון המזל' }
   ];
   const pickOf = (c, m) => (c === 'bike' ? (m === 'f5' ? 'f5' : m === 'car' ? 'car' : 'bike') : c);
   const bikeLib = (m = bk.model) => (m === 'f5' ? Bike5 : m === 'car' ? CarFly : Bike);
@@ -471,6 +597,52 @@ const Explore = (() => {
   let bare = false;
   try { bare = localStorage.getItem(KEY_BARE) === '1'; } catch (_) { /* fine */ }
   let elCab = null;
+
+  /* The hawk's flight, and its picture. `v` is its airspeed along its path
+   * and `vz` the part of that which is up; `flap` and `stoop` are eased 0..1,
+   * what the wings are doing; `stamina` is how much beating is left in them. */
+  const hk = {
+    v: 0, vz: 0, flap: 0, stoop: 0, stamina: 1, perched: false, lift: 0,
+    bankRate: 0, turn: 0, t: 0, launch: 0, load: 1,
+    camBank: 0,                      // what the picture is tilted by: a share of the bank
+    zoom: false, zoomK: 0, fov: 0,   // the fovea: asked for, eased 0..1, and the lens it comes to
+    beatWas: false,                  // last frame's beat key, for the jump off a perch
+    stoopLock: false,                // a stoop was pulled out of for you: the key must be let go before the next
+    strike: 0, carry: 0,             // seconds left of the feet thrown forward, and of something held in them
+    caught: 0, missed: 0,            // this flight
+    lands: 0, told: {}               // for the tests, and the hints already given this flight
+  };
+  /* What there is to hunt, and the rising air's places on the ground: both
+   * are drawn by the map, as two small sources of the flight's own. */
+  const prey = { list: [], tick: 0, cell: '', seq: 0 };
+  const PREY_KINDS = [
+    { name: 'ארנבת', a: 'ארנבת', v: 9 }, { name: 'חוגלה', a: 'חוגלה', v: 7 }, { name: 'יונה', a: 'יונה', v: 8 }
+  ];
+  const hr = { rig: null, canvas: null };
+
+  /* The luck dragon's flight, and his picture. `gamma` is the angle he is
+   * climbing at, radians; `view` is where he is seen from, 0 the air behind
+   * him and 1 the rider's seat, and is kept between flights. */
+  const fk = { v: 0, gamma: 0, camBank: 0, boost: 0, boostWas: false, t: 0, launch: 0, view: 0, saved: 0 };
+  const fr = { rig: null, canvas: null };
+
+  /* Two things the quiet aircraft can turn on, both Ori's of 9/12/2026.
+   * The birds are the balloon's company (raptor.js): on unless turned off.
+   * The model is the moshava standing up (model3d.js) under the balloon or
+   * the hawk, in place of the flat photograph: off unless turned on, because
+   * it is three quarters of a megabyte the first time and heavier to draw.
+   * Both are kept between visits, like the sound. */
+  const KEY_BIRDS = 'dk.fly.birds';
+  const KEY_M3D = 'dk.fly.m3d';
+  let birds = true;
+  let m3d = false;
+  try {
+    birds = localStorage.getItem(KEY_BIRDS) !== '0';
+    m3d = localStorage.getItem(KEY_M3D) === '1';
+  } catch (_) { /* fine */ }
+  let elBirds = null, el3d = null, elPrey = null, elPreyG = null;
+  let flyBase = 1;           // the base map this flight is over: 1 the photograph, or the model's
+  let swapping = false;      // between two base maps, mid-flight
 
   let restore = null;        // what to put back on the way out
 
@@ -536,7 +708,7 @@ const Explore = (() => {
   const Engine = (() => {
     const KEY = 'dk.fly.sound';
     let ctx = null, master = null, n = null, bv = null, kv = null;
-    let jetBus = null, balBus = null, bikeBus = null;
+    let jetBus = null, balBus = null, bikeBus = null, hawkBus = null, hv = null;
     let mode = 'jet';
     let muted = false;
     try { muted = localStorage.getItem(KEY) === '0'; } catch (_) { /* private mode */ }
@@ -820,6 +992,110 @@ const Explore = (() => {
       kv.osc.frequency.setTargetAtTime(85 + power * 150 + speed * 1.2, t, 0.15);
     }
 
+    /* The hawk has no engine. What it hears is the air over its own head, a
+     * band of noise that rises and sharpens with speed and is a roar in a
+     * stoop; each downstroke of its wings, a soft thump of pushed air; and
+     * its own voice. */
+    function buildHawk() {
+      hawkBus = gain(1);
+      hawkBus.connect(master);
+      const white = noise(2, false), brown = noise(3, true);
+      const bp = filter('bandpass', 700, 0.7);
+      const g = gain(0);
+      loop(white).connect(bp); bp.connect(g); g.connect(hawkBus);
+      const lp = filter('lowpass', 220, 0.6);
+      const lg = gain(0);
+      loop(brown).connect(lp); lp.connect(lg); lg.connect(hawkBus);
+      hv = { bp, g, lg, brown };
+    }
+
+    /** Every frame of the hawk: its airspeed in m/s. */
+    function setHawk(v) {
+      if (!ctx || muted || !hv) return;
+      const t = ctx.currentTime;
+      const k = clamp((v - 4) / 30, 0, 1);
+      hv.g.gain.setTargetAtTime(0.015 + 0.5 * k * k, t, 0.12);
+      hv.bp.frequency.setTargetAtTime(420 + 1500 * k, t, 0.15);
+      hv.lg.gain.setTargetAtTime(0.03 + 0.3 * k, t, 0.15);
+    }
+
+    /** One downstroke. */
+    function flap() {
+      if (!ctx || muted || !hv || mode !== 'hawk') return;
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = hv.brown;
+      src.playbackRate.value = 1.6;
+      const lp = filter('lowpass', 520, 0.5);
+      const g = gain(0);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.75, t + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+      src.connect(lp); lp.connect(g); g.connect(hawkBus);
+      src.start(t, Math.random() * 2); src.stop(t + 0.2);
+    }
+
+    /** A bird's voice. 'kek' is the chatter of a hawk or a kestrel, a run
+     *  of short sharp notes; 'mew' is the buzzard's and the kite's, one long
+     *  falling whistle, the sound every film puts under an eagle. `vol` sets
+     *  how near it is. Heard whatever is being flown: the balloon's birds
+     *  call too. */
+    function cry(kind = 'kek', vol = 1) {
+      if (!ctx || muted) return;
+      const t0 = ctx.currentTime + 0.02;
+      const out = gain(vol * 0.5);
+      out.connect(master);
+      const note = (t, f0, f1, dur, wob) => {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f0, t);
+        o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+        if (wob) {
+          const l = ctx.createOscillator();
+          l.frequency.value = 27;
+          const lg = gain(f0 * 0.012);
+          l.connect(lg); lg.connect(o.frequency);
+          l.start(t); l.stop(t + dur + 0.05);
+        }
+        const bp = filter('bandpass', (f0 + f1) / 2, 2.2);
+        const g = gain(0);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.5, t + Math.min(0.03, dur * 0.2));
+        g.gain.setValueAtTime(0.5, t + dur * 0.6);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(bp); bp.connect(g); g.connect(out);
+        o.start(t); o.stop(t + dur + 0.05);
+      };
+      if (kind === 'mew') {
+        note(t0, 2350, 1500, 0.85, true);
+      } else {
+        const n = 5 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < n; i++) note(t0 + i * 0.105, 3100 - i * 25, 2500, 0.065, false);
+      }
+    }
+
+    /** Luck, as a sound: a handful of small bells going up, the way a
+     *  music box says that something good has just happened. For the dragon
+     *  when he is asked to go. */
+    function chime() {
+      if (!ctx || muted) return;
+      const t0 = ctx.currentTime + 0.01;
+      const out = gain(0.22);
+      out.connect(master);
+      [1318.5, 1568, 1975.5, 2637, 3136].forEach((f, i) => {
+        const t = t0 + i * 0.07;
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = f;
+        const g = gain(0);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.6, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+        o.connect(g); g.connect(out);
+        o.start(t); o.stop(t + 1);
+      });
+    }
+
     /** Which aircraft the next start() is for. */
     function setMode(m) { mode = m; }
 
@@ -833,6 +1109,9 @@ const Explore = (() => {
       if (mode === 'jet' && !n) buildJet();
       if (mode === 'balloon' && !bv) buildBalloon();
       if (mode === 'bike' && !kv) buildBikeVoice();
+      // The dragon is as quiet as the hawk: the same air over the ears.
+      if ((mode === 'hawk' || mode === 'falkor') && !hv) buildHawk();
+      if (hawkBus) hawkBus.gain.value = mode === 'hawk' || mode === 'falkor' ? 1 : 0;
       if (jetBus) jetBus.gain.value = mode === 'jet' ? 1 : 0;
       if (balBus) balBus.gain.value = mode === 'balloon' ? 1 : 0;
       if (bikeBus) bikeBus.gain.value = mode === 'bike' ? 1 : 0;
@@ -887,7 +1166,7 @@ const Explore = (() => {
       return !muted;
     }
 
-    return { start, stop, set, setBike, pulse, crash, poke, toggle, setMode, ignite, boom, isOn: () => !muted };
+    return { start, stop, set, setBike, setHawk, flap, cry, chime, pulse, crash, poke, toggle, setMode, ignite, boom, isOn: () => !muted };
   })();
 
   /* ---------- geometry ---------- */
@@ -1039,7 +1318,8 @@ const Explore = (() => {
       const s = Math.sin(BIKE.ROLL_MAX * RAD);
       ox = Math.ceil(h * 0.5 * s) + 2;
       oy = Math.ceil(w * 0.5 * s) + 2;
-    } else if (canRoll) {
+    } else if (canRoll || craft === 'hawk' || craft === 'falkor') {
+      // The hawk banks on a phone too: a bird that turns flat is not a bird.
       const d = Math.ceil(Math.hypot(w, h));
       ox = Math.ceil((d - w) / 2);
       oy = Math.ceil((d - h) / 2);
@@ -1063,20 +1343,29 @@ const Explore = (() => {
     if (map.setPixelRatio) map.setPixelRatio(Math.min(devicePixelRatio || 1, PIXEL_CAP));
     map.resize();
 
-    const ch = map.getContainer().clientHeight || (h + 2 * oy);
-    const dist = 0.5 * h / Math.tan(((craft === 'bike' ? BIKE.VFOV : VFOV) / 2) * RAD);
-    // MapLibre caps the field of view at 60 degrees. An ultrawide screen asks
-    // for more and gets a slightly narrower view instead of a broken one;
-    // `focal` is taken from what was actually set, so the geometry stays true.
-    const fov = clamp((2 * Math.atan((0.5 * ch) / dist)) / RAD, 10, 60);
-    setFov(fov);
-    focal = 0.5 / Math.tan((fov / 2) * RAD);
+    setLens(craft === 'bike' ? BIKE.VFOV : craft === 'hawk' && hk.fov ? hk.fov : VFOV);
 
     // The bike's canvas is the window, not the container: the lean is put
     // into its camera rather than into CSS, so it never needs material past
     // the edges, and it is a quarter the pixels of the map's square.
     if (bk.rig) bk.rig.resize(w, h, Math.min(devicePixelRatio || 1, PIXEL_CAP));
     if (br.rig) br.rig.resize(w, h, Math.min(devicePixelRatio || 1, PIXEL_CAP));
+    if (hr.rig) hr.rig.resize(w, h, Math.min(devicePixelRatio || 1, PIXEL_CAP));
+    if (fr.rig) fr.rig.resize(w, h, Math.min(devicePixelRatio || 1, PIXEL_CAP));
+  }
+
+  /** Give the window this vertical field of view. The map's container is
+   *  larger than the window, so what the map is told is wider. */
+  function setLens(vfov) {
+    const h = innerHeight;
+    const ch = map.getContainer().clientHeight || (h + 2 * oy);
+    const dist = 0.5 * h / Math.tan((vfov / 2) * RAD);
+    // MapLibre caps the field of view at 60 degrees. An ultrawide screen asks
+    // for more and gets a slightly narrower view instead of a broken one;
+    // `focal` is taken from what was actually set, so the geometry stays true.
+    const fov = clamp((2 * Math.atan((0.5 * ch) / dist)) / RAD, 10, 60);
+    setFov(fov);
+    focal = 0.5 / Math.tan((fov / 2) * RAD);
   }
 
   /* ---------- the world, precomputed once per flight ----------
@@ -1467,10 +1756,15 @@ const Explore = (() => {
     return Math.sign(v) * Math.pow(s, 1.6);
   }
 
-  const altMin = () => (craft === 'balloon' ? BAL.ALT_MIN : ALT_MIN);
+  const altMin = () => (craft === 'balloon' ? BAL.ALT_MIN : craft === 'hawk' ? HAWK.ALT_MIN : craft === 'falkor' ? FALKOR.ALT_MIN : ALT_MIN);
 
   /** The tilt the altitude asks for, before trim and sway. */
   function basePitch() {
+    if (craft === 'hawk' || craft === 'falkor') {
+      const K = craft === 'hawk' ? HAWK : FALKOR;
+      const th = clamp((alt - K.ALT_MIN) / (K.PITCH_SURVEY - K.ALT_MIN), 0, 1);
+      return lerp(K.PITCH_LOW, K.PITCH_HIGH, Math.sqrt(th));
+    }
     const isBal = craft === 'balloon';
     const lo = isBal ? BAL.PITCH_LOW : PITCH_LOW;
     const hi = isBal ? BAL.PITCH_HIGH : PITCH_HIGH;
@@ -1479,6 +1773,8 @@ const Explore = (() => {
   }
 
   function viewPitch() {
+    if (craft === 'hawk') return clamp(basePitch() + pitchTrim, HAWK.PITCH_MIN, HAWK.PITCH_MAX);
+    if (craft === 'falkor') return clamp(basePitch() + pitchTrim, FALKOR.PITCH_MIN, FALKOR.PITCH_MAX);
     const isBal = craft === 'balloon';
     return clamp(basePitch() + pitchTrim - (isBal ? bal.pit - br.glance * BAL.GLANCE : 0),
                  isBal ? BAL.PITCH_MIN : PITCH_MIN, PITCH_MAX);
@@ -1937,12 +2233,29 @@ const Explore = (() => {
    *  the button's face, and the rig itself, which is made here if this is
    *  the first time in the flight that it has been wanted. */
   function applyBare(make = true) {
+    const isHawk = on && craft === 'hawk';
     const isBal = on && craft === 'balloon';
-    document.body.classList.toggle('fly-bare', isBal && bare);
+    const isFalkor = on && craft === 'falkor';
+    document.body.classList.toggle('fly-bare', (isBal || isHawk || isFalkor) && bare);
     if (elCab) {
       elCab.classList.toggle('off', bare);
+      elCab.classList.toggle('hawk', craft === 'hawk');
       elCab.setAttribute('aria-pressed', bare ? 'true' : 'false');
-      elCab.querySelector('b').textContent = bare ? 'בלי סל' : 'סל';
+      // The hawk has the same button for the same reason: its own head and
+      // wings are in the picture, and sometimes only the ground is wanted.
+      elCab.querySelector('b').textContent = craft === 'hawk' ? (bare ? 'בלי נץ' : 'נץ')
+        : craft === 'falkor' ? (bare ? 'בלי דרקון' : 'דרקון') : (bare ? 'בלי סל' : 'סל');
+      const what = craft === 'hawk' ? 'מבט נקי: בלי הנץ עצמו' : craft === 'falkor' ? 'מבט נקי: בלי פאלקור עצמו' : 'מבט נקי: בלי הסל והמבער';
+      elCab.setAttribute('aria-label', what);
+      elCab.title = `${what} (B)`;
+    }
+    if (isHawk) {
+      if (bare) { if (hr.canvas) hr.canvas.hidden = true; } else if (make) useHawkRig();
+      return;
+    }
+    if (isFalkor) {
+      if (bare) { if (fr.canvas) fr.canvas.hidden = true; } else if (make) useFalkorRig();
+      return;
     }
     if (!isBal) return;
     if (bare) {
@@ -1956,7 +2269,7 @@ const Explore = (() => {
 
   /** B, or the basket button: the clear view on and off. */
   function toggleBare() {
-    if (!on || craft !== 'balloon') return;
+    if (!on || (craft !== 'balloon' && craft !== 'hawk' && craft !== 'falkor')) return;
     bare = !bare;
     try { localStorage.setItem(KEY_BARE, bare ? '1' : '0'); } catch (_) { /* fine */ }
     applyBare();
@@ -1970,10 +2283,523 @@ const Explore = (() => {
     br.rig.update({
       burn, burning: !flying || bal.burning, vent: flying && bal.venting,
       roll: bal.roll, pit: bal.pit, rollV: bal.rollV, pitV: bal.pitV, bearing,
-      look: pitchTrim >= 0 ? pitchTrim / BAL.TRIM_UP : pitchTrim / BAL.TRIM_DOWN
+      look: pitchTrim >= 0 ? pitchTrim / BAL.TRIM_UP : pitchTrim / BAL.TRIM_DOWN,
+      birds
     }, dt);
     br.glance = br.rig.state.glance || 0;
+    // The birds are heard: a buzzard's mew from across the air, the chatter
+    // of a hawk, nearer and louder from the one on the rim.
+    for (const ev of br.rig.state.events || []) {
+      if (ev.what === 'cry') Engine.cry(ev.b.key === 'buzzard' || ev.b.key === 'kite' ? 'mew' : 'kek', 0.35);
+      else if (ev.what === 'land') Engine.cry(ev.b.key === 'buzzard' || ev.b.key === 'kite' ? 'mew' : 'kek', 0.6);
+    }
     br.rig.render();
+  }
+
+  /* ---------- the birds, and the model: two buttons ---------- */
+
+  const canModel = () => craft === 'balloon' || craft === 'hawk' || craft === 'falkor';
+  /** The base map a flight of this aircraft is over. */
+  function wantBase() {
+    if (!m3d || !canModel() || typeof Model3D === 'undefined' || typeof BASEMAPS === 'undefined') return 1;
+    const i = BASEMAPS.findIndex((b) => b.id === '3d');
+    return i < 0 ? 1 : i;
+  }
+
+  function paintOptions() {
+    if (elBirds) {
+      elBirds.hidden = !on || craft !== 'balloon';
+      elBirds.classList.toggle('off', !birds);
+      elBirds.setAttribute('aria-pressed', birds ? 'true' : 'false');
+      elBirds.querySelector('b').textContent = birds ? 'עופות' : 'בלי עופות';
+    }
+    if (el3d) {
+      el3d.hidden = !on || !canModel() || typeof Model3D === 'undefined';
+      el3d.classList.toggle('off', !m3d);
+      el3d.setAttribute('aria-pressed', m3d ? 'true' : 'false');
+      el3d.querySelector('b').textContent = m3d ? 'תלת־ממד' : 'צילום';
+    }
+  }
+
+  /** R, or the bird button: the balloon's company, on and off. */
+  function toggleBirds() {
+    if (!on || craft !== 'balloon') return;
+    birds = !birds;
+    try { localStorage.setItem(KEY_BIRDS, birds ? '1' : '0'); } catch (_) { /* fine */ }
+    paintOptions();
+    say(birds ? 'העופות הדורסים חזרו' : 'בלי עופות דורסים', 1600);
+  }
+
+  /** 3, or the model button: the moshava as a model under you, or as the
+   *  photograph. A change of base map is a change of style, which throws
+   *  away every layer on the map; the flight goes on over it and puts its
+   *  own back when the new style has loaded. */
+  function toggle3d() {
+    if (!on || !canModel() || swapping || typeof Model3D === 'undefined') return;
+    m3d = !m3d;
+    try { localStorage.setItem(KEY_M3D, m3d ? '1' : '0'); } catch (_) { /* fine */ }
+    paintOptions();
+    const next = wantBase();
+    if (next === flyBase) return;
+    swapping = true;
+    flyBase = next;
+    say(m3d ? 'המושבה כמודל תלת־ממדי' : 'חזרה לצילום הלוויין', 2200);
+    map.once('style.load', () => setTimeout(() => {
+      swapping = false;
+      if (!on) return;
+      restore.hidden = hideOverlays();
+      map.setTerrain(null);
+      addLayers();
+      applyView();
+      tick = 0;
+    }, 60));
+    setBasemap(next);
+  }
+
+  /* ---------- the hawk's flight ---------- */
+
+  /** A number in 0..1 from two integers, the same every time. */
+  function cellRand(i, j, k) {
+    let h = (i * 374761393 + j * 668265263 + k * 2147483647) | 0;
+    h = (h ^ (h >>> 13)) * 1274126177 | 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  /** The column of rising air that stands in one cell of the grid, in local
+   *  metres, or null: a little over half the cells have one, somewhere in
+   *  the cell, 70 to 130 metres across. */
+  function thermalCell(i, j) {
+    if (cellRand(i, j, 1) > 0.58) return null;
+    const S = HAWK.CELL;
+    return {
+      x: (i + (cellRand(i, j, 2) - 0.5) * 0.7) * S,
+      y: (j + (cellRand(i, j, 3) - 0.5) * 0.7) * S,
+      r: 70 + 60 * cellRand(i, j, 4),
+      k: 0.55 + 0.45 * cellRand(i, j, 5)
+    };
+  }
+
+  /** The rising air at a place and a height, m/s: strongest in the middle
+   *  of a column, beginning above the roofs and thinning out towards the
+   *  top of what an eagle uses. */
+  function thermal(lat, lng, h) {
+    const [x, y] = toLocal(lat, lng);
+    const ci = Math.round(x / HAWK.CELL), cj = Math.round(y / HAWK.CELL);
+    let best = 0;
+    for (let i = ci - 1; i <= ci + 1; i++) {
+      for (let j = cj - 1; j <= cj + 1; j++) {
+        const c = thermalCell(i, j);
+        if (!c) continue;
+        const d2 = ((x - c.x) * (x - c.x) + (y - c.y) * (y - c.y)) / (c.r * c.r);
+        if (d2 < 1) best = Math.max(best, c.k * (1 - d2));
+      }
+    }
+    return HAWK.THERMAL * best * clamp((h - 14) / 40, 0, 1) * clamp((HAWK.ALT_MAX - h) / 200, 0, 1);
+  }
+
+  /** What is under the hawk: the ground, or with the model showing, a roof. */
+  function groundAt(lat, lng) {
+    if (flyBase === 1 || typeof Model3D === 'undefined' || !Model3D.heightAt) return 0;
+    return Model3D.heightAt(lng, lat);
+  }
+
+  /* A radius in metres, for a circle the map lays on the ground: a pixel at
+   * this latitude is 132,071 m at zoom 0, halving with each zoom. */
+  const groundR = (m) => ['interpolate', ['exponential', 2], ['zoom'],
+    10, ['*', m, 2 ** 10 / 132071], 24, ['*', m, 2 ** 24 / 132071]];
+
+  /** The hawk's own layers: the shimmer under each column of rising air,
+   *  and the prey. Added with the trails' and removed with them. */
+  function addHawkLayers() {
+    if (craft !== 'hawk') return;
+    if (!map.getSource('fly-thermals')) map.addSource('fly-thermals', { type: 'geojson', data: EMPTY });
+    if (!map.getSource('fly-prey')) map.addSource('fly-prey', { type: 'geojson', data: EMPTY });
+    const lay = (spec) => { if (!map.getLayer(spec.id)) map.addLayer(spec); };
+    // Warm ground gives itself away: a pale disc, soft at the edge, barely
+    // there. It is meant to be noticed by somebody looking for it.
+    lay({ id: 'fly-thermal', type: 'circle', source: 'fly-thermals',
+      paint: { 'circle-radius': groundR(['get', 'r']), 'circle-pitch-alignment': 'map', 'circle-pitch-scale': 'map',
+        'circle-color': '#fff3cf', 'circle-opacity': ['*', 0.2, ['get', 'k']], 'circle-blur': 0.85 } });
+    // The glint: what the fovea shows of something moving. A ring on the
+    // ground around it, there only while it is being looked at closely or
+    // is near.
+    lay({ id: 'fly-prey-glint', type: 'circle', source: 'fly-prey',
+      paint: { 'circle-radius': groundR(9), 'circle-pitch-alignment': 'map', 'circle-pitch-scale': 'map',
+        'circle-color': 'rgba(255,255,255,0.1)', 'circle-stroke-color': '#fff7d6', 'circle-stroke-width': 2.5,
+        'circle-stroke-opacity': ['get', 'g'], 'circle-opacity': ['get', 'g'] } });
+    lay({ id: 'fly-prey-dot', type: 'circle', source: 'fly-prey',
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 1.6, 18, 3.2, 22, 9],
+        'circle-color': ['case', ['get', 'run'], '#b98a55', '#6a4d32'], 'circle-stroke-color': '#f4e7c8',
+        'circle-stroke-width': 1, 'circle-opacity': ['get', 'o'], 'circle-stroke-opacity': ['get', 'o'] } });
+  }
+
+  /** The shimmer under the columns near enough to matter, redone when the
+   *  hawk crosses into another cell. */
+  function paintThermals() {
+    const [x, y] = toLocal(pos.lat, pos.lng);
+    const ci = Math.round(x / HAWK.CELL), cj = Math.round(y / HAWK.CELL);
+    const key = `${ci},${cj}`;
+    const src = map.getSource('fly-thermals');
+    if (!src || prey.cell === key) return;
+    prey.cell = key;
+    const features = [];
+    for (let i = ci - 5; i <= ci + 5; i++) {
+      for (let j = cj - 5; j <= cj + 5; j++) {
+        const c = thermalCell(i, j);
+        if (!c) continue;
+        features.push({ type: 'Feature', properties: { r: c.r * 0.8, k: c.k },
+          geometry: { type: 'Point', coordinates: toLngLat(c.x, c.y) } });
+      }
+    }
+    src.setData({ type: 'FeatureCollection', features });
+  }
+
+  /** Put one animal out on the ground: ahead of the hawk more often than
+   *  behind, in the open, and never on a roof. */
+  function preySpawn() {
+    for (let tries = 0; tries < 12; tries++) {
+      const d = HAWK.PREY_NEAR + Math.random() * (HAWK.PREY_FAR - HAWK.PREY_NEAR);
+      const b = bearing + (Math.random() - 0.5) * (Math.random() < 0.7 ? 150 : 360);
+      const at = destination(pos.lat, pos.lng, b, d);
+      if (groundAt(at.lat, at.lng) > 0) continue;
+      const kind = PREY_KINDS[Math.floor(Math.random() * PREY_KINDS.length)];
+      prey.list.push({ id: ++prey.seq, kind, lat: at.lat, lng: at.lng, hdg: Math.random() * 360,
+        t: Math.random() * 9, run: 0, gone: false });
+      return;
+    }
+  }
+
+  /** The prey, one frame: each wanders a little as a feeding animal does;
+   *  one that sees the hawk low and slow overhead runs, and then is gone. */
+  function preyStep(dt) {
+    while (prey.list.length < HAWK.PREY) preySpawn();
+    const low = !hk.perched && alt < HAWK.ALARM_H && hk.v < HAWK.ALARM_V;
+    const [hx, hy] = toLocal(pos.lat, pos.lng);
+    for (const q of prey.list) {
+      const [x, y] = toLocal(q.lat, q.lng);
+      const d = Math.hypot(x - hx, y - hy);
+      q.d = d;
+      if (d > HAWK.PREY_GONE) { q.gone = true; continue; }
+      q.t += dt;
+      if (q.run > 0) {
+        q.run -= dt;
+        const away = Math.atan2(x - hx, y - hy) / RAD;
+        q.hdg += angleDiff(away, q.hdg) * clamp(dt * 3, 0, 1);
+        const to = destination(q.lat, q.lng, q.hdg, q.kind.v * dt);
+        q.lat = to.lat; q.lng = to.lng;
+        if (q.run <= 0) q.gone = true;
+      } else if (low && d < HAWK.ALARM_R) {
+        q.run = 3.5;
+        if (!hk.told.alarm) { hk.told.alarm = true; say(`ה${q.kind.name} ראתה אותך וברחה. צוללים מגבוה, לא חגים נמוך`, 3800); }
+      } else if (Math.sin(q.t * 0.7 + q.id) > 0.55) {
+        // a few steps, a stop, a few steps
+        q.hdg += Math.sin(q.t * 1.9 + q.id * 3) * 60 * dt;
+        const to = destination(q.lat, q.lng, q.hdg, 0.9 * dt);
+        q.lat = to.lat; q.lng = to.lng;
+      }
+    }
+    prey.list = prey.list.filter((q) => !q.gone);
+    prey.tick -= dt;
+    const src = map.getSource('fly-prey');
+    if (src && prey.tick <= 0) {
+      prey.tick = 0.12;
+      const reach = 140 + alt * 1.2;                // the whole eye makes out what moves this near
+      src.setData({ type: 'FeatureCollection', features: prey.list.map((q) => {
+        // Seen through the fovea, or near: it glints, in a slow pulse.
+        const seen = Math.max(hk.zoomK, clamp(1.4 - q.d / reach, 0, 1));
+        const g = seen * (0.55 + 0.45 * Math.sin(q.t * 5));
+        return { type: 'Feature', properties: { g: +g.toFixed(2), o: +clamp(0.35 + seen, 0, 1).toFixed(2), run: q.run > 0 },
+          geometry: { type: 'Point', coordinates: [q.lng, q.lat] } };
+      }) });
+    }
+  }
+
+  /** The nearest prey to a point, and how far, in metres. */
+  function preyNear(lat, lng) {
+    const [x, y] = toLocal(lat, lng);
+    let best = null, bd = Infinity;
+    for (const q of prey.list) {
+      const [qx, qy] = toLocal(q.lat, q.lng);
+      const d = Math.hypot(qx - x, qy - y);
+      if (d < bd) { bd = d; best = q; }
+    }
+    return { q: best, d: bd };
+  }
+
+  /** The hawk, one frame. */
+  function hawkControls(dt, now) {
+    hk.t += dt;
+    const { turnIn, my } = readStick(now);
+    const keyTurn = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    const turn = clamp(turnIn + keyTurn, -1, 1);
+    hk.turn = turn;
+    if (hk.launch > 0) hk.launch -= dt;
+    if (hk.strike > 0) hk.strike -= dt;
+    if (hk.carry > 0) {
+      hk.carry -= dt;
+      if (hk.carry <= 0) say('ארוחה. הכוח חזר לכנפיים', 2200);
+    }
+    const stoopHeld = keys.has('ArrowDown') || keys.has('KeyS') || touchBurn;
+    if (!stoopHeld) hk.stoopLock = false;
+    const stoopKey = stoopHeld && !hk.stoopLock;
+    const beatKey = !stoopKey && (hold || touchHold || keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW') || hk.launch > 0);
+
+    // The eyes. The cursor under the middle of the screen looks down at the
+    // ground, above it lifts them to the horizon; in a stoop they go where
+    // the bird is going, and the cursor aims it.
+    const lookIn = canRoll ? my : 0;
+    const trimWant = (lookIn > 0 ? -HAWK.LOOK_DOWN : -HAWK.LOOK_UP) * lookIn - hk.stoop * HAWK.STOOP_LOOK;
+    pitchTrim += (trimWant - pitchTrim) * clamp(dt / 0.35, 0, 1);
+
+    // The fovea.
+    hk.zoomK += ((hk.zoom ? 1 : 0) - hk.zoomK) * clamp(dt / HAWK.ZOOM_T, 0, 1);
+    const fov = lerp(VFOV, HAWK.ZOOM_FOV, hk.zoomK * hk.zoomK * (3 - 2 * hk.zoomK));
+    if (Math.abs(fov - hk.fov) > 0.04) { hk.fov = fov; setLens(fov); }
+
+    paintThermals();
+    preyStep(dt);
+
+    if (hk.perched) {
+      // Standing. It looks about, it rests, and a beat of the wings is the
+      // jump into the air.
+      bearing = (bearing + turn * 80 * dt + 360) % 360;
+      bank += (0 - bank) * clamp(dt * 6, 0, 1);
+      hk.camBank = bank * HAWK.CAM_BANK;
+      hk.bankRate = 0;
+      hk.flap = 0; hk.stoop = 0; hk.vz = 0; hk.v = 0; hk.lift = 0; hk.load = 1;
+      speed = 0;
+      hk.stamina = Math.min(1, hk.stamina + dt / (HAWK.REST * 0.5));
+      throttle = hk.stamina;
+      alt = groundAt(pos.lat, pos.lng) + HAWK.PERCH;
+      if (beatKey && !hk.beatWas) {
+        hk.perched = false;
+        hk.v = 7; hk.vz = 3.2; hk.flap = 1;
+        alt += 0.5;
+        hk.launch = 1.2;
+      }
+      hk.beatWas = beatKey;
+      return 0;
+    }
+    hk.beatWas = beatKey;
+
+    // The wings: folded for a stoop, beating, or simply held out.
+    hk.stoop += ((stoopKey ? 1 : 0) - hk.stoop) * clamp(dt / (stoopKey ? 0.4 : 0.5), 0, 1);
+    const beating = beatKey && hk.stoop < 0.3;
+    const power = beating ? (hk.stamina > 0.02 ? 1 : 0.3) : 0;
+    hk.flap += (power - hk.flap) * clamp(dt * 4, 0, 1);
+    hk.stamina = clamp(hk.stamina + (beating ? -dt / HAWK.TIRE : dt / HAWK.REST), 0, 1);
+    if (beating && hk.stamina <= 0.02 && !hk.told.tired) {
+      hk.told.tired = true;
+      say('הכנפיים התעייפו. דואים, מחפשים אוויר חם, והכוח חוזר', 3800);
+    }
+
+    // The turn is the bank's, and the picture takes its share of the bank.
+    const was = bank;
+    bank += (turn * HAWK.BANK_MAX * (1 - 0.5 * hk.stoop) - bank) * clamp(dt / HAWK.BANK_T, 0, 1);
+    hk.bankRate = dt > 0 ? (bank - was) / dt : 0;
+    hk.camBank = bank * HAWK.CAM_BANK;
+    bearing = (bearing + 9.81 * Math.tan(bank * RAD) / Math.max(hk.v, 7) / RAD * dt + 360) % 360;
+
+    // Up and down, and how fast along.
+    const lift = thermal(pos.lat, pos.lng, alt);
+    hk.lift = lift;
+    if (lift > 1.2 && !hk.told.thermal && hk.launch <= 0) {
+      hk.told.thermal = true;
+      say('אוויר חם עולה מתחתיך. חוגים בתוכו ועולים בלי לנפנף', 4200);
+    }
+    const vzWas = hk.vz;
+    const bankLoad = 1 / Math.max(Math.cos(bank * RAD), 0.5);
+    if (hk.stoop > 0.05) {
+      // Wings shut: it falls along its own line of sight, so the middle of
+      // the screen is where it is going to be.
+      const vWant = lerp(HAWK.V_GLIDE, HAWK.V_STOOP, hk.stoop);
+      hk.v += clamp(vWant - hk.v, -6 * dt, 10 * dt);
+      const down = (90 - viewPitch()) * RAD;
+      const vzWant = lerp(-HAWK.SINK, -hk.v * Math.sin(down), hk.stoop);
+      hk.vz += (vzWant - hk.vz) * clamp(dt / 0.35, 0, 1);
+    } else {
+      // A glide sinks, more in a turn; a beat climbs; warm air lifts; and
+      // speed over what the wings are asking for is height not yet taken.
+      const vWant = lerp(HAWK.V_GLIDE, HAWK.V_FLAP, hk.flap);
+      const vzWant = -HAWK.SINK * Math.pow(bankLoad, 1.5) + HAWK.CLIMB * hk.flap
+                   + Math.max(0, hk.v - vWant) * HAWK.ZOOM_K + lift;
+      const accel = hk.v > vWant ? 2.4 + 0.3 * Math.max(0, hk.vz) : 2.6;
+      hk.v += clamp(vWant - hk.v, -accel * dt, accel * dt);
+      hk.vz += (vzWant - hk.vz) * clamp(dt / 0.55, 0, 1);
+    }
+    // What the wings carry: the turn's share, and the pull out of a dive.
+    const pull = dt > 0 ? (hk.vz - vzWas) / dt / 9.81 : 0;
+    hk.load += (clamp(bankLoad + Math.max(0, pull) * 1.5, 0.4, 3) * (1 - hk.stoop) - hk.load) * clamp(dt * 6, 0, 1);
+    alt += hk.vz * dt;
+    if (alt >= HAWK.ALT_MAX) { alt = HAWK.ALT_MAX; hk.vz = Math.min(hk.vz, 0); }
+    speed = hk.v;
+    const along = Math.sqrt(Math.max(hk.v * hk.v - hk.vz * hk.vz, 9));
+    pos = destination(pos.lat, pos.lng, bearing, along * dt);
+
+    const floor = groundAt(pos.lat, pos.lng);
+    const over = alt - floor;
+
+    // The end of a stoop. On the prey, it is caught; anywhere else the eagle
+    // opens its wings a wing's length over the ground and keeps its speed.
+    if (hk.stoop > 0.4 && hk.vz < -4 && over < Math.max(HAWK.PULL_OUT, -hk.vz * 0.22)) {
+      const { q, d } = preyNear(pos.lat, pos.lng);
+      if (q && d < HAWK.STRIKE_R + over) {
+        q.gone = true;
+        hk.caught++;
+        hk.strike = 1.1;
+        hk.carry = 6;
+        hk.stamina = 1;
+        Engine.cry('kek', 0.9);
+        say(`תפסת ${q.kind.name}!`, 2800, 'good');
+      } else {
+        hk.missed++;
+        if (!hk.told.miss) { hk.told.miss = true; say('החטאה. מרכז המסך הוא המקום שבו תנחת הצלילה', 3600); }
+      }
+      hk.stoopLock = true;
+      hk.stoop = Math.min(hk.stoop, 0.25);
+      hk.vz = Math.max(hk.vz, 2.5);
+      alt = Math.max(alt, floor + HAWK.ALT_MIN);
+      throttle = hk.stamina;
+      return 0;
+    }
+
+    // The ground, or a roof. An eagle that comes down to it lands on it:
+    // there is no crash in a bird, only a hard arrival.
+    if (floor > 0 && alt < floor - 1.5) {
+      // Into a wall, below the roof: it is carried up and over, onto it.
+      alt = floor + HAWK.PERCH;
+      hk.vz = 0;
+    }
+    if (alt <= floor + HAWK.PERCH + 0.02 || (over <= HAWK.ALT_MIN && hk.vz <= 0 && !beating && hk.v < HAWK.V_GLIDE + 1.5)) {
+      alt = floor + HAWK.PERCH;
+      hk.perched = true;
+      hk.lands++;
+      hk.v = 0; hk.vz = 0; hk.stoop = 0; hk.flap = 0;
+      speed = 0;
+      say(floor > 0 ? 'נחת על גג. מנפנפים כדי להמריא' : 'נחת. מנפנפים כדי להמריא', 2600);
+    } else if (over < HAWK.ALT_MIN) {
+      // Skimming: the ground is held off while there is speed or a beat.
+      alt = floor + HAWK.ALT_MIN;
+      hk.vz = Math.max(hk.vz, 0);
+    }
+    throttle = hk.stamina;
+    return 0;
+  }
+
+  /* ---------- the luck dragon's flight ---------- */
+
+  /** Falkor, one frame. */
+  function falkorControls(dt, now) {
+    fk.t += dt;
+    const { turnIn, my } = readStick(now);
+    const turn = clamp(turnIn + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), -1, 1);
+    // Up is up: the cursor over the middle of the screen, the up arrow, W,
+    // or a finger pushed up the screen.
+    const keyClimb = (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0);
+    const climbIn = clamp((canRoll ? -my : 0) + keyClimb + (touchVent ? 1 : 0) - (touchBurn ? 1 : 0), -1, 1);
+    if (fk.launch > 0) fk.launch -= dt;
+    const go = hold || touchHold || keys.has('Space') || fk.launch > 0;
+    if (go && !fk.boostWas && fk.launch <= 0) Engine.chime();
+    fk.boostWas = go;
+    fk.boost += ((go ? 1 : 0) - fk.boost) * clamp(dt * 2.5, 0, 1);
+
+    const vWant = go ? FALKOR.V_FAST : FALKOR.V_CRUISE;
+    fk.v += clamp(vWant - fk.v, -FALKOR.DEC * dt, FALKOR.ACC * dt);
+
+    // The turn: a long animal's, wider the faster he goes; and he leans
+    // into it by as much as it is a turn.
+    const rate = turn * FALKOR.YAW * Math.sqrt(FALKOR.V_CRUISE / Math.max(fk.v, 12));
+    bank += (clamp(rate * FALKOR.BANK_K, -FALKOR.BANK_MAX, FALKOR.BANK_MAX) - bank) * clamp(dt / FALKOR.BANK_T, 0, 1);
+    fk.camBank = bank * FALKOR.CAM_BANK;
+    bearing = (bearing + rate * dt + 360) % 360;
+
+    // Up and down. Luck is what is under him: within EASE_H of the ground
+    // or a roof he can be pointed down less and less, at ALT_MIN not at
+    // all, and anything that rises in front of him lifts him over it.
+    // What is under him is also what is just ahead of him, along the line he
+    // is on and nowhere else: so a street can be flown down at window height
+    // between its houses, which is the film's flight, and a house he is
+    // turned towards is risen over before he reaches it.
+    let under = groundAt(pos.lat, pos.lng);
+    for (const secs of [0.3, 0.7, 1.2]) {
+      const a = destination(pos.lat, pos.lng, bearing, fk.v * secs);
+      under = Math.max(under, groundAt(a.lat, a.lng));
+    }
+    const floor = under + FALKOR.ALT_MIN;
+    const room = clamp((alt - floor) / FALKOR.EASE_H, 0, 1);
+    let want = climbIn * FALKOR.CLIMB * RAD;
+    if (want < 0) want *= room;
+    if (alt < floor) want = Math.max(want, clamp((floor - alt) / 6, 0.15, 1) * FALKOR.CLIMB * RAD);
+    if (alt >= FALKOR.ALT_MAX) want = Math.min(want, 0);
+    fk.gamma += (want - fk.gamma) * clamp(dt / FALKOR.GAMMA_T, 0, 1);
+    alt += fk.v * Math.sin(fk.gamma) * dt;
+    if (alt < floor - 3) alt += (floor - 3 - alt) * clamp(dt * 6, 0, 1);   // a wall met head on: up and over, quickly
+    alt = clamp(alt, 2, FALKOR.ALT_MAX);
+    speed = fk.v;
+    pos = destination(pos.lat, pos.lng, bearing, fk.v * Math.cos(fk.gamma) * dt);
+
+    // The eyes follow where he is going.
+    const trimWant = clamp(fk.gamma / RAD * FALKOR.LOOK_K, -FALKOR.CLIMB, 5);
+    pitchTrim += (trimWant - pitchTrim) * clamp(dt / 0.4, 0, 1);
+    throttle = clamp((fk.v - FALKOR.V_CRUISE) / (FALKOR.V_FAST - FALKOR.V_CRUISE), 0, 1);
+    return 0;
+  }
+
+  /** The dragon as a thing you can see (falkor.js). Made on the first
+   *  flight, as the basket and the eagle are, with the same three.js. */
+  function useFalkorRig() {
+    if (typeof Falkor === 'undefined' || typeof Balloon === 'undefined' || bare) return Promise.resolve();
+    return Balloon.load().then(() => {
+      if (!on || craft !== 'falkor' || bare) return;
+      if (!fr.rig) fr.rig = Falkor.makeRig(Balloon.three(), fr.canvas);
+      fr.canvas.hidden = false;
+      fr.rig.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, PIXEL_CAP));
+      paintFalkor(0);
+    }).catch((err) => console.error('falkor: the dragon did not load, flying without him', err));
+  }
+
+  function paintFalkor(dt) {
+    if (!fr.rig || fr.canvas.hidden) return;
+    fr.rig.update({ speed: fk.v, bearing, gamma: fk.gamma, bank, roll: bank - fk.camBank, boost: fk.boost, view: fk.view }, dt);
+    fr.rig.render();
+  }
+
+  /** C: from the air behind him, or from the rider's seat. */
+  function falkorView() {
+    if (!on || craft !== 'falkor') return;
+    fk.view = fk.view ? 0 : 1;
+    try { localStorage.setItem('dk.fly.falkorView', String(fk.view)); } catch (_) { /* fine */ }
+    say(fk.view ? 'מהמושב של הרוכב' : 'מהאוויר שמאחוריו', 1600);
+  }
+
+  /** The hawk as a thing you can see: its head ahead of you and a wing on
+   *  either side (raptor.js). Made on the first flight, as the basket is,
+   *  with the same three.js; if that cannot be had, the flight is the same
+   *  flight with nothing of the bird in it. */
+  function useHawkRig() {
+    if (typeof Raptor === 'undefined' || typeof Balloon === 'undefined' || bare) return Promise.resolve();
+    return Balloon.load().then(() => {
+      if (!on || craft !== 'hawk' || bare) return;
+      if (!hr.rig) hr.rig = Raptor.makeHawkRig(Balloon.three(), hr.canvas);
+      hr.canvas.hidden = false;
+      hr.rig.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, PIXEL_CAP));
+      paintHawk(0);
+    }).catch((err) => console.error('hawk: the bird did not load, flying without it', err));
+  }
+
+  /** One frame of the bird: what the flight is doing, for it to show. */
+  function paintHawk(dt) {
+    if (!hr.rig || hr.canvas.hidden) return;
+    const struck = hr.rig.update({
+      flap: flying ? hk.flap : 1, stoop: hk.stoop, bank, roll: bank - hk.camBank, bankRate: hk.bankRate, turn: hk.turn,
+      speed: hk.v, load: hk.load, bearing, perched: hk.perched,
+      strike: clamp(hk.strike / 0.5, 0, 1), carry: hk.carry > 0,
+      look: pitchTrim >= 0 ? pitchTrim / HAWK.LOOK_UP : pitchTrim / HAWK.LOOK_DOWN
+    }, dt);
+    if (struck) Engine.flap();
+    // Through the fovea there is no bird: the eye is past its own beak.
+    hr.canvas.style.opacity = (1 - hk.zoomK).toFixed(2);
+    hr.rig.render();
   }
 
   /* ---------- the bike's flight ----------
@@ -2225,6 +3051,8 @@ const Explore = (() => {
     const isBal = craft === 'balloon';
     const isBike = craft === 'bike';
     const isJet = craft === 'jet';
+    const isHawk = craft === 'hawk';
+    const isFalkor = craft === 'falkor';
     // During the take-off ease the camera belongs to MapLibre, but the sky
     // still has to follow the horizon it is climbing towards - and the
     // balloon's burner is already lit, because that is what lifts it. The
@@ -2246,6 +3074,13 @@ const Explore = (() => {
       } else if (isBike && bk.rig) {
         bk.rig.advance(dt);
         if ((frame++ & 1) === 0) Engine.setBike(bikePower(), 0);
+      } else if (isHawk) {
+        // Already beating as the picture rises to it.
+        if ((frame++ & 1) === 0) Engine.setHawk(hk.v);
+        paintHawk(dt);
+      } else if (isFalkor) {
+        if ((frame++ & 1) === 0) Engine.setHawk(fk.v * 0.7);
+        paintFalkor(dt);
       }
       paintHud(map.getPitch());
       return;
@@ -2257,7 +3092,7 @@ const Explore = (() => {
     // A photo open full-size holds everything where it is. The speed you had
     // is the speed you get back, because closing a picture is not landing.
     let burnWant = 0;
-    if (!paused && !(isJet && jt.hold)) burnWant = isBal ? balloonControls(dt, now) : isBike ? bikeControls(dt, now) : jetControls(dt, now);
+    if (!paused && !(isJet && jt.hold)) burnWant = isBal ? balloonControls(dt, now) : isBike ? bikeControls(dt, now) : isHawk ? hawkControls(dt, now) : isFalkor ? falkorControls(dt, now) : jetControls(dt, now);
     if (isJet) jetHead(dt);
     const pitch = isBike ? (bk.pose ? bk.pose.pitch : map.getPitch()) : isJet ? jetView().pitch : viewPitch();
 
@@ -2272,12 +3107,12 @@ const Explore = (() => {
     // The bike's lean is applied when the map has drawn (onMapRender), so
     // it lands in the same frame as the tiles it leans.
     if (!isBike && !isJet) {
-      let tf = `rotate(${(-bank).toFixed(2)}deg)`;
+      let tf = `rotate(${(-(isHawk ? hk.camBank : isFalkor ? fk.camBank : bank)).toFixed(2)}deg)`;
       if (!isBal && buffet > 0) {
         const a = buffet * buffet * 5;
         tf = `translate(${((Math.random() * 2 - 1) * a).toFixed(1)}px, ${((Math.random() * 2 - 1) * a).toFixed(1)}px) ` + tf;
       }
-      if (canRoll || isBal || buffet > 0 || shook) {
+      if (canRoll || isBal || isHawk || isFalkor || buffet > 0 || shook) {
         map.getContainer().style.transform = tf;
         worldEl.style.transform = tf;
         sky.style.transform = tf;
@@ -2322,6 +3157,8 @@ const Explore = (() => {
     paintCards(pitch, fx, fy);
     paintHud(pitch);
     if (isBal && !paused) paintRig(dt);
+    if (isHawk && !paused) paintHawk(dt);
+    if (isFalkor && !paused) paintFalkor(dt);
 
     // Every other frame is plenty for an automation timeline; the ramps are
     // smoothed on the audio thread anyway. The balloon's burner takes the
@@ -2329,6 +3166,8 @@ const Explore = (() => {
     if ((frame++ & 1) === 0) {
       if (isBal) Engine.set(0, paused ? 0 : burnWant);
       else if (isBike) Engine.setBike(paused ? 0.1 : bikePower(), paused ? 0 : speed);
+      else if (isHawk) Engine.setHawk(paused ? 0 : hk.v);
+      else if (isFalkor) Engine.setHawk(paused ? 0 : fk.v * 0.7);
       else {
         // The engine is heard by its compressor, and the air by the speed.
         const quiet = paused || jt.hold;
@@ -2442,6 +3281,23 @@ const Explore = (() => {
       // The flame is not steady, and neither is its light on the envelope.
       const flick = 0.78 + 0.22 * Math.abs(Math.sin(bal.t * 23) * Math.sin(bal.t * 7.3));
       burnerEl.style.opacity = burn * 0.9 * flick;
+    } else if (craft === 'falkor') {
+      const v = fk.v * Math.sin(fk.gamma);
+      elVsi.textContent = `${v > 0.05 ? '▲' : v < -0.05 ? '▼' : '•'} ${Math.abs(v).toFixed(1)}`;
+      elThr.style.background = '#ffe27a';
+      rushEl.style.opacity = clamp((fk.v - 26) / 40, 0, 0.3);
+      burnerEl.style.opacity = 0;
+    } else if (craft === 'hawk') {
+      // The variometer again, and for the same reason as in a glider: it is
+      // how rising air is found. The bar is what is left in the wings.
+      const v = hk.vz;
+      elVsi.textContent = `${v > 0.05 ? '▲' : v < -0.05 ? '▼' : '•'} ${Math.abs(v).toFixed(1)}`;
+      elVsiG.classList.toggle('lift', hk.lift > 0.8 && !hk.perched);
+      elThr.style.background = hk.stamina > 0.25 ? '#a6d98a' : '#f0a24a';
+      rushEl.style.opacity = clamp((hk.v - 17) / 40, 0, 0.3);
+      burnerEl.style.opacity = 0;
+      document.body.classList.toggle('fly-hawk-zoom', hk.zoomK > 0.5);
+      if (elPrey && elPrey.textContent !== String(hk.caught)) elPrey.textContent = String(hk.caught);
     } else {
       rushEl.style.opacity = clamp((Math.abs(speed) / topSpeed() - 0.34) * 0.62, 0, 0.34);
       burnerEl.style.opacity = burn * 0.85;
@@ -2609,6 +3465,8 @@ const Explore = (() => {
         paint: paint.core
       });
     }
+    addHawkLayers();
+    prey.cell = '';
   }
 
   /* ---------- the view: what hangs over the ground ---------- */
@@ -2659,10 +3517,10 @@ const Explore = (() => {
   }
 
   function removeLayers() {
-    for (const id of ['fly-trail-core', 'fly-trail-glow']) {
+    for (const id of ['fly-trail-core', 'fly-trail-glow', 'fly-prey-dot', 'fly-prey-glint', 'fly-thermal']) {
       if (map.getLayer(id)) map.removeLayer(id);
     }
-    if (map.getSource('fly-trails')) map.removeSource('fly-trails');
+    for (const id of ['fly-trails', 'fly-prey', 'fly-thermals']) if (map.getSource(id)) map.removeSource(id);
   }
 
   /** Hide everything the app normally draws, and remember what was hidden so
@@ -2688,7 +3546,8 @@ const Explore = (() => {
     const src = `grd-${Layers.PARCELS_ID}`;
     const num = `pgn-${Layers.PARCELS_ID}`;
     for (const layer of map.getStyle().layers) {
-      if (layer.id.startsWith('fly-') || layer.source === 'sat' || layer.source === src) continue;
+      // The model's houses, trees and streets are the ground itself.
+      if (layer.id.startsWith('fly-') || layer.id.startsWith('m3d-') || layer.source === 'sat' || layer.source === src) continue;
       const vis = map.getLayoutProperty(layer.id, 'visibility');
       layers.push([layer.id, vis]);
       map.setLayoutProperty(layer.id, 'visibility', 'none');
@@ -2737,7 +3596,14 @@ const Explore = (() => {
     }
     if (e.code === 'KeyM') { e.preventDefault(); setSound(Engine.toggle()); return; }
     if (e.code === 'KeyV') { e.preventDefault(); cycleView(); return; }
-    if (e.code === 'KeyB' && craft === 'balloon') { e.preventDefault(); if (!e.repeat) toggleBare(); return; }
+    if (e.code === 'KeyC' && craft === 'falkor') { e.preventDefault(); if (!e.repeat) falkorView(); return; }
+    if (e.code === 'KeyB' && (craft === 'balloon' || craft === 'hawk' || craft === 'falkor')) { e.preventDefault(); if (!e.repeat) toggleBare(); return; }
+    if (e.code === 'Digit3' && canModel()) { e.preventDefault(); if (!e.repeat) toggle3d(); return; }
+    if (e.code === 'KeyR' && craft === 'balloon') { e.preventDefault(); if (!e.repeat) toggleBirds(); return; }
+    if (craft === 'hawk') {
+      if (e.code === 'KeyZ') { e.preventDefault(); hk.zoom = true; dismissIntro(); return; }
+      if (e.code === 'KeyK') { e.preventDefault(); if (!e.repeat) Engine.cry('kek', 1); return; }
+    }
     if (e.code === 'KeyH' || e.code === 'Slash') { e.preventDefault(); toggleIntro(); return; }
     if (craft === 'bike' && bk.rig) {
       // fable's one-shot keys. Not on repeat: a held Shift is one pulse, not
@@ -2775,7 +3641,7 @@ const Explore = (() => {
   }
 
   function onKeyUp(e) {
-    if (e.code === 'KeyZ') jt.zoom = false;
+    if (e.code === 'KeyZ') { jt.zoom = false; hk.zoom = false; }
     keys.delete(e.code);
   }
 
@@ -2827,6 +3693,7 @@ const Explore = (() => {
     hover.hud = false;
     hold = false;
     jt.lookHold = false;
+    hk.zoom = false;
     disarm();
   }
 
@@ -2840,6 +3707,7 @@ const Explore = (() => {
       jt.lookWant.yaw = jt.look.yaw; jt.lookWant.pitch = jt.look.pitch;
       return;
     }
+    if (on && craft === 'hawk' && e.pointerType !== 'touch' && e.button === 2) { hk.zoom = true; return; }
     if (!on || e.pointerType === 'touch' || e.button !== 0) return;
     const t = e.target;
     if (t && t.closest && t.closest('.fly-card, .fly-hud, .fly-view, .fly-intro, .fly-touch')) return;
@@ -2847,7 +3715,7 @@ const Explore = (() => {
     Engine.poke();
   }
 
-  function onPointerUp(e) { if (e && e.button === 2) jt.lookHold = false; else hold = false; }
+  function onPointerUp(e) { if (e && e.button === 2) { jt.lookHold = false; hk.zoom = false; } else hold = false; }
 
   /** The wheel is the throttle, for the jet: a notch is a twentieth of its travel. */
   function onWheel(e) {
@@ -2867,6 +3735,7 @@ const Explore = (() => {
   function onBlur() {
     keys.clear();
     jt.zoom = false;
+    hk.zoom = false;
     touchHold = false;
     touchBurn = false;
     touchVent = false;
@@ -2906,11 +3775,12 @@ const Explore = (() => {
     const dx = t.clientX - touch.x, dy = t.clientY - touch.y;
     touch.x = t.clientX; touch.y = t.clientY;
     bearing = (bearing - dx * 0.28 + 360) % 360;
-    if (craft === 'balloon') {
+    if (craft === 'balloon' || craft === 'hawk' || craft === 'falkor') {
       // The balloon's height is not a thing a finger can set; what it can do
       // is open the burner or the valve. A finger pulled well below where
       // it landed is the burner, pushed well above it the valve, and back
-      // in the middle neither.
+      // in the middle neither. For the hawk the finger on the screen beats
+      // the wings, and pulled down it folds them: the stoop.
       const off = t.clientY - touch.y0;
       touchBurn = off > 40;
       touchVent = off < -40;
@@ -3048,7 +3918,7 @@ const Explore = (() => {
   function setSound(isOn) {
     if (!sndBtn) return;
     sndBtn.classList.toggle('off', !isOn);
-    const what = craft === 'balloon' ? 'המבער' : 'המנוע';   // the bike's is an engine too
+    const what = craft === 'balloon' ? 'המבער' : craft === 'hawk' || craft === 'falkor' ? 'הרוח' : 'המנוע';   // the bike's is an engine too
     sndBtn.setAttribute('aria-label', isOn ? `השתקת ${what}` : 'הפעלת הצליל');
     sndBtn.title = isOn ? 'השתקה (M)' : 'צליל (M)';
   }
@@ -3131,6 +4001,8 @@ const Explore = (() => {
       <canvas class="fly-bike" id="fly-bike" hidden aria-hidden="true"></canvas>
       <canvas class="fly-bike fly-rig" id="fly-rig" hidden aria-hidden="true"></canvas>
       <canvas class="fly-bike fly-pit" id="fly-pit" hidden aria-hidden="true"></canvas>
+      <canvas class="fly-bike fly-rig fly-hawk" id="fly-hawk" hidden aria-hidden="true"></canvas>
+      <canvas class="fly-bike fly-rig fly-dragon" id="fly-falkor" hidden aria-hidden="true"></canvas>
       <div class="fly-gloc" id="fly-gloc" aria-hidden="true"></div>
       <div class="fly-rush" id="fly-rush"></div>
       <div class="fly-burner" id="fly-burner"></div>
@@ -3146,6 +4018,7 @@ const Explore = (() => {
           <span class="fly-gauge mach" id="fly-mach-g"><b id="fly-mach">—</b><i>מאך</i></span>
           <span class="fly-gauge gee" id="fly-g-g"><b id="fly-g">—</b><i>g</i></span>
           <span class="fly-gauge fc" id="fly-fc-g" hidden><b id="fly-fc">פועל</b><i>מחשב טיסה</i></span>
+          <span class="fly-gauge prey" id="fly-prey-g" hidden><b id="fly-prey">0</b><i>טרף</i></span>
           <span class="fly-gauge burn" id="fly-burn" hidden><b>מבער</b><i>אחורי</i></span>
         </div>
         <div class="fly-thr" aria-hidden="true"><i id="fly-thr-fill"></i><b id="fly-thr-mark" hidden></b></div>
@@ -3191,6 +4064,21 @@ const Explore = (() => {
             <path class="cab-off" d="M3.5 3.5l17 17" stroke-width="2"/>
           </svg>
           <b>סל</b>
+        </button>
+        <button class="fly-model fly-opt fly-birds" id="fly-birds" hidden aria-label="עופות דורסים ליד הכדור" title="עופות דורסים ליד הכדור (R)">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
+            <path class="opt-on" d="M12 9.2c1.6-2.6 4.6-4.2 9.5-4.6-1 2.2-2.3 3.6-3.9 4.5 1.2.1 2.2 0 3.1-.3-1.5 2.4-3.9 3.6-6.9 3.6l-.9 3.2 1.7 2.9h-5.2l1.7-2.9-.9-3.2c-3 0-5.4-1.200-6.9-3.6.9.3 1.900.4 3.1.3C4.800 8.200 3.500 6.800 2.500 4.600c4.900.4 7.900 2 9.500 4.600z"/>
+            <path class="opt-off" d="M3.5 3.5l17 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <b>עופות</b>
+        </button>
+        <button class="fly-model fly-opt fly-m3d" id="fly-m3d" hidden aria-label="המושבה כמודל תלת־ממדי" title="המושבה כמודל תלת־ממדי, או כצילום (3)">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.5 19.500V11l4.500-2.600 4.500 2.600v8.500"/>
+            <path d="M12.500 19.500V6.500L16.500 4l4 2.500v13"/>
+            <path d="M2.500 19.500h19M6.500 13.500h3M6.500 16.500h3M15.500 9h2M15.500 12h2M15.500 15h2"/>
+          </svg>
+          <b>צילום</b>
         </button>
         <button class="fly-look" id="fly-look" aria-label="תצוגה">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -3256,6 +4144,58 @@ const Explore = (() => {
           <p class="fly-intro-touch">ג'ויסטיק משמאל הוא ההגה: לצדדים גלגול, למטה משיכה. מימין המצערת,
              ומתחתיה גלגלים (G), בלמי אוויר (B), טייס אוטומטי (AP) והסתרת תא הטייס.</p>
         </div>
+        <div class="fly-intro-card falkor">
+          <h2>פאלקור, דרקון המזל</h2>
+          <p>אתה רוכב על פאלקור, דרקון המזל מ"הסיפור שאינו נגמר", מעל פרדס חנה־כרכור. אין לו
+             כנפיים: הוא שוחה באוויר כמו דג במים, שלושה־עשר מטרים של קשקשי פנינה שמתפתלים
+             בגלים, והגוף כולו הולך אחרי הראש. הוא דרקון מזל, ולכן אי אפשר להתרסק איתו: הקרקע
+             והגגות חולפים מתחתיו בגובה בית, גם כשמכוונים אותו ישר אליהם. דרכי הקיצור נדלקות
+             כשמתקרבים אליהן, והתמונות שלהן תלויות באוויר מעל השביל.</p>
+          <ul class="fly-keys">
+            <li><kbd class="wide">עכבר</kbd><span>לאן הראש פונה: לצדדים לפנייה, למעלה לטיפוס, למטה לירידה. הגוף בא אחריו</span></li>
+            <li><kbd class="wide">לחיצה</kbd><span>דהרה, כל עוד הכפתור לחוץ: מ־80 קמ״ש ל־170. גם רווח. כשמרפים הוא חוזר לקצב שלו</span></li>
+            <li><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd><span>אותו דבר במקשים; גם W, A, S, D</span></li>
+            <li><kbd>C</kbd><span>המבט: מהאוויר שמאחוריו, שרואים את כולו מתפתל, או מהמושב של הרוכב, מאחורי האוזניים</span></li>
+            <li><kbd>3</kbd><span>המושבה כמודל תלת־ממדי, עם הבתים והעצים, או כצילום לוויין</span></li>
+            <li><kbd>B</kbd><span>מבט נקי: בלי פאלקור עצמו, רק הנוף</span></li>
+            <li><kbd>Enter</kbd><span>התמונות של השביל הקרוב</span></li>
+            <li><kbd>V</kbd><span>תצוגה: רגיל, נקי, שבילים</span></li>
+            <li><kbd>M</kbd><span>הרוח</span></li>
+            <li><kbd>Esc</kbd><span>יציאה</span></li>
+          </ul>
+          <p class="fly-intro-foot">הזזת העכבר סוגרת את הכרטיס הזה ותופסת את המושכות; <kbd>?</kbd> מחזיר אותו.
+             כדאי לנסות את המודל התלת־ממדי (3) ולרדת לגובה הגגות: כך הוא טס בסרט, לאורך הרחוב.</p>
+          <p class="fly-intro-touch">אצבע על המסך היא דהרה. גרירה לצדדים פונה, גרירה למעלה מטפסת,
+             גרירה למטה יורדת. כפתור הדרקון למעלה מסתיר אותו, וכפתור הבניינים מחליף בין צילום
+             הלוויין למודל התלת־ממדי.</p>
+        </div>
+        <div class="fly-intro-card hawk">
+          <h2>נץ</h2>
+          <p>אתה עיט ניצי, דורס גדול עם מוטת כנפיים של מטר ושני שלישים, דואה מעל פרדס חנה־כרכור.
+             עיט כמעט לא מנפנף: הוא דואה, מחפש אוויר חם שעולה, וחג בתוכו כדי לטפס. בשדות מתחתיך
+             מסתתר טרף: ארנבות, חוגלות ויונים. מגלים אותו בעין הנץ, וצוללים אליו מגבוה.</p>
+          <ul class="fly-keys">
+            <li><kbd class="wide">עכבר</kbd><span>לצדדים: הטיה ופנייה. למטה: להביט אל הקרקע, למעלה: אל האופק</span></li>
+            <li><kbd>Z</kbd><span>עין הנץ: להחזיק, והמבט מתחדד פי שלושה. טרף שזז מנצנץ בטבעת בהירה. גם הכפתור הימני</span></li>
+            <li><kbd>↓</kbd><span>צלילה: להחזיק. הכנפיים מתקפלות ונופלים לאורך קו המבט, כך שמרכז המסך הוא המקום שאליו תגיע. העכבר מכוון</span></li>
+            <li><kbd class="wide">לחיצה</kbd><span>נפנוף, כל עוד הכפתור לחוץ: איטי, עמוק ומעייף. גם רווח או ↑. הפס למטה הוא הכוח שבכנפיים</span></li>
+            <li><kbd>←</kbd><kbd>→</kbd><span>פנייה, גם A ו־D</span></li>
+            <li><kbd>K</kbd><span>קריאה</span></li>
+            <li><kbd>3</kbd><span>המושבה כמודל תלת־ממדי, או כצילום לוויין</span></li>
+            <li><kbd>B</kbd><span>מבט נקי: בלי העיט עצמו, רק הנוף</span></li>
+            <li><kbd>Enter</kbd><span>התמונות של השביל הקרוב</span></li>
+            <li><kbd>V</kbd><span>תצוגה: רגיל, נקי, שבילים</span></li>
+            <li><kbd>M</kbd><span>הרוח</span></li>
+            <li><kbd>Esc</kbd><span>יציאה</span></li>
+          </ul>
+          <p class="fly-intro-foot">הזזת העכבר סוגרת את הכרטיס הזה; <kbd>?</kbd> מחזיר אותו.
+             אוויר חם מסגיר את עצמו בכתם בהיר וקלוש על הקרקע, ובמד האנכי שנצבע ירוק.
+             מי שפוגע בטרף תופס אותו, והארוחה ממלאת את הכוח. מי שמחטיא נשלף מהצלילה מעצמו, קרוב
+             לקרקע, והמהירות מחזירה חלק מהגובה. מי שחג נמוך ולאט מעל טרף מבריח אותו.</p>
+          <p class="fly-intro-touch">אצבע על המסך מנפנפת. גרירה לצדדים פונה, גרירה למטה מקפלת כנפיים
+             לצלילה. כשמרימים את האצבע דואים. כפתור הנץ למעלה מסתיר את העיט עצמו, וכפתור
+             הבניינים מחליף בין צילום הלוויין למודל התלת־ממדי.</p>
+        </div>
         <div class="fly-intro-card balloon">
           <h2>כדור פורח</h2>
           <p>אתה נישא בשקט מעל פרדס חנה־כרכור. דרכי הקיצור נדלקות כשמתקרבים אליהן,
@@ -3270,6 +4210,8 @@ const Explore = (() => {
             <li><kbd>Enter</kbd><span>התמונות של השביל הקרוב</span></li>
             <li><kbd>V</kbd><span>תצוגה: רגיל, נקי (בלי תמונות, כדי לראות את השטח), שבילים (מוארים חזק)</span></li>
             <li><kbd>B</kbd><span>מבט נקי: בלי הסל והמבער, רק הנוף. לחיצה נוספת מחזירה אותם</span></li>
+            <li><kbd>3</kbd><span>המושבה כמודל תלת־ממדי, עם הבתים והעצים, או כצילום לוויין</span></li>
+            <li><kbd>R</kbd><span>העופות הדורסים שחגים ליד הכדור ולפעמים נוחתים על שפת הסל: עם או בלי</span></li>
             <li><kbd>M</kbd><span>המבער</span></li>
             <li><kbd>Esc</kbd><span>יציאה</span></li>
           </ul>
@@ -3277,7 +4219,8 @@ const Explore = (() => {
              הבערה קצרה כל עשרים שניות מחזיקה גובה. ככל שגבוה יותר, הרוח חזקה יותר.</p>
           <p class="fly-intro-touch">אצבע על המסך תופסת את הרוח. גרירה לצדדים פונה, גרירה למטה מבעירה,
              גרירה למעלה מאווררת. הכדור מגיב באיחור, אז מבעירים מעט ומחכים.
-             כפתור הסל למעלה מסתיר את הסל והמבער, למבט נקי על הנוף.</p>
+             כפתור הסל למעלה מסתיר את הסל והמבער, למבט נקי על הנוף. לידו כפתור העופות
+             הדורסים, וכפתור הבניינים שמחליף בין צילום הלוויין למודל התלת־ממדי.</p>
         </div>
         <div class="fly-intro-card bike f5">
           <h2>אופנוע סילון: F-5</h2>
@@ -3417,9 +4360,17 @@ const Explore = (() => {
     elModel.addEventListener('click', (e) => { e.stopPropagation(); elModel.blur(); bikeSwap(); });
     elCab = el('fly-cab');
     elCab.addEventListener('click', (e) => { e.stopPropagation(); elCab.blur(); toggleBare(); });
+    elPrey = el('fly-prey');
+    elPreyG = el('fly-prey-g');
+    elBirds = el('fly-birds');
+    elBirds.addEventListener('click', (e) => { e.stopPropagation(); elBirds.blur(); toggleBirds(); });
+    el3d = el('fly-m3d');
+    el3d.addEventListener('click', (e) => { e.stopPropagation(); el3d.blur(); toggle3d(); });
     bk.canvas = el('fly-bike');
     br.canvas = el('fly-rig');
     jt.canvas = el('fly-pit');
+    hr.canvas = el('fly-hawk');
+    fr.canvas = el('fly-falkor');
     elGloc = el('fly-gloc');
     buildTouch(root);
     // The jet's HUD and panel live inside the instrument layer, over the
@@ -3459,7 +4410,9 @@ const Explore = (() => {
     bearing = (map.getBearing() + 360) % 360;
     const isBal = craft === 'balloon';
     const isBike = craft === 'bike';
-    alt = isBal ? BAL.ALT_START : isBike ? 0.6 : ALT_START;
+    const isHawk = craft === 'hawk';
+    const isFalkor = craft === 'falkor';
+    alt = isBal ? BAL.ALT_START : isBike ? 0.6 : isHawk ? HAWK.ALT_START : isFalkor ? FALKOR.ALT_START : ALT_START;
     speed = 0;
     throttle = 0;
     hold = false;
@@ -3507,13 +4460,33 @@ const Explore = (() => {
         bal.seed.push([Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3]);
       }
     }
+    if (isHawk) {
+      // In the air and already beating: the first seconds of the climb are
+      // done for you, as the balloon's first burn is.
+      Object.assign(hk, {
+        v: HAWK.V_GLIDE, vz: 1, flap: 1, stoop: 0, stamina: 1, perched: false, lift: 0,
+        bankRate: 0, turn: 0, t: 0, launch: 1.75 + HAWK.LAUNCH, load: 1, camBank: 0,
+        zoom: false, zoomK: 0, fov: VFOV, beatWas: true, stoopLock: false,
+        strike: 0, carry: 0, caught: 0, missed: 0, lands: 0, told: {}
+      });
+      prey.list = []; prey.tick = 0; prey.cell = '';
+    }
+    if (isFalkor) {
+      let view = fk.view;
+      try { view = localStorage.getItem('dk.fly.falkorView') === '1' ? 1 : 0; } catch (_) { /* fine */ }
+      Object.assign(fk, { v: FALKOR.V_CRUISE, gamma: 0.12, camBank: 0, boost: 0, boostWas: true, t: 0, launch: 1.75 + FALKOR.LAUNCH, view });
+    }
+    elPreyG.hidden = !isHawk;
+    elPrey.textContent = '0';
+    swapping = false;
     elBurn.querySelector('i').textContent = isBal ? 'דולק' : 'אחורי';
-    elVsiG.hidden = !isBal && !isBike;
-    elMachG.hidden = isBal || isBike;
-    elGG.hidden = isBal || isBike;
+    elVsiG.hidden = !isBal && !isBike && !isHawk && !isFalkor;
+    elVsiG.classList.remove('lift');
+    elMachG.hidden = isBal || isBike || isHawk || isFalkor;
+    elGG.hidden = isBal || isBike || isHawk || isFalkor;
     elFcG.hidden = !isBike;
     elModel.hidden = !isBike || bk.model === 'car';
-    elCab.hidden = !isBal;
+    elCab.hidden = !isBal && !isHawk && !isFalkor;
     elLift.hidden = !isBike;
     elThrMark.hidden = !isBike;
     elMsg.className = 'fly-msg';
@@ -3532,13 +4505,16 @@ const Explore = (() => {
     document.body.classList.add('flying');
     document.body.classList.toggle('fly-balloon', isBal);
     document.body.classList.toggle('fly-bike', isBike);
-    const isJet = !isBal && !isBike;
+    document.body.classList.toggle('fly-hawk', isHawk);
+    document.body.classList.toggle('fly-falkor', isFalkor);
+    const isJet = craft === 'jet';
     document.body.classList.toggle('fly-jet', isJet);
     document.body.classList.toggle('fly-jet-hud', isJet && jt.mode === 'hud');
     jt.hold = false; jt.lookHold = false; jt.zoom = false; jt.fov = JET.VFOV;
     jt.look.yaw = jt.lookWant.yaw = 0; jt.look.pitch = jt.lookWant.pitch = -12 * RAD;
     if (elGloc) elGloc.style.opacity = 0;
     applyBare(false);   // the class and the button; the rig itself is made below, with the take-off waiting on it
+    paintOptions();
 
     // Full screen is asked for, never depended on: iOS refuses it outright and
     // the mode is perfectly good without it.
@@ -3624,6 +4600,20 @@ const Explore = (() => {
         target = jetPose();
         map.on('render', onMapRender);
       } else {
+        if (isFalkor) {
+          restore.maxPitch = map.getMaxPitch();
+          restore.maxZoom = map.getMaxZoom();
+          map.setMaxPitch(85);
+          map.setMaxZoom(FALKOR.ZOOM_MAX);
+        }
+        if (isHawk) {
+          // A hawk skims: the map is let tilt nearly to the horizon, and
+          // zoom to where two metres over the ground is.
+          restore.maxPitch = map.getMaxPitch();
+          restore.maxZoom = map.getMaxZoom();
+          map.setMaxPitch(85);
+          map.setMaxZoom(HAWK.ZOOM_MAX);
+        }
         const pitch = basePitch();
         const ahead = destination(pos.lat, pos.lng, bearing, alt * Math.tan(pitch * RAD));
         target = { center: [ahead.lng, ahead.lat], zoom: zoomFor(alt, pitch, ahead.lat), bearing, pitch };
@@ -3661,12 +4651,18 @@ const Explore = (() => {
     // the flat rim, and the basket arrives when it arrives.
     const ready = isBike ? loadBike()
       : isBal ? Promise.race([useBalloonRig(), new Promise((res) => setTimeout(res, 2500))])
+      : isHawk ? Promise.race([useHawkRig(), new Promise((res) => setTimeout(res, 2500))])
+      : isFalkor ? Promise.race([useFalkorRig(), new Promise((res) => setTimeout(res, 2500))])
       : Viper.load();
+    // The balloon and the hawk may be flown over the model instead of the
+    // photograph (the 3 key, and the button); everything else is over the
+    // photograph, as it always was.
+    flyBase = wantBase();
     ready.then(() => {
       if (!on) return;
-      if (baseIndex !== 1) {
+      if (baseIndex !== flyBase) {
         map.once('style.load', () => setTimeout(start, 60));
-        setBasemap(1);
+        setBasemap(flyBase);
       } else {
         setTimeout(start, 30);
       }
@@ -3750,6 +4746,11 @@ const Explore = (() => {
     map.off('render', onMapRender);
     if (bk.canvas) bk.canvas.hidden = true;
     if (br.canvas) br.canvas.hidden = true;
+    if (hr.canvas) { hr.canvas.hidden = true; hr.canvas.style.opacity = ''; }
+    if (fr.canvas) fr.canvas.hidden = true;
+    if (elBirds) elBirds.hidden = true;
+    if (el3d) el3d.hidden = true;
+    swapping = false;
     clearTouch();
     if (restore && restore.maxPitch !== undefined) {
       map.setMaxPitch(restore.maxPitch);
@@ -3760,7 +4761,7 @@ const Explore = (() => {
     worldEl.style.transform = '';
     sky.style.transform = '';
     elThr.style.background = '';
-    document.body.classList.remove('flying', 'fly-paused', 'fly-burn', 'fly-unarmed', 'fly-balloon', 'fly-rig3d', 'fly-bare', 'fly-bike', 'fly-f5', 'fly-car', 'fly-super', 'fly-jet', 'fly-jet-hud');
+    document.body.classList.remove('flying', 'fly-paused', 'fly-burn', 'fly-unarmed', 'fly-balloon', 'fly-rig3d', 'fly-bare', 'fly-bike', 'fly-f5', 'fly-car', 'fly-super', 'fly-jet', 'fly-jet-hud', 'fly-hawk', 'fly-hawk-zoom', 'fly-falkor');
     if (jt.canvas) jt.canvas.hidden = true;
     if (elGloc) elGloc.style.opacity = 0;
     if (jt.saved) {
@@ -3809,7 +4810,7 @@ const Explore = (() => {
       duration: 900
     });
 
-    if (back.base !== 1) {
+    if (back.base !== flyBase) {
       // The style swap rebuilds everything through `applyOverlays`, terrain
       // included. Restoring it here as well would start a round of DEM tile
       // requests that setStyle then aborts a moment later, which MapLibre
@@ -3817,7 +4818,10 @@ const Explore = (() => {
       map.once('style.load', () => setTimeout(land, 60));
       setBasemap(back.base);
     } else {
-      if (map.getSource('dem')) {
+      // Back on the base the flight was over. The model stands on flat
+      // ground (model3d.js); everything else gets its relief back.
+      const flat = typeof BASEMAPS !== 'undefined' && BASEMAPS[back.base] && BASEMAPS[back.base].id === '3d';
+      if (!flat && map.getSource('dem')) {
         map.setTerrain({ source: 'dem', exaggeration: TERRAIN_X });
       }
       land();
@@ -3878,7 +4882,16 @@ const Explore = (() => {
       } : null,
       balloon: { dT: bal.dT, plume: bal.plume, vz: bal.vz, drift: bal.drift, ride: bal.ride,
                  roll: bal.roll, pit: bal.pit, launch: bal.launch,
-                 rig: !!(br.rig && br.canvas && !br.canvas.hidden), glance: br.glance, bare },
+                 rig: !!(br.rig && br.canvas && !br.canvas.hidden), glance: br.glance, bare, birds,
+                 flock: br.rig && br.rig.flock ? br.rig.flock.debug() : null },
+      m3d, flyBase, swapping,
+      falkor: { v: fk.v, gamma: fk.gamma, vz: fk.v * Math.sin(fk.gamma), boost: fk.boost, camBank: fk.camBank, view: fk.view,
+                rig: !!(fr.rig && fr.canvas && !fr.canvas.hidden), body: fr.rig && on && craft === 'falkor' ? fr.rig.debug() : null },
+      hawk: { v: hk.v, vz: hk.vz, flap: hk.flap, stoop: hk.stoop, stamina: hk.stamina, perched: hk.perched,
+              lift: hk.lift, zoomK: hk.zoomK, fov: hk.fov, lands: hk.lands, pitchTrim,
+              caught: hk.caught, missed: hk.missed, carry: hk.carry, camBank: hk.camBank, load: hk.load, stoopLock: hk.stoopLock,
+              prey: prey.list.map((q) => ({ id: q.id, lat: q.lat, lng: q.lng, run: q.run > 0, d: q.d, name: q.kind.name })),
+              rig: !!(hr.rig && hr.canvas && !hr.canvas.hidden), beats: hr.rig ? hr.rig.state.beats : 0 },
       bike: p ? {
         x: p.pos.x, y: p.pos.y, z: p.pos.z, vx: p.vel.x, vy: p.vel.y, vz: p.vel.z,
         throttle: p.throttle, spoolRear: p.spoolRear, spoolLift: p.spoolLift, collective: p.collective,
@@ -3911,6 +4924,16 @@ const Explore = (() => {
 
   return { enter, exit, toggle, isOn, setCraft, getCraft, PICKS, setView, cycleView,
     getView, returnBase, place, debug, balloonRig: () => br.rig, carRig: () => bk.rigs.car || null,
+    hawkRig: () => hr.rig, falkorRig: () => fr.rig, toggle3d, toggleBirds,
+    /** For the tests: put the hawk at a height, and find rising air. */
+    hawkSet: (o) => {
+      if (o.alt !== undefined) alt = o.alt;
+      if (o.lat !== undefined) pos = { lat: o.lat, lng: o.lng };
+      if (o.bearing !== undefined) bearing = o.bearing;
+      Object.assign(hk, o.hk || {});
+      Object.assign(fk, o.fk || {});
+    },
+    thermalAt: (lat, lng, h) => thermal(lat, lng, h),
     /** The F-16's flight, for the tests: to stand it on the ground or put it on short finals. */
     jetAc: () => jt.ac };
 })();

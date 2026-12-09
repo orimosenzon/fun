@@ -79,6 +79,9 @@ try:
         ctx = b.new_context(viewport={'width': 1440, 'height': 900}, locale='he-IL')
         ctx.add_init_script(TAP)
         ctx.add_init_script("try { localStorage.setItem('dk.welcome.v1', '1'); } catch (e) {}")
+        # The birds of prey call, and this test measures the balloon's own
+        # silence: it flies without them. tests/test_raptors.py flies with.
+        ctx.add_init_script("try { localStorage.setItem('dk.fly.birds', '0'); } catch (e) {}")
         page = ctx.new_page()
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))

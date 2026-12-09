@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- The luck dragon of falkor.js on his own, over a still of the flight, for
+     looking at him without flying. Serve the project folder and open
+       tests/falkor_rig.html?speed=22&turn=12&climb=0.2&t=4
+     speed in m/s, turn in degrees a second (he is turning as the page runs),
+     climb the angle in radians, bank and roll in degrees, boost 0..1,
+     view=1 for the rider's seat, t = seconds to run before the picture is
+     held (0 runs on). Any field of Falkor.LENS can be given too. -->
+<html lang="he">
+<head>
+<meta charset="utf-8">
+<title>falkor rig</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #7fa6cf; }
+  #bg { position: fixed; inset: 0; background: center / cover no-repeat; }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<canvas id="c"></canvas>
+<script src="../web/balloon.js"></script>
+<script src="../web/falkor.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? +q.get(k) : d);
+if (q.get('bg') !== '0') document.getElementById('bg').style.backgroundImage = `url(${q.get('bg') || 'fixtures/balloon_backdrop.jpg'})`;
+window.__ready = false;
+Balloon.load().then(() => {
+  for (const k of Object.keys(Falkor.LENS)) {
+    if (q.has(k)) Falkor.LENS[k] = q.get(k).includes(',') ? q.get(k).split(',').map(Number) : +q.get(k);
+  }
+  const rig = Falkor.makeRig(Balloon.three(), document.getElementById('c'));
+  window.rig = rig;
+  const fit = () => rig.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 1.5));
+  addEventListener('resize', fit);
+  fit();
+  const s = { speed: num('speed', 22), bearing: num('bearing', 60), gamma: num('climb', 0), bank: num('bank', 0), roll: num('roll', 0),
+    boost: num('boost', 0), view: num('view', 0) };
+  const turn = num('turn', 0), hold = num('t', 0);
+  let last = performance.now(), run = 0;
+  const step = (dt) => { s.bearing += turn * dt; rig.update(s, dt); };
+  for (let i = 0; i < 240; i++) step(1 / 60);
+  const frame = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!hold || run < hold) { run += dt; step(dt); }
+    rig.render();
+    if (!window.__ready && (!hold || run >= hold)) window.__ready = true;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}).catch((e) => { document.title = 'failed: ' + e; console.error(e); });
+</script>
+</body>
+</html>

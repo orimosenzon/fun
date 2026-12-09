@@ -202,7 +202,7 @@ const SEL_KEY = 'sel';
  * joined the four above:
  *
  *     panel=off        the list is folded away (desktop) or pulled down (phone)
- *     craft=jet        the aircraft on the flight button: balloon, jet, bike, f5, car
+ *     craft=jet        the aircraft on the flight button: balloon, jet, bike, f5, car, hawk, falkor
  *     fly=clean        in flight, and in which view: normal, clean, trails
  *     legend=1         the key is open
  *
@@ -1208,7 +1208,8 @@ const GEO_SOURCE = {
   festival: 'הסיכה שהפסטיבל עצמו הניח',
   // The two build_hanadiv.py adds when the festival's own point was wrong.
   b144: 'לפי מספר הבית במפות בזק, מקורב',
-  landmark: 'לפי סימון האתר עצמו במקור חיצוני'
+  landmark: 'לפי סימון האתר עצמו במקור חיצוני',
+  council: 'הסיכה שהמועצה הניחה במפה שלה'
 };
 
 /** What an editor can change about a trail that is already published. */
@@ -4724,11 +4725,12 @@ function wireControls() {
   if (map) {
     el('explore').addEventListener('click', () => Explore.enter());
     // The small button on the flight button's shoulder opens the choice of
-    // aircraft, all five by name (25/11/2026; it used to step through
+    // aircraft, all of them by name (25/11/2026; it used to step through
     // them). The big button wears the one chosen, and takes off in it.
-    const CRAFT_IMG = { balloon: 'img/balloon.svg', jet: 'img/f16.svg', bike: 'img/bike.svg', f5: 'img/f5.svg', car: 'img/car.svg' };
+    // The sixth is not a machine: the hawk (9/12/2026).
+    const CRAFT_IMG = { balloon: 'img/balloon.svg', jet: 'img/f16.svg', bike: 'img/bike.svg', f5: 'img/f5.svg', car: 'img/car.svg', hawk: 'img/hawk.svg', falkor: 'img/falkor.svg' };
     // Short names for under a small picture; the full ones are the titles.
-    const CRAFT_SHORT = { balloon: 'כדור פורח', jet: 'F-16', bike: 'אופנוע סילון', f5: 'אופנוע F-5', car: 'מכונית מעופפת' };
+    const CRAFT_SHORT = { balloon: 'כדור פורח', jet: 'F-16', bike: 'אופנוע סילון', f5: 'אופנוע F-5', car: 'מכונית מעופפת', hawk: 'נץ', falkor: 'פאלקור' };
     const pop = el('craft-pop');
     const btn = el('craft');
     el('craft-tiles').innerHTML = Explore.PICKS.map((p) =>

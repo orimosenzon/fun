@@ -66,7 +66,7 @@ try:
         page.click('#craft')
         check('the small button opens it', pop.is_visible() and page.get_attribute('#craft', 'aria-expanded') == 'true')
         tiles = page.evaluate('() => [...document.querySelectorAll(".craft-tile")].map((t) => [t.dataset.craft, t.textContent.trim(), t.classList.contains("on")])')
-        check('five aircraft, each with its name', [t[0] for t in tiles] == ['balloon', 'jet', 'bike', 'f5', 'car'] and all(t[1] for t in tiles), tiles)
+        check('seven aircraft, each with its name', [t[0] for t in tiles] == ['balloon', 'jet', 'bike', 'f5', 'car', 'hawk', 'falkor'] and all(t[1] for t in tiles), tiles)
         check('the one in use is marked, and only it', [t[0] for t in tiles if t[2]] == ['balloon'], tiles)
         check('every picture loaded', page.evaluate('() => [...document.querySelectorAll(".craft-tile img")].every((i) => i.complete && i.naturalWidth > 0)'))
         box = pop.bounding_box()

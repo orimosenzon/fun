@@ -4,7 +4,8 @@
        tests/balloon_rig.html?burn=1&look=0&bearing=40&roll=3&t=2
      burn 0..1, look -1 (W, over the rim) .. 1 (S, up the flame), bearing in
      degrees, roll and pit in degrees, vent=1, t = seconds to run before the
-     picture is held (0 runs on). bg= another still. -->
+     picture is held (0 runs on). bg= another still. seat=buzzard:1,hawk:-1
+     sits birds on the rim; call=0 sends one in to land; birds=0 flies alone. -->
 <html lang="he">
 <head>
 <meta charset="utf-8">
@@ -18,6 +19,7 @@
 <body>
 <div id="bg"></div>
 <canvas id="c"></canvas>
+<script src="../web/raptor.js"></script>
 <script src="../web/balloon.js"></script>
 <script>
 const q = new URLSearchParams(location.search);
@@ -39,6 +41,17 @@ Balloon.load().then(() => {
     bearing: num('bearing', 60), look: num('look', 0)
   };
   const hold = num('t', 0);
+  // The birds: seat=buzzard:1,hawk:-1 puts them on the rim, settled, for a
+  // picture; call=0 sends the first one in to land; birds=0 flies without.
+  if (q.get('birds') === '0') s.birds = false;
+  if (rig.flock && q.get('seat')) {
+    for (const part of q.get('seat').split(',')) {
+      const [kind, side] = part.split(':');
+      const i = rig.flock.birds.findIndex((b) => b.key === kind);
+      if (i >= 0) rig.flock.seat(i, +side || 1);
+    }
+  }
+  if (rig.flock && q.has('call')) rig.flock.callIn(num('call', 0));
   let last = performance.now(), run = 0;
   // settle the pendulums before the first picture
   for (let i = 0; i < 240; i++) rig.update(s, 1 / 60);

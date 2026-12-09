@@ -1,0 +1,249 @@
+{
+ "version": 1,
+ "updated": "2026-12-09T09:48:25Z",
+ "source": "https://pardespedia.info/wiki/%D7%92%D7%99%D7%A0%D7%95%D7%AA_%D7%9B%D7%9C%D7%91%D7%99%D7%9D",
+ "name": "גינות כלבים",
+ "map": {
+  "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+  "name": "גינות כלבים – פרדס חנה כרכור",
+  "asOf": "1/25"
+ },
+ "groups": [],
+ "places": [
+  {
+   "id": "dog-1",
+   "name": "גינת כלבים גן הציפורים",
+   "note": "הערך בפרדספדיה מזכיר את הגינה, בלי לתאר אותה.",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%9F_%D7%94%D7%A6%D7%99%D7%A4%D7%95%D7%A8%D7%99%D7%9D",
+   "linkTitle": "הערך בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.464426,
+    "lng": 34.951525,
+    "source": "council"
+   },
+   "address": "בגן הציפורים, רחוב היונה, שכונת רמז",
+   "council": "גן הציפורים"
+  },
+  {
+   "id": "dog-2",
+   "name": "גינת כלבים הנסיך הקטן",
+   "note": "גינת כלבים גדולה מצויה בתוך פארק הנסיך הקטן. בגינה גדר היקפית ושער כפול בכניסה, ברזייה, מתקן איסוף אשפה, ספסלי ישיבה והצללה. אין בגינה מתקנים מיוחדים לפעילות הכלבים. כתובת הגינה: סמטת לוטם 6.",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%9F_%D7%94%D7%A0%D7%A1%D7%99%D7%9A_%D7%94%D7%A7%D7%98%D7%9F",
+   "linkTitle": "הערך בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.479705,
+    "lng": 34.965874,
+    "source": "council"
+   },
+   "address": "בגן הנסיך הקטן, שכונת יפה נוף",
+   "council": "הנסיך הקטן"
+  },
+  {
+   "id": "dog-3",
+   "name": "גינת כלבים המסילה",
+   "note": "בצמוד לגינה יש חלק מגודר לגינת כלבים. הגינה ללא מתקני מיוחדים מלבד ספסלי ישיבה, ברזיה ועצים. כרגע לא ניתן להשתמש בה כי היא מלאה בצואת כלבים (נכון ל-23 ביולי 2026).",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%9F_%D7%A9%D7%9E%D7%A9%D7%95%D7%9F_%D7%94%D7%92%D7%99%D7%91%D7%95%D7%A8",
+   "linkTitle": "הערך בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.478436,
+    "lng": 34.955298,
+    "source": "council"
+   },
+   "address": "צמודה לגן שמשון הגיבור, פינת הרחובות מלאכי ואדנים",
+   "council": "המסילה"
+  },
+  {
+   "id": "dog-4",
+   "name": "גינת כלבים פיקא / הגדוד",
+   "note": "הגינה מופיעה במפת גינות הכלבים של המועצה. בפרדספדיה עוד אין עליה פרטים.",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%99%D7%A0%D7%95%D7%AA_%D7%9B%D7%9C%D7%91%D7%99%D7%9D",
+   "linkTitle": "רשימת גינות הכלבים בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.466771,
+    "lng": 34.970055,
+    "source": "council"
+   },
+   "address": "רחוב הגדוד",
+   "council": "פיקא / הגדוד"
+  },
+  {
+   "id": "dog-5",
+   "name": "גינת כלבים השופטים",
+   "note": "גינת כלבים מצויה בסמיכות לפארק המרכזי בשכונה, ברחוב השופטים 1. הגינה כוללת מתקני משחק ואימון, ברזייה, ספסלי ישיבה, מתקן שקיות לאיסוף אשפה ותאורת לילה חזקה.",
+   "url": "https://pardespedia.info/wiki/%D7%97%D7%9C%D7%95%D7%9E%D7%95%D7%AA_%D7%9B%D7%A8%D7%9B%D7%95%D7%A8_%28%D7%A9%D7%9B%D7%95%D7%A0%D7%94%29",
+   "linkTitle": "הערך בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.478251,
+    "lng": 34.987066,
+    "source": "council"
+   },
+   "address": "ליד הפארק המרכזי של חלומות כרכור",
+   "council": "השופטים"
+  },
+  {
+   "id": "dog-6",
+   "name": "גינת כלבים עסיס",
+   "note": "הגינה מופיעה במפת גינות הכלבים של המועצה. בפרדספדיה עוד אין עליה פרטים.",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%99%D7%A0%D7%95%D7%AA_%D7%9B%D7%9C%D7%91%D7%99%D7%9D",
+   "linkTitle": "רשימת גינות הכלבים בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.468455,
+    "lng": 34.956036,
+    "source": "council"
+   },
+   "address": "רחוב העסיס",
+   "council": "עסיס"
+  },
+  {
+   "id": "dog-7",
+   "name": "גינת כלבים גן וויל",
+   "note": "כתובת: רחוב ההסתדרות 20. בגינה מתקני אימון לכלבים, ברזייה, ספסלי ישיבה, מתקן לאיסוף צרכים, גדר היקפית ושער כפול. הערת משתמשים: אין הצללה בגינה, ולכן כדאי להגיע בשעות פחות חמות. עבור כלבים קטנים המרווח בין הגדר לאדמה מעט גדול מדי.",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%9F_%D7%95%D7%95%D7%99%D7%9C",
+   "linkTitle": "הערך בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.465786,
+    "lng": 34.977732,
+    "source": "council"
+   },
+   "address": "בגן וויל, שכונת נווה אשר",
+   "council": "גן וייל"
+  },
+  {
+   "id": "dog-8",
+   "name": "גינת כלבים עומרים",
+   "note": "הגינה מופיעה במפת גינות הכלבים של המועצה. בפרדספדיה עוד אין עליה פרטים.",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%99%D7%A0%D7%95%D7%AA_%D7%9B%D7%9C%D7%91%D7%99%D7%9D",
+   "linkTitle": "רשימת גינות הכלבים בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.46723,
+    "lng": 34.985477,
+    "source": "council"
+   },
+   "address": "שכונת עומרים, ליד רחוב קמה",
+   "council": "עומרים"
+  },
+  {
+   "id": "dog-9",
+   "name": "גינת כלבים ניר",
+   "note": "הגינה מופיעה במפת גינות הכלבים של המועצה. בפרדספדיה עוד אין עליה פרטים.",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%99%D7%A0%D7%95%D7%AA_%D7%9B%D7%9C%D7%91%D7%99%D7%9D",
+   "linkTitle": "רשימת גינות הכלבים בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.473416,
+    "lng": 34.9948,
+    "source": "council"
+   },
+   "address": "רחוב ניר, כרכור",
+   "council": "ניר"
+  },
+  {
+   "id": "dog-10",
+   "name": "גינת כלבים המעלה / דרור",
+   "note": "הגינה מופיעה במפת גינות הכלבים של המועצה. בפרדספדיה עוד אין עליה פרטים.",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%99%D7%A0%D7%95%D7%AA_%D7%9B%D7%9C%D7%91%D7%99%D7%9D",
+   "linkTitle": "רשימת גינות הכלבים בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.472331,
+    "lng": 34.972141,
+    "source": "council"
+   },
+   "address": "רחוב דרור",
+   "council": "המעלה / דרור"
+  },
+  {
+   "id": "dog-11",
+   "name": "גינת כלבים נחילות",
+   "note": "הגינה מופיעה במפת גינות הכלבים של המועצה. בפרדספדיה עוד אין עליה פרטים.",
+   "url": "https://pardespedia.info/wiki/%D7%92%D7%99%D7%A0%D7%95%D7%AA_%D7%9B%D7%9C%D7%91%D7%99%D7%9D",
+   "linkTitle": "רשימת גינות הכלבים בפרדספדיה",
+   "links": [
+    {
+     "url": "https://www.google.com/maps/d/viewer?mid=1yg4EtQJk7RJ8ckfFZVovLiO_r7DnlUg&hl=he",
+     "title": "מפת גינות הכלבים של המועצה"
+    }
+   ],
+   "photos": [],
+   "geo": {
+    "lat": 32.485261,
+    "lng": 34.987927,
+    "source": "council"
+   },
+   "address": "רחוב הנחילות",
+   "council": "נחילות"
+  }
+ ],
+ "stats": {
+  "places": 11,
+  "described": 4
+ }
+}
