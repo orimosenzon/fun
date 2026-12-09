@@ -39,3 +39,4 @@ facebook/daily/
 facebook/daily_log.json
 fb_daily_cron.log
 geo_links_cron.log
+rishonim_report_cron.log
