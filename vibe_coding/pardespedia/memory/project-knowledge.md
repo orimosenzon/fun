@@ -72,3 +72,13 @@ python3 pardespedia.py create "שם דף חדש" content.wiki --summary "..."
 - **לא נעשה:** ערך לרסקו, לשלמה רובינסון ולקולנוע דקל (חומר דל); "סיור בשוני" כמעט לא נוצל (שוני מחוץ למושבה). אפשר עוד: פוסטים על ביצת כבארה ונחל התנינים.
 - **מלכודת שנמצאה:** החיפוש ב-API בלי `srwhat=text` מחפש רק בכותרות ומחזיר 0 על מילים שקיימות בערכים.
 - `update_index.py` תוקן: כיתוב תמונה עם קישור פנימי דלף לתיאור באינדקס.
+
+## שדרוג מדיה-ויקי: התיקייה לשלומי (10/12/2026)
+אורי ביקש תיקייה עם כל מה ששלומי צריך להתקין. הוכנה ב-`~/Documents/pardespedia-upgrade/` (מחוץ לגיט, 455 מגה):
+עץ MediaWiki 1.43.13 LTS מלא + chameleon 4.4.2 + Bootstrap 4.6.2 + BootstrapComponents 5.1.2 + YouTube 1.9.4
+(REL1_43), עם vendor אחרי composer (PHP סטטי מ-static-php.dev ב-`_tools/`), `README.md` בעברית עם השלבים,
+ו-tar.gz. **הכרעות:** 1.43 ולא 1.47.0 הטרייה; chameleon נשאר בקו 4 כי מקו 5 הוא Bootstrap 5 והתבניות שלנו
+כתובות ל-Bootstrap 4 (`float-md-right`, `ml-md-3`); לכן גם BootstrapComponents נשאר 5.1 (5.2 דורש Bootstrap 5).
+נבדק בהתקנה מקומית עם SQLite: הסקין עולה, הגרסאות נכונות, youtube ו-bootstrap_badge מרנדרים. **ב-1.43 חובה
+`wfLoadExtension( 'Bootstrap' )` ב-LocalSettings** (בלעדיו: "chameleon requires Bootstrap"). לשדרוג הבא (1.47
+LTS, בעוד שנה) יידרש מעבר ל-chameleon 6 / Bootstrap 5, כלומר עדכון המחלקות בתבניות של `tpl_gfx/`.
