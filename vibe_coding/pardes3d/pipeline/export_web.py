@@ -12,6 +12,7 @@ MapLibre מוחצן אותן בעצמו ומניח אותן על הקרקע של
   walls.json      [סוג, גובה, עובי, x0, y0, dx, dy, ...] (קווים, הדפדפן מעבה אותם)
 """
 import json
+import sys
 
 import numpy as np
 
@@ -66,18 +67,20 @@ def main():
     els = bw.load_osm()
     terrain = bw.Terrain()
     ghsl = extras.Ghsl()
+    gba = extras.Gba()
     origin = (bw.LON0, bw.LAT0)
 
     items, n_osm = bw.collect_buildings(els)
-    # צבע טיח אמיתי מתמונות Mapillary (facade_colors.py), לבניינים שצולמו
+    # צבע טיח אמיתי מתמונות Mapillary (facade_colors.py), לבניינים שצולמו.
+    # רק עם --facade-colors: אורי עוד לא החליט אם להעלות אותם לאתר
     fc_path = ROOT / "data" / "raw" / "mapillary" / "facade_colors.json"
-    fc = json.loads(fc_path.read_text()) if fc_path.exists() else {}
+    fc = json.loads(fc_path.read_text()) if "--facade-colors" in sys.argv and fc_path.exists() else {}
     wall_colors = list(bw.WALL_COLORS)
     rows, footprints = [], []
     for key, poly, t in items:
         footprints.append(poly)
         c = poly.centroid
-        h = bw.building_height(key, t, poly.area, ghsl.at(c.x, c.y))
+        h = bw.building_height(key, t, poly.area, ghsl.at(c.x, c.y), gba.at(poly))
         ex = np.array(poly.exterior.coords)
         hs = terrain.height(ex[:, 0], ex[:, 1])
         # MapLibre מניח את כל הבניין בגובה הקרקע שבמרכזו. בשיפוע, הצד הגבוה
@@ -128,7 +131,9 @@ def main():
         "origin": origin, "q": Q,
         "wall_colors": wall_colors, "roof_colors": ROOF_COLORS + [(222, 230, 226)],
         "attribution": "מודל: פרדס חנה תלת-ממד · © OpenStreetMap · Microsoft Building Footprints · "
-                       "GHS-BUILT-H (JRC) · מפת הצמרות, המרכז למיפוי ישראל"
+                       "GHS-BUILT-H (JRC) · "
+                       + ("גבהים: GlobalBuildingAtlas (TUM), CC BY-NC · " if gba.ok else "") +
+                       "מפת הצמרות, המרכז למיפוי ישראל"
                        + (" · צבעי חזיתות: Mapillary, CC BY-SA" if fc else ""),
     }
     for name, data in (("buildings", rows), ("trees", trows), ("walls", wrows)):

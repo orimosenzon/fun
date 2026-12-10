@@ -9,8 +9,8 @@
  * footprint and a height - because MapLibre extrudes those itself, sorts
  * them against each other in depth, and draws the trails, the labels and
  * the selection on the same ground. So pardes3d/pipeline/export_web.py
- * writes the very same buildings (OSM plus Microsoft's, heights calibrated
- * on GHSL, the same plaster colours), the same 27 thousand trees from the
+ * writes the very same buildings (OSM plus Microsoft's, a height for each
+ * from GlobalBuildingAtlas, the same plaster colours), the same 27 thousand trees from the
  * survey and the canopy map, and the same walls along the parcel lines, as
  * compact lists in data/model3d/. They load the first time the mode is
  * chosen and are kept.

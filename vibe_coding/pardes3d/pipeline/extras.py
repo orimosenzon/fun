@@ -344,3 +344,62 @@ def pois():
                         "group": "תמונה", "text": strip(p.get("desc"))[:400], "url": p.get("page", ""),
                         "img": p.get("thumb", ""), "credit": f"{strip(p.get('author'))[:80]} · {p.get('license', '')} · Wikimedia Commons"})
     return out
+
+
+class Gba:
+    """גובה נאמד לכל בניין (GlobalBuildingAtlas, ראו fetch_gba.py).
+
+    raw(poly) מחזיר (גובה לפני כיול, איך נמצא): "match" לאותו בניין, "cover"
+    כשאצלם הבניין מחולק או מאוחד אחרת, "near" כשאין אותו אצלם כלל ולוקחים את
+    החציון של שכנים בגודל דומה. (None, None) כשאין שכבה או שאין שכנים.
+
+    המאגר מנמיך: על 63 הבניינים שגובהם ידוע ב-OSM, הגובה האמיתי הוא פי 1.25.
+    אחרי הכיול הטעות הממוצעת 2.2 מ' (בדיקה צולבת), לעומת 4.0 בניחוש לפי GHSL.
+    בנייני 4-5 קומות עדיין יוצאים נמוכים מדי; כיול לפי שטח לא שיפר.
+    """
+
+    SCALE = 1.25
+    ADD_MAX = 2.5  # מעל 10 מ' המאגר כבר לא מנמיך פי 1.25 (נבדק עד 17 מ'), אז לא מנפחים
+    UNSEEN = 1.5  # פחות מזה: הבניין כנראה לא עמד שם כשהלוויין צילם
+
+    def at(self, poly):
+        """הגובה המכויל, או None."""
+        h, _ = self.raw(poly)
+        return None if h is None else min(h * self.SCALE, h + self.ADD_MAX)
+
+    def __init__(self):
+        f = RAW / "gba" / "heights.json"
+        self.ok = f.exists()
+        if not self.ok:
+            return
+        self.p, h = [], []
+        for hgt, _, ring in json.loads(f.read_text()):
+            p = Polygon([to_local(lat, lon) for lon, lat in ring]).buffer(0)
+            if p.area >= 6:
+                self.p.append(p)
+                h.append(hgt)
+        self.h = np.array(h)
+        self.area = np.array([p.area for p in self.p])
+        self.tree = STRtree(self.p)
+
+    def raw(self, poly):
+        if not self.ok:
+            return None, None
+        hit = self.tree.query(poly, predicate="intersects")
+        if len(hit):
+            a = np.array([poly.intersection(self.p[i]).area for i in hit])
+            iou = a / (poly.area + self.area[hit] - a)
+            if iou.max() > 0.4:
+                h = float(self.h[hit[iou.argmax()]])
+                if h >= self.UNSEEN:
+                    return h, "match"
+            elif a.sum() > 0.4 * poly.area:
+                h = float((self.h[hit] * a).sum() / a.sum())
+                if h >= self.UNSEEN:
+                    return h, "cover"
+        near = self.tree.query(poly.centroid.buffer(150), predicate="intersects")
+        near = near[(self.area[near] > poly.area / 2) & (self.area[near] < poly.area * 2)
+                    & (self.h[near] >= self.UNSEEN)]
+        if len(near) >= 3:
+            return float(np.median(self.h[near])), "near"
+        return None, None

@@ -144,8 +144,9 @@ WALL_COLORS = [  # טיח ישראלי: לבן, שמנת, בז', אבן ירוש
 ]
 
 
-def building_height(key, t, area, g):
-    """גובה בניין במטרים. g = הגובה הממוצע של הבניינים במשבצת GHSL (0 אם אין)."""
+def building_height(key, t, area, g, est=None):
+    """גובה בניין במטרים. g = הגובה הממוצע של הבניינים במשבצת GHSL (0 אם אין),
+    est = הגובה שנאמד לבניין הזה עצמו (extras.Gba), None אם אין."""
     for k in ("height", "building:height"):
         try:
             return float(t[k].split()[0])
@@ -159,6 +160,8 @@ def building_height(key, t, area, g):
     r = stable_rand(key)
     if kind in ("greenhouse",):
         return 4.0
+    if est is not None and area >= 25:
+        return max(est, 2.8)
     if kind in ("industrial", "warehouse", "retail", "cowshed", "farm_auxiliary", "shed", "roof"):
         return 5 + 4 * r
     if area < 25:  # מחסן, חדר שומר
@@ -204,6 +207,7 @@ def collect_buildings(els):
 
 
 def build_buildings(items, terrain, ghsl):
+    gba = extras.Gba()
     import mapbox_earcut as earcut
     V, F, UV, C = [], [], [], []
     n = 0
@@ -212,7 +216,7 @@ def build_buildings(items, terrain, ghsl):
         if True:
             footprints.append(poly)
             c = poly.centroid
-            hgt = building_height(key, t, poly.area, ghsl.at(c.x, c.y))
+            hgt = building_height(key, t, poly.area, ghsl.at(c.x, c.y), gba.at(poly))
             ex = np.array(poly.exterior.coords)
             hs = terrain.height(ex[:, 0], ex[:, 1])
             base = float(hs.min()) - 0.3  # הבסיס קבור קצת, כדי שלא ירחף בשיפוע
