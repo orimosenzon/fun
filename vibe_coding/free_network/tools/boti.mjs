@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, appendFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import * as diary from './boti_log.mjs';
 
 const SITE = process.env.BOTI_SITE ?? 'https://free-network.orimosenzon.workers.dev';   // another address only in a test
 const HOME = join(homedir(), '.config/free-network');
@@ -178,6 +179,27 @@ function tidyInbox() {
   } catch {}
 }
 
+// Words of Ori whose task did not end (out of time, a failure) wait here, and join the entry of the
+// answer that does end it.
+const LOG_PENDING = join(HOME, 'boti-log-pending.json');
+
+function writeDiary(entries, words, ended) {
+  try {
+    let waiting = [];
+    try {
+      waiting = JSON.parse(readFileSync(LOG_PENDING, 'utf8'));
+    } catch {}
+    const all = [...waiting, ...words];
+    if (!ended) return writeFileSync(LOG_PENDING, JSON.stringify(all));
+    const files = diary.write(ORI_ROOM, entries, all);
+    rmSync(LOG_PENDING, { force: true });
+    diary.commit(files);
+    console.log(`diary: ${files.map((file) => file.slice(ORI_ROOM.length + 1)).join(', ')}`);
+  } catch (error) {
+    console.log(`diary failed: ${error.message}`);   // the answer itself was already sent
+  }
+}
+
 async function answerOri(member, shown, memory) {
   tidyInbox();
   const known = memory.upTo[member.id] ?? 0;
@@ -189,11 +211,16 @@ async function answerOri(member, shown, memory) {
   const lines = await Promise.all(fresh.map(async (message) => `${message.mine ? 'בוטי' : 'אורי'}: ${message.body ?? ''}${message.image ? await attached(message) : ''}`));
   const still = setTimeout(() => call('POST', `/messages/${member.id}`, { body: STILL_WORDS }).catch(() => {}), STILL_MS);
   let said;
+  let entries = [];
+  let ended = true;
   let how = 'answered with every tool';
   try {
     said = await thinkWithOri(`${resumed ? 'הודעה חדשה מאורי ברשת:' : 'השיחה עם אורי ברשת עד עכשיו, מהישן לחדש. ענה על ההודעה האחרונה.'}\n\n${lines.join('\n\n')}`);
+    ({ reply: said, entries } = diary.cut(said));
+    said ||= 'סיימתי.';
   } catch (error) {
     // Ori is told, and the messages count as answered: the same task is never started again by itself.
+    ended = false;
     said = error.late ? LATE_WORDS : `נתקלתי בתקלה ולא הצלחתי לענות (${String(error.message).slice(0, 200)}). כתוב לי שוב ואנסה שוב.`;
     how = error.late ? `out of time after ${Math.round(ORI_MS / 60000)} minutes, Ori was told` : `failed (${error.message}), Ori was told`;
   } finally {
@@ -203,6 +230,9 @@ async function answerOri(member, shown, memory) {
   memory.upTo[member.id] = shown.at(-1).id;
   writeFileSync(ANSWERED, JSON.stringify(memory));
   console.log(`${member.name} (${member.id}): ${how}`);
+  const words = shown.filter((message) => !message.mine && message.id > known)
+    .map((message) => [message.body, message.image && '[צירף תמונה]'].filter(Boolean).join(' '));
+  writeDiary(entries, words, ended);
 }
 
 async function answer() {

@@ -74,6 +74,10 @@ python3 pardespedia.py create "שם דף חדש" content.wiki --summary "..."
 - `update_index.py` תוקן: כיתוב תמונה עם קישור פנימי דלף לתיאור באינדקס.
 
 ## שדרוג מדיה-ויקי: התיקייה לשלומי (10/12/2026)
+**תיקון (10/12/2026, מאוחר יותר באותו בוקר): התיקייה היא טיוטה ועוד לא למסירה.** לפי ה-README שלה, chameleon 4.4.2
+נפל על 1.43 בבדיקה המקומית (שגיאת טיפוס ResourceLoader), והכיוון הוא chameleon 6 / Bootstrap 5 כולל עדכון המחלקות
+בתבניות. מה שכתוב למטה על "קו 4 נבדק ועובד" נכתב לפני כן ולא תקף.
+
 אורי ביקש תיקייה עם כל מה ששלומי צריך להתקין. הוכנה ב-`~/Documents/pardespedia-upgrade/` (מחוץ לגיט, 455 מגה):
 עץ MediaWiki 1.43.13 LTS מלא + chameleon 4.4.2 + Bootstrap 4.6.2 + BootstrapComponents 5.1.2 + YouTube 1.9.4
 (REL1_43), עם vendor אחרי composer (PHP סטטי מ-static-php.dev ב-`_tools/`), `README.md` בעברית עם השלבים,
