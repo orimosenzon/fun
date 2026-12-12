@@ -2,7 +2,7 @@
 // Images are shrunk in the browser and kept inside the Firestore documents as data URLs, so no Storage
 // bucket (and no billing) is needed. Routing is by hash: '' = all quizzes, '#pool', '#quiz/<id>', '#bundle/<id>'.
 import { app, db, fs, ADMINS, LEVELS, GENERAL, loadRiddles, loadQuizzes, loadBundles, loadLetters, loadCategories, loadRatings, loadComments, loadVisits, loadGever, sendGever, markOwnDevice, dayKey, primaryAnswer, hasAnswer, DEFAULT_COVER, levelOf, levelLabel,
-  hasHeading, fillHeading, safeUrl } from './fb.js?v=202612100727';
+  hasHeading, fillHeading, safeUrl } from './fb.js?v=202612120828';
 
 const au = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
 const auth = au.getAuth(app);
@@ -18,6 +18,7 @@ let quizzes = [];
 let letters = [];        // letters to send along with a quiz, before it or after it (any quiz)
 let categories = [];     // the categories of riddles, in the order they were made; "כללי" is built in, not one of them
 let poolCat = null;      // the pool's filter: null = every riddle, '' = "כללי", or a category's id
+let poolKind = null;     // and alongside it: null = both, 'image' = riddles with a picture, 'words' = made as a slide from a sentence
 let bundles = [];        // bundles (מקבצים): collections of quizzes, each with a link of its own
 let gever = [];          // requests to Claude in the "גבר גבר" tab, each with its answer once there is one
 let current = null;      // the quiz open in the quiz view
@@ -166,7 +167,7 @@ $('backup-btn').addEventListener('click', async () => {
   const status = $('backup-status');
   btn.disabled = true;
   try {
-    const { buildBackup } = await import('./backup.js?v=202612100727');
+    const { buildBackup } = await import('./backup.js?v=202612120828');
     const { blob, filename, counts } = await buildBackup((msg) => { status.textContent = msg; });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -899,12 +900,32 @@ async function setCategory(r, id) {
   renderPool();
 }
 
+// A riddle "in words" is one whose picture Carmit made in the form from a sentence (riddle.slide); every other
+// riddle has a picture. A sentence she uploaded as a picture counts as a picture: nothing in it says otherwise.
+const kindOf = (r) => (r.slide && r.slide.text ? 'words' : 'image');
+
+// The second row above the pool: with a picture / in words, counted within the chosen category.
+function renderKindBar() {
+  const inCatNow = riddles.filter((x) => poolCat === null || catId(x) === poolCat);
+  const chip = (value, name) => {
+    const b = el('button', 'cat-chip kind-chip');
+    b.type = 'button';
+    b.append(name, el('span', 'count', String(value ? inCatNow.filter((x) => kindOf(x) === value).length : inCatNow.length)));
+    b.setAttribute('aria-pressed', String(poolKind === value));
+    b.addEventListener('click', () => { poolKind = value; renderPool(); });
+    return b;
+  };
+  $('kind-chips').replaceChildren(chip(null, 'הכול'), chip('image', '🖼 עם תמונה'), chip('words', '✎ במילים'));
+}
+
 function renderPool() {
   renderCatBar();
+  renderKindBar();
   const term = $('pool-search').value.trim().toLowerCase();
   const grid = $('pool-grid');
   grid.innerHTML = '';
-  for (const r of riddles.filter((x) => (poolCat === null || catId(x) === poolCat) && matches(x, term))) {
+  for (const r of riddles.filter((x) => (poolCat === null || catId(x) === poolCat) && (poolKind === null || kindOf(x) === poolKind)
+    && matches(x, term))) {
     const tile = el('div', 'pool-tile');
     const img = el('img');
     img.src = r.image;
@@ -944,7 +965,7 @@ function renderPool() {
     grid.appendChild(tile);
   }
   if (!grid.children.length) {
-    grid.appendChild(el('p', 'help', term ? 'לא נמצאו חידות.' : poolCat === null ? 'המאגר ריק.'
+    grid.appendChild(el('p', 'help', term ? 'לא נמצאו חידות.' : poolKind ? 'אין כאן חידות מהסוג הזה.' : poolCat === null ? 'המאגר ריק.'
       : `עוד אין חידות בקטגוריה "${catName(poolCat)}". אפשר לשייך אליה חידה מהכרטיס שלה, או ליצור חידה חדשה.`));
   }
 }

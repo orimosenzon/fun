@@ -1175,6 +1175,7 @@ dialog::backdrop { background: rgba(5, 6, 10, 0.72); backdrop-filter: blur(3px);
 .cat-chip[aria-pressed="true"] { border-color: var(--violet); color: var(--text); background: rgba(167, 139, 250, 0.14); }
 .cat-chip[aria-pressed="true"] .count { color: var(--violet); opacity: 1; }
 .cat-chip.general { border-style: dashed; }
+.kind-chips { margin: -2px 0 10px; }
 .cat-chip:focus-visible, .cat-select:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 #cat-manage { white-space: nowrap; }
 
