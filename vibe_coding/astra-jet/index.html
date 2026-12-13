@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ASTRA JET · אופנוע סילון בעמק אלפיני</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b1016">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="רכבו על אופנוע סילון בעמק אלפיני, זנקו מהמקפצות במסלול המוטוקרוס ובצעו תעלולים באוויר. המשחק פועל ישירות בדפדפן.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ASTRA JET · מוטוקרוס סילוני באלפים">
+<meta property="og:description" content="רכבו על אופנוע סילון בעמק אלפיני, זנקו מהמקפצות ובצעו תעלולים באוויר. שחקו ישירות בדפדפן.">
+<meta property="og:image" content="https://orimosenzon.github.io/fun/vibe_coding/astra-jet/docs/mx-ridge.jpg">
+<meta property="og:image:alt" content="רכיבה על אופנוע סילון מתחת לרכבל בעמק האלפיני">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { --glass: rgba(10,16,24,.55); --line: rgba(255,255,255,.14); --gold: #ffc440; --acc: #ff7a2a; --cy: #6fe3ff; --txt: #eef3f8; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0b1016; color: var(--txt); overflow: hidden; font-family: "Heebo", "Rubik", "Segoe UI", Arial, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; }
+canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.num { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.panel { background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s; }
+#hud.on { opacity: 1; }
+#top { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; padding: 8px 22px 10px; min-width: 210px; }
+#timer { font-size: 38px; font-weight: 700; letter-spacing: 1px; line-height: 1.05; }
+#cpn { font-size: 14px; opacity: .85; }
+#delta { font-size: 17px; font-weight: 700; height: 22px; transition: opacity .5s; }
+#delta.good { color: #6dff9a; } #delta.bad { color: #ff7d6b; }
+#evt { position: absolute; top: 14px; right: 16px; padding: 10px 14px; font-size: 13px; line-height: 1.55; max-width: 250px; }
+#evt b { font-size: 16px; }
+#evt .m { display: inline-block; margin-inline-end: 9px; }
+#spd { position: absolute; bottom: 18px; left: 18px; padding: 12px 16px; direction: ltr; text-align: left; min-width: 215px; }
+#kmh { font-size: 54px; font-weight: 800; line-height: .95; }
+#spd small { font-size: 13px; opacity: .7; margin-left: 6px; }
+#spd .row { display: flex; gap: 14px; font-size: 14px; margin-top: 6px; opacity: .95; }
+#spd .row span b { font-weight: 700; font-size: 16px; }
+#vt { height: 5px; background: rgba(255,255,255,.14); border-radius: 3px; margin-top: 8px; position: relative; }
+#vt i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cy); border-radius: 3px; }
+#vt u { position: absolute; top: -4px; width: 3px; height: 13px; background: #fff; border-radius: 2px; }
+#eng { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 10px 16px; display: flex; gap: 16px; align-items: flex-end; direction: ltr; }
+.bar { width: 9px; height: 54px; background: rgba(255,255,255,.12); border-radius: 4px; position: relative; overflow: hidden; }
+.bar i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#ffd27a, #ff7a2a); border-radius: 4px; }
+.grp { display: flex; gap: 4px; align-items: flex-end; justify-content: center; } .bar.fat { width: 20px; } .lbl { font-size: 11px; opacity: .7; text-align: center; margin-top: 4px; }
+.wide { width: 120px; height: 9px; background: rgba(255,255,255,.12); border-radius: 5px; overflow: hidden; position: relative; margin: 5px 0; }
+.wide i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
+#heat i { background: linear-gradient(90deg, #ffd27a, #ff3b1f); } #fuel i { background: linear-gradient(90deg, #5fd0ff, #8dffb0); }
+#heat.lock { outline: 2px solid #ff3b1f; }
+.sj { width: 70px; height: 9px; background: rgba(255,255,255,.12); border-radius: 5px; position: relative; margin: 9px 0; }
+.sj::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(255,255,255,.4); }
+.sj i { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; background: linear-gradient(90deg, #ffd27a, #ff7a2a); border-radius: 5px; }
+#spd #wnd { display: none; } #spd #wnd.on { display: flex; } #wdir { display: inline-block; font-style: normal; font-weight: 700; width: 16px; text-align: center; }
+#tune { position: fixed; top: 56px; left: 10px; z-index: 15; padding: 10px 12px; font-size: 12.5px; width: 250px; pointer-events: auto; direction: rtl; max-height: 94vh; overflow: auto; }
+#tune label { display: flex; justify-content: space-between; margin-top: 6px; } #tune input { width: 100%; } #tune .rowbtn { margin-top: 8px; gap: 6px; } #tune button.b { padding: 4px 10px; font-size: 12px; }
+#noz { width: 54px; height: 54px; position: relative; }
+#noz svg { width: 54px; height: 54px; }
+#map { position: absolute; bottom: 18px; right: 18px; padding: 6px; }
+#map canvas { display: block; border-radius: 10px; width: 190px; height: 190px; }
+#msg { position: absolute; top: 27%; left: 0; right: 0; text-align: center; font-size: 44px; font-weight: 800; text-shadow: 0 2px 18px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s; }
+#msg.on { opacity: 1; } #msg small { display: block; font-size: 19px; font-weight: 500; margin-top: 6px; }
+#warn { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 20px; font-weight: 700; color: #ffcf5a; text-shadow: 0 2px 10px #000; opacity: 0; }
+#warn.on { opacity: 1; }
+#arrow { position: absolute; width: 0; height: 0; opacity: 0; }
+#arrow i { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-top: 5px solid var(--gold); border-right: 5px solid var(--gold); transform: rotate(45deg); filter: drop-shadow(0 0 6px rgba(0,0,0,.7)); }
+#arrow span { position: absolute; top: 20px; left: -40px; width: 80px; text-align: center; font-size: 13px; font-weight: 700; text-shadow: 0 1px 4px #000; }
+#aim { position: absolute; width: 0; height: 0; opacity: 0; --load: 1; }
+#aim::before { content: ''; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 5px rgba(0,0,0,.8), inset 0 0 5px rgba(0,0,0,.6); }
+#aim i { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 0 4px #000; }
+#aim.wait::before { border-color: rgba(255,255,255,.35); transform: scale(calc(1.7 - 0.7 * var(--load))); } #aim.wait i { opacity: .4; }
+#tmarks b { position: absolute; display: none; width: 0; height: 0; }
+#tmarks b::before { content: ''; position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border: 1.5px solid rgba(255,120,95,.95); transform: rotate(45deg); box-shadow: 0 0 4px rgba(0,0,0,.6); }
+#tmarks span { position: absolute; top: 18px; left: -30px; width: 60px; text-align: center; font-size: 11px; font-weight: 600; text-shadow: 0 1px 3px #000; opacity: .9; }
+#score { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: 700; text-shadow: 0 1px 6px #000; }
+#acroB { position: absolute; top: 132px; left: 50%; transform: translateX(-50%); padding: 3px 14px; border-radius: 14px; background: rgba(255,122,42,.88); font-weight: 700; font-size: 14px; letter-spacing: .04em; opacity: 0; transition: opacity .2s; }
+#acroB.on { opacity: 1; } #acroB.rec { background: rgba(255,207,90,.95); color: #151515; }
+#hint { position: absolute; bottom: 118px; left: 0; right: 0; text-align: center; font-size: 15px; opacity: .92; text-shadow: 0 1px 6px #000; }
+kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.3); font: 600 12px ui-monospace, monospace; direction: ltr; }
+
+#replay { position: fixed; inset: 0; display: none; pointer-events: none; --bar: max(5vh, calc((100vh - 100vw / 2.39) / 2)); }
+#replay.on { display: block; }
+#replay .lb { position: absolute; left: 0; right: 0; top: 0; height: var(--bar); background: #000; }
+#replay .lb.bot { top: auto; bottom: 0; }
+#rprog { position: absolute; left: 0; top: 0; height: 2px; width: 0; background: var(--acc); opacity: .8; }
+#rtag { position: absolute; top: calc(var(--bar) + 12px); inset-inline-start: 18px; font-size: 14px; font-weight: 700; letter-spacing: 1px; text-shadow: 0 1px 5px #000; opacity: .9; }
+#rtag b { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #e33; margin-inline-end: 8px; animation: rblink 1.4s steps(2) infinite; }
+#replay.hold #rtag b { animation: none; border-radius: 1px; background: #fff; }
+@keyframes rblink { 50% { opacity: .15; } }
+#rhint { position: absolute; bottom: 0; left: 0; right: 0; height: var(--bar); display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 12.5px; opacity: .6; }
+#rfade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .55s; }
+#rfade.on { opacity: 1; transition: none; }
+#replay.on #rfade.out { opacity: 1; }
+@media (pointer: coarse) { #rhint { display: none; } }
+#rbtn { position: absolute; top: calc(var(--bar) + 8px); inset-inline-end: 14px; display: flex; gap: 8px; }
+#rbtn button.b { padding: 5px 12px; font-size: 13px; }
+#rrec { display: none; position: absolute; bottom: 0; left: 0; right: 0; height: var(--bar); align-items: center; justify-content: center; gap: 5px; font-size: 13.5px; color: #ffb4a8; }
+#replay.film #rrec { display: flex; } #replay.film #rhint, #replay.film #rSave { display: none; }
+#hlist { max-height: 56vh; overflow: auto; }
+.hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--line); }
+.hrow small { opacity: .7; } .hrow .und { font-size: 12px; opacity: .6; } .hrow .medal { display: inline-block; width: 13px; height: 13px; vertical-align: -1px; }
+.hb { display: flex; gap: 6px; flex-shrink: 0; } .hb button.b { padding: 5px 11px; font-size: 13px; }
+a.b { pointer-events: auto; cursor: pointer; font-weight: 600; text-decoration: none; padding: 9px 18px; border-radius: 10px; background: var(--acc); color: #1a0d04; }
+#menu, #pause, #finish, #help, #hist, #vid, #cred, #brief, #inv, #chal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; padding: 18px; overflow: auto; }
+#menu.on, #pause.on, #finish.on, #help.on, #hist.on, #vid.on, #cred.on, #brief.on, #inv.on, #chal.on { display: flex; }
+/* a challenge: the invitation that opens with a friend's link, and the box that makes a link of my own record */
+#inv, #chal { background: rgba(6,10,16,.8); z-index: 5; }
+#inv .box, #chal .box { max-width: 520px; }
+#invEv { font-size: 21px; font-weight: 700; margin-top: 2px; } #invFrom { margin: 10px 0 0; font-size: 16px; } #invFrom b { color: #ffb070; }
+#invTime { font-size: 56px; font-weight: 800; line-height: 1.1; color: #ffb070; } #invMine { opacity: .8; font-size: 14px; min-height: 18px; }
+#inv .note, #chal .note { font-size: 14px; line-height: 1.55; opacity: .75; margin: 10px 0 0; }
+#chalName { font: inherit; font-size: 16px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--txt); width: min(320px, 100%); text-align: center; -webkit-user-select: text; user-select: text; outline: none; pointer-events: auto; }
+#chalName:focus { border-color: var(--gold); } #chalName::placeholder { color: rgba(238,243,248,.45); }
+#chalNote { opacity: .6; font-size: 12.5px; margin: 8px 0 0; min-height: 16px; }
+#fchal { font-size: 17px; font-weight: 700; margin-top: 8px; } #fchal:empty { display: none; } #fchal.good { color: #6dff9a; } #fchal.bad { color: #ffb070; }
+.rival { color: #ffb070; }
+.card .meta .chal { margin-inline-start: 8px; padding: 2px 9px; font-size: 11.5px; border-radius: 7px; vertical-align: 1px; }
+.card .from { margin-top: 6px; font-size: 12.5px; }
+#brief { background: rgba(6,10,16,.94); }
+#brief .hand { direction: ltr; text-align: left; font: italic 21px/1.5 "Segoe Script", "Bradley Hand", "Snell Roundhand", "Comic Sans MS", cursive; color: #e9dcb8; margin: 4px 0 6px; padding: 14px 18px; background: rgba(233,220,184,.07); border-left: 3px solid #c8b46a; border-radius: 4px; }
+#brief .hand small { display: block; text-align: right; opacity: .7; font-size: 15px; }
+#brief .tr { font-size: 16px; line-height: 1.6; opacity: .92; margin: 8px 0; }
+#brief .note { font-size: 14.5px; line-height: 1.6; opacity: .75; margin: 10px 0 4px; }
+#brief svg { display: block; margin: 6px auto 0; width: 210px; height: 120px; }
+#fstory { font-size: 15px; line-height: 1.6; margin: 12px auto 2px; max-width: 480px; color: #e9dcb8; }
+#fstory:empty { display: none; }
+#cred h3 { margin: 14px 0 6px; font-size: 15px; opacity: .8; }
+#cred .cr { margin: 0 0 10px; font-size: 14.5px; line-height: 1.5; }
+#cred .cr b { display: block; }
+#cred .cr small { opacity: .65; }
+#cred a { color: #ffb070; }
+#menu { background: linear-gradient(180deg, rgba(6,10,16,.25), rgba(6,10,16,.72)); justify-content: flex-start; padding-top: 5vh; }
+#pause, #finish, #help, #hist, #vid, #cred { background: rgba(6,10,16,.6); }
+h1 { font-size: clamp(54px, 9vw, 104px); margin: 0; letter-spacing: 10px; font-weight: 900; direction: ltr; text-shadow: 0 4px 40px rgba(0,0,0,.6); }
+h1 span { color: var(--acc); }
+.sub { font-size: clamp(15px, 2vw, 20px); opacity: .9; margin: 2px 0 20px; text-shadow: 0 1px 8px #000; text-align: center; }
+#cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 12px; width: min(1040px, 96vw); }
+.card { padding: 13px 15px; cursor: pointer; pointer-events: auto; transition: transform .15s, border-color .15s, background .15s; text-align: start; color: inherit; font: inherit; }
+.card:hover, .card:focus { transform: translateY(-3px); border-color: var(--gold); background: rgba(20,30,44,.7); outline: none; }
+.card h3 { margin: 0 0 4px; font-size: 19px; display: flex; justify-content: space-between; align-items: center; }
+.card p { margin: 0 0 8px; font-size: 13.5px; opacity: .85; min-height: 36px; line-height: 1.35; }
+.card .meta { font-size: 12.5px; opacity: .85; display: flex; justify-content: space-between; }
+.medal { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-inline-start: 3px; background: rgba(255,255,255,.14); }
+.medal.g3 { background: var(--gold); box-shadow: 0 0 8px var(--gold); } .medal.g2 { background: #d6dde4; } .medal.g1 { background: #c98248; }
+.rowbtn { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
+button.b { pointer-events: auto; cursor: pointer; font: inherit; font-weight: 600; color: var(--txt); padding: 9px 18px; border-radius: 10px; background: var(--glass); border: 1px solid var(--line); }
+button.b:hover { border-color: var(--gold); } button.b.pri { background: var(--acc); border-color: transparent; color: #1a0d04; }
+.box { padding: 22px 28px; max-width: 640px; width: 100%; pointer-events: auto; }
+.box h2 { margin: 0 0 10px; font-size: 28px; }
+#ftime { font-size: 62px; font-weight: 800; line-height: 1; }
+#fmedal { font-size: 22px; font-weight: 700; margin: 8px 0; }
+table.keys { width: 100%; border-collapse: collapse; font-size: 14.5px; } table.keys td { padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,.08); }
+table.keys td:first-child { white-space: nowrap; width: 1%; direction: ltr; text-align: left; }
+#load { position: fixed; inset: 0; background: #0b1016; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; transition: opacity .6s; z-index: 10; }
+#load.off { opacity: 0; pointer-events: none; }
+#load .t { font-size: 46px; font-weight: 900; letter-spacing: 8px; direction: ltr; } #load .t span { color: var(--acc); }
+#lbar { width: min(340px, 70vw); height: 6px; background: rgba(255,255,255,.12); border-radius: 3px; overflow: hidden; } #lbar i { display: block; height: 100%; width: 0; background: var(--acc); transition: width .2s; }
+#ltxt { font-size: 14px; opacity: .75; }
+/* the sound switch: always in the corner, over the menus and the replay too */
+#mute { position: fixed; top: 10px; left: 10px; z-index: 30; width: 38px; height: 38px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; cursor: pointer; color: var(--txt); background: var(--glass); border: 1px solid var(--line); opacity: .8; }
+#mute:hover { opacity: 1; } #mute svg { width: 20px; height: 20px; } #mute .off { display: none; } #mute.muted .on { display: none; } #mute.muted .off { display: inline; } #mute.muted { color: #ffb4a8; }
+#err { position: fixed; left: 10px; right: 10px; top: 10px; background: #7a1020; color: #fff; padding: 10px 14px; border-radius: 8px; font: 13px ui-monospace, monospace; display: none; z-index: 20; direction: ltr; white-space: pre-wrap; }
+/* U: the clean screen, nothing but the bike and the land */
+body.clean #hud, body.clean #mute, body.clean #tune, body.clean #rtag, body.clean #rhint, body.clean #rbtn { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s; }
+#cleanTip { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 31; padding: 6px 14px; border-radius: 999px; font-size: 13.5px; color: var(--txt); background: var(--glass); border: 1px solid var(--line); opacity: 0; pointer-events: none; }
+#cleanTip.on { animation: cleanTip 2.4s ease-out; } @keyframes cleanTip { 0%, 70% { opacity: .9; } 100% { opacity: 0; } }
+#touch { position: fixed; inset: 0; pointer-events: none; display: none; } #touch.on { display: block; }
+#touch .stick { position: absolute; left: 22px; bottom: 150px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.1); border: 1px solid var(--line); pointer-events: auto; }
+#touch .stick i { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.4); }
+#touch button { position: absolute; pointer-events: auto; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.14); color: #fff; font: 700 13px sans-serif; }
+#touch button.act { background: rgba(255,122,42,.6); }
+@media (max-width: 760px) { #evt, #map { display: none; } #kmh { font-size: 40px; } #spd { min-width: 150px; padding: 8px 10px; bottom: 300px; } #eng { transform: translateX(-50%) scale(.8); bottom: 6px; } #timer { font-size: 28px; } #hint { display: none; } }
+</style>
+<link rel="stylesheet" href="astra.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="styleHUD" dir="ltr"></div>
+  <div id="heading" dir="ltr" hidden><div></div><b></b></div>
+  <svg id="pathMark" width="46" height="26" viewBox="-23 -13 46 26" fill="none" stroke="white" stroke-width="2"><circle r="6"/><path d="M-22 0H-6M6 0H22M0-6V-13"/></svg>
+  <div id="range" dir="ltr"></div>
+  <div id="top" class="panel"><div id="timer" class="num">0:00.00</div><div id="cpn"></div><div id="delta" class="num"></div></div>
+  <div id="score" class="num"></div>
+  <div id="evt" class="panel"></div>
+  <div id="spd" class="panel">
+    <div><span id="kmh" class="num">0</span><small>km/h</small></div>
+    <div id="vt"><i></i><u></u></div>
+    <div class="row"><span>ALT <b id="agl" class="num">0</b> m</span><span>V/S <b id="vs" class="num">0</b></span><span><b id="gg" class="num">1.0</b> g</span></div>
+    <div class="row" id="wnd"><span>WIND <i id="wdir">↑</i> <b id="wspd" class="num">0</b> km/h</span></div>
+  </div>
+  <div id="eng" class="panel">
+    <div><div class="grp"><div class="bar"><i id="e0"></i></div><div class="bar"><i id="e1"></i></div><div class="bar"><i id="e2"></i></div><div class="bar"><i id="e3"></i></div></div><div class="lbl" data-i18n="eng.thrust">נחירי הרמה</div></div>
+    <div><div id="noz"><svg viewBox="-27 -27 54 54"><circle r="24" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="2"/><path d="M -24 0 A 24 24 0 0 0 0 24" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="3"/><g id="nozA"><rect x="-4" y="-5" width="24" height="10" rx="4" fill="#dfe6ee"/><path d="M -4 -4 L -20 0 L -4 4 Z" fill="#ff7a2a"/></g></svg></div><div class="lbl" data-i18n="eng.noz">כיוון הדחף</div></div>
+    <div><div class="grp"><div class="bar fat"><i id="e4"></i></div></div><div class="lbl" data-i18n="eng.rear">נחיר אחורי</div></div>
+    <div><div class="sj"><i id="s0"></i></div><div class="sj"><i id="s1"></i></div><div class="lbl" data-i18n="eng.side">נחירי צד</div></div>
+    <div><div class="wide" id="heat"><i></i></div><div class="lbl"><span data-i18n="eng.rpm">סל"ד</span> <span id="rpm" class="num">0</span>% · <span data-i18n="eng.heat">חום ליבה</span></div><div id="fuel" hidden><i></i></div></div>
+  </div>
+  <div id="map" class="panel"><canvas width="380" height="380"></canvas></div>
+  <div id="msg"></div><div id="warn"></div>
+  <div id="arrow"><i></i><span class="num"></span></div>
+  <div id="aim"><i></i></div><div id="tmarks"><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b><b><span class="num"></span></b></div>
+  <div id="acroB"></div>
+  <div id="hint"></div>
+</div>
+
+<div id="menu">
+  <header>
+    <div class="brand" dir="ltr"><svg viewBox="0 0 68 42" width="52" fill="currentColor"><path d="M0 40 42 2h10l13 38H51L43 15 16 40Z"/><path d="M24 40 41 24l4 9Z" fill="white"/></svg> ASTRA JET</div>
+    <nav>
+      <button id="bStory"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4Z"/></svg><span data-i18n="b.story">הסיפור</span></button>
+      <button id="bHist"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v6l4 2"/></svg><span data-i18n="b.hist">הטיסות שלי</span></button>
+      <button id="bHelp"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></svg><span data-i18n="b.help">מקשים ועזרה</span></button>
+    </nav>
+    <div class="tools"><button id="bLang"></button><button id="options"><svg viewBox="0 0 24 24"><path d="M2 7h5m6 0h9M2 17h10m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg></button></div>
+  </header>
+  <section class="hero">
+    <div class="kicker" dir="ltr">ALPINE JETBIKE EXPERIENCE</div>
+    <h1>ASTRA <span>JET</span></h1>
+    <div id="mission"></div>
+    <div class="actions"><button id="launch"><span></span><svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg></button><button id="free"><svg viewBox="0 0 24 24"><path d="M12 12C7 5 2 6 2 12s5 7 10 0 10-6 10 0-5 7-10 0Z"/></svg><span></span></button></div>
+    <button id="mx"><svg viewBox="0 0 24 24"><path d="M1 19 10 5l4 7 3-4 6 11H1ZM7 10l3 2 2-2"/></svg><bdi>MX</bdi><span></span></button>
+  </section>
+  <section class="courses">
+    <div class="courseTitle"><strong></strong><small dir="ltr"></small><i></i><button id="prev">‹</button><button id="next">›</button></div>
+    <div id="cards"></div>
+  </section>
+  <dialog id="settings"><h2></h2>
+    <button id="bTime"></button><button id="bWx"></button><button id="bWind"></button><button id="bQual"></button><button id="bInv"></button><button id="direct"></button><button id="steady"></button>
+    <div class="rowbtn"><button id="bCred" data-i18n="b.cred">תודות</button><button id="bShare"></button><button id="done" data-i18n="hi.close">סגירה</button></div>
+  </dialog>
+</div>
+
+<div id="pause"><div class="box panel"><h2 data-i18n="p.title">הפסקה</h2>
+  <div class="rowbtn" style="justify-content:flex-start"><button class="b pri" id="pResume" data-i18n="p.resume">המשך</button><button class="b" id="pRestart" data-i18n="p.restart">התחלה מחדש</button><button class="b" id="pReplay" data-i18n="p.replay">הילוך חוזר <kbd>V</kbd></button><button class="b" id="pMenu" data-i18n="p.menu">תפריט ראשי</button><button class="b" id="pHelp" data-i18n="p.keys">מקשים</button></div>
+</div></div>
+
+<div id="brief"><div class="box panel">
+  <h2 data-i18n="brief.title">השורה האחרונה</h2>
+  <div class="hand">There was a second ring. Bigger than the one they show the visitors. We never switched it on, and nobody will tell you it was ever dug. What I left there is for the boy, when he is grown.<small>H.</small></div>
+  <svg viewBox="0 0 210 120" fill="none" stroke="#e9dcb8" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M150 4 C205 40 205 96 138 118" stroke-dasharray="1 5"/><path d="M-20 60 A130 130 0 0 1 150 4 M138 118 A130 130 0 0 1 60 121" opacity=".55"/><path d="M38 66 c10 -12 44 -16 62 -8 c10 5 4 16 -12 19 c-18 4 -44 3 -50 -11 z"/><path d="M146 52 c8 -7 26 -6 30 2 c3 8 -8 13 -20 12 c-10 -1 -15 -8 -10 -14 z"/><circle cx="163" cy="58" r="2.4" fill="#e9dcb8"/><path d="M172 44 l14 -14 m0 0 l-7 1 m7 -1 l-1 7" stroke-width="1.2"/></svg>
+  <p class="tr" id="briefHe" data-i18n="brief.he">"הייתה טבעת שנייה. גדולה מזו שמראים למבקרים. אף פעם לא הפעלנו אותה, ואף אחד לא יספר לך שחפרו אותה. מה שהשארתי שם הוא בשביל הילד, כשיגדל."</p>
+  <p class="note" data-i18n="brief.note">זאת השורה שבשולי התרשים. אבא של יקיר עבד ב-CERN, והוא כותב על מאיץ אחר, סודי, שננטש. איפה הוא? את זה הוא לא כותב. אבל ליד השורה יש שרבוט קטן: עיגול גדול, שני אגמים, ונקודה אחת באגם הקטן.</p>
+  <div class="rowbtn"><button class="b pri" id="briefGo" data-i18n="brief.go">לצאת לדרך</button></div>
+</div></div>
+
+<div id="finish"><div class="box panel" style="text-align:center">
+  <h2 id="fname"></h2><div id="ftime" class="num"></div><div id="fmedal"></div><div id="fbest"></div><div id="fstat" style="opacity:.8;font-size:14px;margin-top:6px"></div><div id="fchal"></div><div id="fstory"></div>
+  <div class="rowbtn"><button class="b pri" id="fRetry" data-i18n="f.retry">שוב <kbd>R</kbd></button><button class="b" id="fReplay" data-i18n="f.replay">הילוך חוזר <kbd>V</kbd></button><button class="b" id="fFilm" data-i18n="f.film">הורדת סרטון</button><button class="b" id="fChal"></button><button class="b" id="fNext" data-i18n="f.next">האירוע הבא</button><button class="b" id="fMenu" data-i18n="f.menu">תפריט</button></div>
+</div></div>
+
+<div id="inv"><div class="box panel" style="text-align:center">
+  <h2 id="invTitle" data-i18n="inv.title">קיבלת אתגר</h2>
+  <div id="invEv"></div><div id="invFrom"></div><div id="invTime" class="num"></div><div id="invMine"></div>
+  <p class="note" id="invHow" data-i18n="inv.how">במירוץ הרוח הכתומה היא של האתגר, והכחולה, אם יש, היא השיא שלך. השיא שלך באירוע הזה נשאר שלך.</p>
+  <div class="rowbtn"><button class="b pri" id="invGo" data-i18n="inv.go">לקבל את האתגר</button><button class="b" id="invMenu" data-i18n="inv.menu">לתפריט</button></div>
+</div></div>
+
+<div id="chal"><div class="box panel" style="text-align:center">
+  <h2 data-i18n="chal.title">אתגר חבר</h2>
+  <p class="note" id="chalIntro" style="margin:0 0 12px"></p>
+  <input id="chalName" type="text" maxlength="24" autocomplete="nickname" enterkeyhint="done" spellcheck="false">
+  <p id="chalNote" class="num"></p>
+  <div class="rowbtn"><button class="b pri" id="chalShare"></button><button class="b" id="chalClose" data-i18n="hi.close">סגירה</button></div>
+</div></div>
+
+<div id="replay"><div class="lb"></div><div class="lb bot"><i id="rprog"></i></div>
+  <div id="rtag"><b></b><span data-i18n="r.tag">הילוך חוזר</span> <span id="rtime" class="num"></span></div>
+  <div id="rhint" data-i18n="r.hint"><kbd>Esc</kbd> חזרה · <kbd>רווח</kbd> עצירה · <kbd>←</kbd> <kbd>→</kbd> דילוג · <kbd>C</kbd> השוט הבא</div>
+  <div id="rbtn"><button class="b" id="rSave" data-i18n="r.save">הורדת סרטון</button><button class="b" id="rExit" aria-label="close">✕</button></div><div id="rrec" data-i18n="r.rec">מכין את הסרטון, תמונה אחרי תמונה. השאר את הלשונית פתוחה עד הסוף · <kbd>Esc</kbd> ביטול</div><div id="rfade"></div></div>
+
+<div id="hist"><div class="box panel"><h2 data-i18n="hi.title">הטיסות שלי</h2>
+  <p style="margin:0 0 10px;font-size:13.5px;opacity:.75" data-i18n="hi.note">כל טיסה של עשר שניות ומעלה נשמרת בדפדפן הזה, עד 60 האחרונות. אפשר לצפות בה שוב או להוריד אותה כסרטון.</p>
+  <div id="hlist"></div>
+  <div class="rowbtn"><button class="b pri" id="hiClose" data-i18n="hi.close">סגירה</button></div>
+</div></div>
+
+<div id="vid"><div class="box panel" style="text-align:center"><h2 data-i18n="v.ready">הסרטון מוכן</h2>
+  <p id="vNote" class="num" style="opacity:.8;font-size:14px;margin:0"></p>
+  <div class="rowbtn"><a class="b pri" id="vSave" data-i18n="v.save">שמירה לקובץ</a><button class="b" id="vShare" data-i18n="v.share">שיתוף</button><button class="b" id="vClose" data-i18n="hi.close">סגירה</button></div>
+</div></div>
+
+<div id="cred"><div class="box panel"><h2 data-i18n="c.title">תודות</h2>
+  <p style="margin:0 0 6px;font-size:14px;opacity:.8" data-i18n="c.intro">ASTRA JET משתפר בזכות מי שטס בו וכותב מה הרגיש. הצעה שנכנסה למשחק נרשמת כאן עם שם מי שהציע אותה.</p>
+  <h3 data-i18n="c.ideas">הצעות של רוכבים</h3>
+  <div class="cr"><b data-i18n="c.reshef.who">רשף מאיר</b><span data-i18n="c.reshef.what">צלילה עם הגה גובה: כשדוחפים את האף למטה הוא יורד מיד, והנחיר האחורי דוחף את האופנוע כלפי מטה. קודם הדחיפה רק כיבתה את הדחף, וקשה היה לרדת מהר כשצריך.</span> <small data-i18n="c.reshef.when">נובמבר 2026</small></div>
+  <h3 data-i18n="c.assets">ציורים ומודלים</h3>
+  <p class="cr" data-i18n="c.assets.text">החיות, הבתים, הסלעים והצמחים: <bdi><a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0)</bdi><br>צילומי הקרקע: <bdi><a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0)</bdi></p>
+  <div class="rowbtn"><button class="b pri" id="cClose" data-i18n="hi.close">סגירה</button></div>
+</div></div>
+
+<div id="help"><div class="box panel"><h2 data-i18n="h.title">איך טסים</h2>
+  <p style="margin:0 0 10px;font-size:14.5px;line-height:1.5;opacity:.9" data-i18n="h.intro">אתה רוכב על אופנוע בלי גלגלים ובלי כנפיים. בין הברכיים שלך יש ליבת היתוך שמחממת אוויר, והדחף שלה גדול פי ארבעה ממשקל האופנוע. מחשב הטיסה עושה את העבודה הקשה: אתה מבקש כיוון, גובה ומהירות, והוא מחליט כמה אוויר יוצא מארבעת נחירי ההרמה שבמקום הגלגלים וכמה מהנחיר האחורי. אין עילוי מהאוויר: כל מה שמחזיק אותך, מסובב אותך ומאיץ אותך הוא דחף.</p>
+  <table class="keys">
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td data-i18n="h.turn">פנייה. האופנוע נוטה לבד, עד 3.4 g. לחיצה ארוכה היא פניית סיכה: המחשב מוריד מהירות ומסובב אותך במקום צר, ומחזיר את המהירות כשמשחררים</td></tr>
+    <tr><td><kbd>↓</kbd> <kbd>↑</kbd></td><td data-i18n="h.pitch">למשוך לטפס, לדחוף לרדת (אפשר להפוך בהגדרות). בטיסה, דחיפה היא הגה גובה: האף יורד מיד, והנחיר האחורי דוחף את האופנוע לצלילה מהירה יותר מנפילה. המחשב עדיין לא נותן לצלול לתוך הקרקע</td></tr>
+    <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td data-i18n="h.speed">מהירות יעד למעלה ולמטה. המחשב שומר עליה</td></tr>
+    <tr><td><kbd>Space</kbd></td><td data-i18n="h.boost">דחף־יתר: 50% יותר דחף קדימה, עד 450 קמ"ש. כ-7 שניות עד שהליבה מתחממת, והיא מתקררת מהר יותר בטיסה מהירה</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td data-i18n="h.brake">בלם: מעצור אוויר, ונחירי ההרמה נוטים קדימה, עד ריחוף</td></tr>
+    <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td data-i18n="h.strafe">נחירי הצד. בריחוף: הזזה הצידה, לנחיתה מדויקת. בטיסה: בעיטת צד, דחיפה ישרה הצידה של יותר מ-1 g, מיד, בלי להטות את האופנוע ובלי לסובב את האף. מחממת את הליבה כמו דחף־יתר</td></tr>
+    <tr><td><kbd>F</kbd></td><td data-i18n="h.fire">התותח שבחרטום (בציד הבלונים ובטיסה חופשית). יורה כדור אחד לאן שהאף מצביע, פעם בשנייה וחצי. הכדור איטי ונופל בדרך: למטרה רחוקה מכוונים קצת מעליה. כל ירייה דוחפת את האופנוע אחורה, מרימה לו את האף ומחממת את הליבה.</td></tr>
+    <tr><td><kbd>Q</kbd></td><td data-i18n="h.acro">מצב אירובטי, הדלקה וכיבוי (באוויר). המקשים מסובבים עכשיו את האופנוע עצמו: <kbd>←</kbd> <kbd>→</kbd> מגלגלים אותו, <kbd>↓</kbd> <kbd>↑</kbd> מושכים ודוחפים את האף, <kbd>A</kbd> <kbd>D</kbd> הם ההגה. משחררים, והוא נשאר בדיוק במצב שבו עזבת אותו</td></tr>
+    <tr><td><kbd>E</kbd> <kbd>G</kbd></td><td data-i18n="h.trail">במוטוקרוס האופנוע עוקב אחרי פני הקרקע. מחזיקים W להאצה. התלוליות מקפיצות מעל 43 קמ״ש. E לזינוק ידני בטיסה נמוכה. G מפעיל ומכבה סיוע בהיגוי. החצים תמיד מקבלים עדיפות. רכבו במרכז השביל לניקוד מרבי. כיבוי הסיוע מוסיף 50% לנקודות הרכיבה.</td></tr>
+    <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td data-i18n="h.freestyle">סופרמן, בלי ידיים וקליק עקבים. שלבו תרגילים שונים מעל 6 מטר וחזרו לרכיבה יציבה מתחת ל־5.8 מטר כדי לקבל נקודות. חזרה לשביל מוסיפה 50%.</td></tr>
+    <tr><td><kbd>Z</kbd></td><td data-i18n="h.profile">החזקה למבט צד במצלמות המעקב. שחרור מחזיר את המצלמה אל מאחורי האופנוע.</td></tr>
+    <tr><td><kbd>C</kbd></td><td data-i18n="h.cam">מצלמה: מרדף, קרוב, עיני הרוכב, קולנועית</td></tr>
+    <tr><td><kbd>R</kbd> · <kbd>Esc</kbd> · <kbd>M</kbd></td><td data-i18n="h.misc">התחלה מחדש · הפסקה · השתקה</td></tr>
+    <tr><td><kbd>U</kbd></td><td data-i18n="h.clean">מסך נקי: כל המחוונים נעלמים ונשארים רק האופנוע והנוף. לחיצה נוספת מחזירה אותם</td></tr>
+  </table>
+  <p style="margin:10px 0 0;font-size:14px;opacity:.85" data-i18n="h.wx">מזג האוויר והרוח נקבעים בתפריט הראשי. גשם ושלג משנים את מה שרואים. הרוח משנה את הטיסה: ככל שהיא חזקה יותר, המשבים שלה חזקים ופחות צפויים, והם באים מכל כיוון. מד הרוח שליד מד המהירות מראה לאן היא דוחפת אותך ברגע זה.</p>
+  <p style="margin:10px 0 0;font-size:14px;opacity:.85" data-i18n="h.acro2">אירובטיקה: מחזיקים <kbd>↓</kbd> לאורך כל הסיבוב ויוצא לופ (כ-4 g; כדאי להתחיל מ-200 קמ"ש ומעלה). מחזיקים <kbd>←</kbd> או <kbd>→</kbd> ויוצא גלגול, ומשחררים קצת לפני הסוף: קרוב לישר, לצד, להפוך, לאופקי או לאנכי האופנוע מתיישב בדיוק שם. המסלול הולך אחרי האף, והמחשב נושא את המשקל בכל מקום שהנחירים מסוגלים. על הגב הם לא מסוגלים: שם האופנוע נופל, אז ממשיכים למשוך. על הצד המשקל תלוי על נחירי הצד ומחמם את הליבה. <kbd>Q</kbd> שוב, והמחשב מגלגל לישר ומיישר; הוא גם לוקח את האופנוע בעצמו כשהקרקע קרובה מדי בשביל לצאת מזה אחר כך.</p>
+  <p style="margin:10px 0 0;font-size:14px;opacity:.85" data-i18n="h.land">נחיתה: לבלום עד ריחוף מעל המעגל, ואז לדחוף <kbd>↑</kbd> בעדינות. המחשב מאט את הירידה קרוב לקרקע ומכבה את המנועים במגע. האירוע נגמר כשעומדים בתוך המעגל. שלט משחק נתמך.</p>
+  <div class="rowbtn"><button class="b pri" id="hClose" data-i18n="h.close">הבנתי</button></div>
+</div></div>
+
+<div id="touch">
+  <div id="mxKeys"><button data-k="key" data-code="KeyE">E</button><button data-k="key" data-code="Digit1">1</button><button data-k="key" data-code="Digit2">2</button><button data-k="key" data-code="Digit3">3</button><button data-k="key" data-code="KeyG">G</button></div>
+  <div class="stick"><i></i></div>
+  <button data-k="up" style="right:24px;bottom:230px" data-i18n="t.up">מהר</button><button data-k="down" style="right:24px;bottom:150px" data-i18n="t.down">לאט</button>
+  <button data-k="boost" style="right:104px;bottom:190px" data-i18n="t.boost">מבער</button><button data-k="brake" style="right:184px;bottom:150px" data-i18n="t.brake">בלם</button>
+  <button data-k="fire" id="tFire" style="right:104px;bottom:270px;display:none" data-i18n="t.fire">אש</button>
+  <button data-k="sl" style="left:22px;bottom:292px;width:56px;height:56px">◀</button><button data-k="sr" style="left:96px;bottom:292px;width:56px;height:56px">▶</button>
+  <button data-k="key" data-code="Escape" style="right:14px;top:14px;width:46px;height:46px">II</button>
+  <button data-k="key" data-code="KeyC" style="right:70px;top:14px;width:46px;height:46px">cam</button>
+  <button data-k="key" data-code="KeyQ" style="right:126px;top:14px;width:46px;height:46px" data-i18n="t.acro">לופ</button>
+</div>
+
+<div id="load"><div class="t">ASTRA <span>JET</span></div><div id="lbar"><i></i></div><div id="ltxt"></div></div>
+<button id="mute" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
+<div id="cleanTip"></div>
+<div id="err"></div>
+<script>
+  window.addEventListener('error', (e) => { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent += (e.message || e) + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '') + '\n'; });
+  window.addEventListener('unhandledrejection', (e) => { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
