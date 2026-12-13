@@ -327,6 +327,16 @@ test('login requests are rate limited per email', async () => {
   assert.equal((await call('POST', '/auth/request', { email: 'X@example.com' })).status, 429);
 });
 
+test('a link card is read only for members, and only for a real outside address', async () => {
+  const outside = encodeURIComponent('https://example.com/');
+  assert.equal((await anon('GET', `/link?url=${outside}`)).status, 401);
+  assert.equal((await anon('GET', `/link/picture?src=${outside}`)).status, 401);
+  for (const bad of ['http://example.com/', 'javascript:alert(1)', 'nothing']) {
+    assert.equal((await alice.call('GET', `/link?url=${encodeURIComponent(bad)}`)).status, 404, bad);
+  }
+  assert.equal((await alice.call('GET', `/link?url=${encodeURIComponent(`http://localhost:${PORT}/p/1`)}`)).status, 404);
+});
+
 test('friend request becomes friendship and the audience count follows', async () => {
   assert.equal((await alice.call('GET', '/audience')).data.friends, 0);
   assert.equal((await alice.call('POST', `/friends/${bob.id}`)).data.status, 'pending');

@@ -118,6 +118,35 @@ export async function readPage(url, { own, local = false } = {}) {
   return found;
 }
 
+// A Wikipedia article says little about itself in its <meta> tags (no description), so it is
+// asked through Wikipedia's own summary of it: the opening lines and the lead picture.
+async function readWikipedia(url) {
+  const at = new URL(url);
+  const title = at.pathname.match(/^\/wiki\/(.+)$/)?.[1];
+  if (!/^[a-z-]+\.(m\.)?wikipedia\.org$/.test(at.hostname) || !title) return null;
+  const host = at.hostname.replace('.m.', '.');
+  const response = await fetch(`https://${host}/api/rest_v1/page/summary/${title}`, {
+    headers: { 'User-Agent': AGENT, Accept: 'application/json' },
+    signal: AbortSignal.timeout(READ_MS),
+  }).catch(() => null);
+  const summary = response?.ok ? await response.json().catch(() => null) : null;
+  if (!summary?.title) return null;
+  const picture = summary.thumbnail?.source ?? summary.originalimage?.source ?? null;
+  return {
+    title: clip(summary.title, MAX_TITLE),
+    text: clip(typeof summary.extract === 'string' ? summary.extract.replace(/\s+/g, ' ').trim() : null, MAX_TEXT),
+    picture: picture?.startsWith('https://') ? clip(picture, MAX_URL) : null,
+  };
+}
+
+// What a link in the words is about, for the small card under them: title, a line, a picture.
+export async function readLink(url, where) {
+  const wiki = await readWikipedia(url).catch(() => null);
+  if (wiki) return wiki;
+  const { title, text, picture } = await readPage(url, where);
+  return { title, text, picture };
+}
+
 // The picture of a page, passed through this server so the reader's browser contacts nobody else.
 export async function pagePicture(src) {
   const response = await fetch(src, {

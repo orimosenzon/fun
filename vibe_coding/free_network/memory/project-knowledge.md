@@ -336,3 +336,9 @@ https://free-network.orimosenzon.workers.dev, הרשת האמיתית והיחי
 - כל רשומה היא קומיט מקומי של היומן בלבד, בלי hook ובלי push (בחלק מהפרויקטים דחיפה היא פריסה). יוצא עם הדחיפה הבאה.
 - session-start קורא רשומות שאחרי הסשן האחרון, session-end מעביר את הפתוחות לצעדים הבאים.
 - בדיקה: `node tools/test_boti_log.mjs`. ההודעות מ-30/11 עד 10/12 הושלמו לאחור מהתמלילים.
+
+## כרטיס לקישור (12/12/2026)
+בקשת אורי: קישור בתגובה יקבל תמונה קטנה והסבר.
+- **`GET /api/link?url=`** (רק לחברים): `readLink` ב-`src/page.js` קורא את הדף (og:title/description/image). בוויקיפדיה הקריאה היא דרך `/api/rest_v1/page/summary/` של ויקיפדיה, כי אין לה תיאור ב-meta. מה שנקרא נשמר ב-Cache API של Cloudflare ליום (`LINK_CACHE_SECONDS`). התמונה עוברת דרך `/api/link/picture?src=` (רק לחברים), כך שהאתר לא לומד מי צופה.
+- **לקוח**: `linkCard(text)` ב-`app.js`. כרטיס רק לקישור https הראשון, לא ליוטיוב ולא לכתובת של הרשת. בפוסט רק כשאין יוטיוב, דף חי, תמונות או שיתוף. בתגובה ובהודעה פרטית רק כשאין תמונה. הכרטיס נסתר עד שיש כותרת או תמונה. CSS: `.link-card`, התמונה בתוך `span.link-picture` ממוקמת absolute, כדי שתמונה גבוהה לא תמתח את הכרטיס.
+- בדיקה: `a link card is read only for members...` ב-`tools/test_api.mjs`.

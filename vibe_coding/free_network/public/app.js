@@ -700,6 +700,45 @@ function video(id) {
   return button;
 }
 
+// A small card under words that hold a link: the picture, title and a line of the page it leads
+// to, as our server read them. Only the first link gets one, not a YouTube video (that has its
+// own player) and not a link inside the network. Nothing shows until there is something to show.
+const linkCards = new Map();
+function firstLink(text) {
+  for (const match of (text ?? '').matchAll(/https:\/\/[^\s<>"]+/g)) {
+    const raw = match[0].replace(/[.,;:!?'"”׳״)\]]+$/, '');
+    try {
+      const url = new URL(raw);
+      if (url.origin === location.origin) continue;
+      if (/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname)) continue;
+      return url.href;
+    } catch {
+      // Not an address, keep looking.
+    }
+  }
+  return null;
+}
+
+function linkCard(text) {
+  const url = firstLink(text);
+  if (!url || !me) return null;
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  const card = el('a', { className: 'link-card', href: url, target: '_blank', rel: 'noopener nofollow ugc', hidden: true });
+  if (!linkCards.has(url)) linkCards.set(url, api(`/link?url=${encodeURIComponent(url)}`).catch(() => null));
+  linkCards.get(url).then((found) => {
+    if (!found?.title && !found?.picture) return;
+    const picture = found.picture ? el('span', { className: 'link-picture' },
+      el('img', { src: found.picture, alt: '', loading: 'lazy', onerror: () => picture.remove() })) : null;
+    card.replaceChildren(...[picture,
+      el('span', { className: 'link-about' },
+        el('strong', { className: 'link-title', dir: 'auto' }, found.title || host),
+        found.text ? el('span', { className: 'link-text', dir: 'auto' }, found.text) : null,
+        el('span', { className: 'link-host', dir: 'ltr' }, host))].filter(Boolean));
+    card.hidden = false;
+  });
+  return card;
+}
+
 // A live page: a whole web page that runs inside the post. Until the reader asks for it, only its
 // title and picture are shown, read by our server, so the site learns nothing of who looks. Once
 // loaded it runs in a closed frame: from its own address, without the network's cookies, and
@@ -1166,6 +1205,7 @@ function postCard(post, options = {}) {
     post.images.length ? gallery(post.images) : null,
     post.youtubeId ? video(post.youtubeId) : null,
     post.page ? livePage(post.page) : null,
+    post.body && !post.youtubeId && !post.page && !post.images.length && !post.shared ? linkCard(post.body) : null,
     post.shared ? quoted(post.shared) : null,
     el('div', { className: 'post-echo' }, feel.summary, share.note ?? null),
     actions);
@@ -1419,7 +1459,7 @@ async function messagesPage(id) {
   const page = await messenger({
     me,
     withId: id ? Number(id) : null,
-    ui: { el, icon, avatar, link, api, ask, tell, toast, go, prefs: () => me?.prefs ?? {}, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread: () => me?.unreadMessages ?? 0, closeNotifications: closeShownNotifications },
+    ui: { el, icon, avatar, link, api, ask, tell, toast, go, prefs: () => me?.prefs ?? {}, richText, linkCard, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread: () => me?.unreadMessages ?? 0, closeNotifications: closeShownNotifications },
   });
   if (paint.stale()) {
     page.leave();
@@ -1521,6 +1561,10 @@ function comment(item, reload, onReply) {
   if (words) bubble.append(words);
   if (item.image) bubble.append(gallery([item.image]));
   if (item.youtubeId) bubble.append(video(item.youtubeId));
+  else if (item.body && !item.image) {
+    const card = linkCard(item.body);
+    if (card) bubble.append(card);
+  }
   const feel = feelings({ path: `/comments/${item.id}/reaction`, reactions: item.reactions, me: me?.name ? me : null, ui: feelingUi(), small: true });
   bubble.append(feel.summary);
   const actions = el('div', { className: 'comment-actions' });

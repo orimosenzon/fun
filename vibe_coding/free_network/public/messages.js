@@ -18,7 +18,7 @@ const format = (options) => new Intl.DateTimeFormat('he-IL', options);
 const hour = (ms) => format({ timeStyle: 'short' }).format(ms);
 
 export async function messenger({ me, withId, ui }) {
-  const { el, icon, avatar, link, api, ask, tell, richText, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread, closeNotifications } = ui;
+  const { el, icon, avatar, link, api, ask, tell, richText, linkCard, lightbox, prepareImage, dayLabel, daysAgo, back, pulse, unread, closeNotifications } = ui;
   const [{ conversations }, open] = await Promise.all([api('/messages'), withId ? api(`/messages/${withId}`) : null]);
   let convos = conversations;
 
@@ -214,6 +214,8 @@ export async function messenger({ me, withId, ui }) {
       const box = el('div', { className: 'msg', ...(item.pending ? {} : { tabIndex: 0 }) });
       if (item.image || item.preview) box.append(picture(item));
       if (item.body) box.append(richText(item.body));
+      const card = item.body && !item.image && !item.preview && !item.pending ? linkCard?.(item.body) : null;
+      if (card) box.append(card);
       box.append(time);
       // A feeling hangs under the message, and the button that chooses one waits beside it, like
       // the one that removes it.

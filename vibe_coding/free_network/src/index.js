@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { outsideNews, israelNews, PICTURE_HOSTS } from './digest.js';
 import { deviceName, writeJournal, writeLog } from './log.js';
 import { pushDevice, pushReady, sendPush } from './push.js';
-import { pagePicture, pageUrl, readPage } from './page.js';
+import { pagePicture, pageUrl, readLink, readPage } from './page.js';
 import { CONTACT_SCOPES, DEFAULT_NOTE, MAX_NOTE, SEND_SCOPE, googleContacts, inviteLetter, loginLetter, seal, sendFromGmail, unseal } from './mail.js';
 
 const SESSION_COOKIE = 'session';
@@ -2285,6 +2285,39 @@ app.get('/api/youtube/:id', async (c) => {
   const details = response?.ok ? await response.json().catch(() => null) : null;
   c.header('Cache-Control', `public, max-age=${VIDEO_CACHE_SECONDS}`);
   return c.json({ title: typeof details?.title === 'string' ? details.title : null });
+});
+
+// The card under a link in a post, a comment or a message: its title, a line and a picture. The
+// server reads the page, so the site never learns who reads about it, and keeps what it read for
+// a day, so a link that many see is read once. The picture comes through here too.
+const LINK_CACHE_SECONDS = 24 * 60 * 60;
+
+app.get('/api/link', requireUser, async (c) => {
+  const where = { own: new URL(c.req.url).host, local: c.env.DEV_LOGIN === '1' && isLocalhost(c) };
+  const url = pageUrl(c.req.query('url') ?? '', where);
+  if (!url) return c.json({ error: 'לא נמצא' }, 404);
+  const key = new Request(`https://link-card.invalid/${encodeURIComponent(url)}`);
+  const cache = globalThis.caches?.default;
+  let found = cache ? await cache.match(key).then((hit) => hit?.json()).catch(() => null) : null;
+  if (!found) {
+    found = await readLink(url, where);
+    if (cache) {
+      const keep = new Response(JSON.stringify(found), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${LINK_CACHE_SECONDS}` } });
+      c.executionCtx.waitUntil(cache.put(key, keep).catch(() => {}));
+    }
+  }
+  c.header('Cache-Control', `private, max-age=${LINK_CACHE_SECONDS}`);
+  return c.json({
+    title: found.title ?? null,
+    text: found.text ?? null,
+    picture: found.picture ? `/api/link/picture?src=${encodeURIComponent(found.picture)}` : null,
+  });
+});
+
+app.get('/api/link/picture', requireUser, async (c) => {
+  const src = pageUrl(c.req.query('src') ?? '', { own: new URL(c.req.url).host });
+  const picture = src && (await pagePicture(src));
+  return picture || c.json({ error: 'לא נמצא' }, 404);
 });
 
 // The picture of a post's live page, for whoever may read the post.
