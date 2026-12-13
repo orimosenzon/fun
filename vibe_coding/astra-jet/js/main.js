@@ -798,7 +798,8 @@ async function boot() {
   const hideInRefl = [model.root, ghost.root, rival.root, fx.soft.pts, fx.fire.pts, gates.group, gates.beam, ...weather.objects];
   function frame(now) {
     requestAnimationFrame(frame);
-    let dt = Math.min(0.05, (now - last) / 1000); last = now;
+    // The first animation callback can be timestamped before the synchronous boot frame.
+    let dt = clamp((now - last) / 1000, 0, 0.05); last = Math.max(last, now);
     // Keep polling gamepad edges while paused so Start can also resume.
     if (mode === 'play' && (paused || brief)) input.read(dt, false);
     // keys
