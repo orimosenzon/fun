@@ -1,0 +1,11 @@
+{
+ "id": "pp-קהילילה_לבן",
+ "name": "קהילילה לבן",
+ "source": "2b4918a2",
+ "model": "gpt-5.4-mini",
+ "he": "קהילילה לבן הוא לילה לבן קהילתי שמתקיים מדי קיץ בפרדס חנה-כרכור. השם שלו הוא הלחם של קהילה ולילה לבן, והוא לא בנוי סביב במה אחת אלא סביב עשרות מוקדים קטנים בעסקים, בחצרות, בגינות ובשכונות. הכניסה לרוב המוקדים חופשית. בשנת 2025 הוא התקיים ב-28 באוגוסט, ובשנת 2026 פורסמו חמישים ושבעה מוקדים, עם מופעים, סדנאות, ירידי לילה, מסיבות שכונתיות ועסקים שהציעו תפריט או מחיר מיוחד.",
+ "en": "Kehilila Levan is a community White Night that takes place every summer in Pardes Hanna-Karkur. The name mixes community and White Night, and that is the whole idea. It is not built around one main stage. It spreads across dozens of small spots in businesses, yards, gardens and neighborhoods. Admission is usually free. In 2025 it took place on August 28. In 2026, 57 spots were announced, with performances, workshops, night markets, neighborhood parties and businesses offering a special menu or price.",
+ "faults": [
+  "יש ספרות שאינן שנה. רק שנה נכתבת בספרות, כל מספר אחר נכתב במילים."
+ ]
+}

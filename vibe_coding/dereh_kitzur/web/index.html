@@ -138,6 +138,35 @@
   <div id="legend-body" class="legend-body" hidden></div>
 </div>
 
+<!-- The audio guide (guide.js, 12/12/2026): a spoken minute about a place, in
+     Hebrew or in English. The button opens the guide's sheet; the bar is the
+     player, and under the guide also the offer of a place that is near. Only
+     one of the two shows at a time, and neither until data/audio.json has
+     arrived, so without clips the map is as it was. They sit at the foot of
+     the map on the side the column of round buttons is not on. -->
+<button id="guide-fab" class="guide-fab" hidden aria-label="מדריך קולי" aria-haspopup="dialog">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 00-9 9v6a3 3 0 003 3h2v-8H5v-1a7 7 0 0114 0v1h-3v8h2a3 3 0 003-3v-6a9 9 0 00-9-9z"/></svg>
+  <span id="guide-fab-txt">מדריך קולי</span>
+</button>
+<div id="guide-bar" class="guide-bar" hidden role="region" aria-label="נגן המדריך הקולי">
+  <div class="gb-row">
+    <button id="gb-play" class="gb-play" aria-label="נגן"></button>
+    <div id="gb-open" class="gb-txt" role="button" tabindex="0" title="פתיחת המקום">
+      <strong id="gb-name"></strong>
+      <span id="gb-sub" aria-live="polite"></span>
+    </div>
+    <button id="gb-x" class="gb-x" aria-label="סגירת הנגן">&times;</button>
+  </div>
+  <div id="gb-seek" class="gb-seek" role="presentation"><i id="gb-fill"></i></div>
+  <div id="gb-acts" class="gb-acts">
+    <button id="gb-back" class="gb-act" title="15 שניות אחורה">↺ 15 שנ׳</button>
+    <button id="gb-lang" class="gb-act" title="החלפת שפה">English</button>
+    <button id="gb-text" class="gb-act" title="הטקסט שמוקרא">הטקסט</button>
+    <button id="gb-more" class="gb-act" title="מקומות קרובים והגדרות המדריך">מה סביבי</button>
+  </div>
+  <p id="gb-script" class="gb-script" hidden></p>
+</div>
+
 <!-- The way back. Switching the האוטן layer on flies the map to the Netherlands,
      and from there every other control on the screen is about a map of somewhere
      else - the shortcut list, "where am I", the whole panel. This appears only
@@ -437,6 +466,11 @@
   <div class="sheet-card" id="welcome-card"></div>
 </div>
 
+<!-- The audio guide's sheet: its switch, its settings, what is near. guide.js. -->
+<div id="guide-sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="מדריך קולי">
+  <div class="sheet-card" id="guide-card"></div>
+</div>
+
 <!-- Shared by the small editor forms: links, a new layer, moving a trail. -->
 <div id="form-sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="טופס">
   <div class="sheet-card" id="form-card"></div>
@@ -456,6 +490,8 @@
 <script src="store.js"></script>
 <script src="layers.js"></script>
 <script src="native.js"></script>
+<script src="guide_core.js"></script>
+<script src="guide.js"></script>
 <script src="draft.js"></script>
 <!-- spot.js adds a place or a hazard: a point, where draft.js adds a line. -->
 <script src="spot.js"></script>

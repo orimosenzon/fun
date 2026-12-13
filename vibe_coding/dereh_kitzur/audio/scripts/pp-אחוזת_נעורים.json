@@ -1,0 +1,11 @@
+{
+ "id": "pp-אחוזת_נעורים",
+ "name": "אחוזת נעורים",
+ "source": "608a9c8f",
+ "model": "gpt-5.4-mini",
+ "he": "אחוזת נעורים היא שכונת מגורים חדשה המתוכננת בכרכור. התוכנית נועדה לקום על שטח שבין רחוב אחוזה לרחוב הנעורים, במקום אזור שכלל בעבר תעשייה זעירה ומלאכה. רשות מקרקעי ישראל מובילה את התוכנית, והיא מעוררת מאבק ציבורי בין תומכים ומתנגדים בקרב תושבי המושבה. היא משתרעת על כשלושים ושבעה עד שלושים ושמונה דונם, וכוללת כשלוש מאות יחידות דיור בבניינים בני עד שש קומות, לצד מוסדות חינוך, שטחים ציבוריים פתוחים, מתקני ספורט ושבילי הליכה ואופניים. בשנת 2025 אישרה הוועדה המחוזית את התוכנית להפקדה, ואחר כך הוגשו מאות התנגדויות. בסוף ספטמבר 2026 פורסמה גרסה מעודכנת ובה מספר הדירות ירד לכ־230, אבל המועצה המקומית אמרה שזה עדיין לא נותן מענה מספק.",
+ "en": "Achuzat Neurim is a new residential neighborhood planned in Karkur. It is meant to rise on the land between Achuza Street and HaNeurim Street, where there was once a small industrial and craft area. The plan is led by the Israel Land Authority, and it has sparked a public fight between supporters and opponents among the town's residents. It covers about 37 to 38 dunams and calls for about 300 homes in buildings of up to 6 stories, along with schools, open public spaces, sports facilities, and walking and bicycle paths. In 2025 the district committee approved it for deposit, and hundreds of objections were filed. At the end of September 2026, an updated version was published with about 230 apartments, but the local council said that was still not enough.",
+ "faults": [
+  "יש ספרות שאינן שנה. רק שנה נכתבת בספרות, כל מספר אחר נכתב במילים."
+ ]
+}

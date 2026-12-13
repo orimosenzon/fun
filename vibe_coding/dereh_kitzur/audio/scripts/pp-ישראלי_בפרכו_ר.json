@@ -1,0 +1,11 @@
+{
+ "id": "pp-ישראלי_בפרכו\"ר",
+ "name": "ישראלי בפרכו\"ר",
+ "source": "8a90814e",
+ "model": "gpt-5.4-mini",
+ "he": "ישראלי בפרכו\"ר היא סדרה שנתית של הקרנות סרטים ויצירות קולנוע ישראליות. את המיזם יזם ומוביל איתי קן-תור, במאי ומפיק קולנוע דוקומנטרי ומחנך מן המושבה, והוא פועל משנת 2018. לב הפורמט הוא הקרנה ואחריה שיחה עם היוצר או היוצרת, בהנחיית קן-תור, כדי לחבר בין היוצרים המקומיים ובין הקהל במושבה. עם השנים הורחבה הסדרה גם לסרטים ישראליים שאינם בהכרח פרי עבודתם של יוצרים מקומיים. המיזם פעל בשיתוף המועצה המקומית, הספרייה ומרכז הפיס גיל הזהב. בשנת 2022 בוטלה הקרנה של הסרט H2 מעבדת השליטה, ובהמשך בוטל גם רב שיח עם יוצרי סדרת התעודה מדורות השבטים.",
+ "en": "Israeli bePardes-Hanna-Karkur is a yearly series of screenings of Israeli films and film works. The project was started and is led by Itai Ken-Tor, a documentary filmmaker and educator from the moshava, a farming village of the early Zionist settlers, and it has run since 2018. Each event pairs a screening with a talk with the filmmaker, hosted by Ken-Tor, to connect local creators with the audience in the moshava. Over time, the series also expanded to Israeli films not necessarily made by local creators. It ran with the local council, the library, and the Golden Age Pais Center. In 2022, a screening of H2: The Control Lab was canceled, and later a discussion with the creators of the documentary series Of the Tribes was also canceled.",
+ "faults": [
+  "יש ספרות שאינן שנה. רק שנה נכתבת בספרות, כל מספר אחר נכתב במילים."
+ ]
+}

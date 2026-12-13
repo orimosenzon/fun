@@ -1,0 +1,11 @@
+{
+ "id": "pp-GrooM_me",
+ "name": "GrooM me",
+ "source": "2ce6140e",
+ "model": "gpt-5.4-mini",
+ "he": "GrooM me היא מספרה וסלון טיפוח לכלבים. המקום מטפל בכלבים מכל הגדלים, עד גזעים ענקיים, ומציע רחצה, תספורת, גזיזת ציפורניים וניקוי אוזניים. לפי אתר העסק, יש לו יותר מ-13 שנות ניסיון, והוא משרת גם את היישובים הסמוכים.",
+ "en": "GrooM me is a dog grooming salon. It cares for dogs of all sizes, even giant breeds, and offers bathing, haircuts, nail trimming, and ear cleaning. According to the business, it has more than 13 years of experience. It also serves the nearby communities.",
+ "faults": [
+  "יש ספרות שאינן שנה. רק שנה נכתבת בספרות, כל מספר אחר נכתב במילים."
+ ]
+}

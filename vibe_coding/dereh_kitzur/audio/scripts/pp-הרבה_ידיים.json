@@ -1,0 +1,11 @@
+{
+ "id": "pp-הרבה_ידיים",
+ "name": "הרבה ידיים",
+ "source": "8a16ac51",
+ "model": "gpt-5.4-mini",
+ "he": "הרבה ידיים היא יוזמה של קהילת הטרנזישן בפרדס חנה-כרכור. הרעיון פשוט, כמה משתתפים ביחד נותנים עזרה ממוקדת לחבר קהילה שזקוק לה, בבית או בחצר. מתחילים בפגישה, מבררים מה צריך, מתכננים יחד את העבודה, קובעים יום ושעה ומפרסמים לכל חברי הקהילה. ביום המיועד כולם מגיעים, כל אחד מקבל תפקיד לפי יכולתו, ועובדים ביחד עד לסיום הפרויקט. בין הדברים שנעשו ביוזמה היו צביעת גדר, הכנת ערוגה ספירלית וסוכת במבוק, סידור חצר ומחסן, והקמת גן ירק למשפחה חד הורית מחוץ לקהילה. כדי להרחיב את היוזמה לעוד תושבים, הוגשה גם בקשה לקול קורא של המועצה, ובסופו של דבר הכסף יועד לבניית ספסל בטון במערב המושבה.",
+ "en": "Harbeh Yadayim is a community initiative of the Transition community in Pardes Hanna-Karkur. The idea is simple. A few people come together to give focused help to a community member who needs it, at home or in the yard. It starts with a meeting to find out exactly what is needed. Then the group plans the work together, sets a day and time, and lets the whole community know. On the chosen day, everyone arrives, each person takes a role according to their abilities, and they work together until the project is done. They have painted a fence, built a spiral bed and a bamboo sukkah, tidied a yard and a storage room, and set up a vegetable garden for a single-parent family outside the community. To bring the idea to more residents, the community also applied for municipal funding. In the end, the money was assigned to build a concrete bench in the west of the moshava, a farming village of the early Zionist settlers, and Pardes Hanna-Karkur still calls itself one.",
+ "faults": [
+  "173 words, the limit is 140."
+ ]
+}

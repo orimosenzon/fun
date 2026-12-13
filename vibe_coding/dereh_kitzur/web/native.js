@@ -58,7 +58,7 @@ const Native = (() => {
   /** Start hearing the GPS for a walk. `onFix` gets a position shaped like the
    *  browser's own (coords.latitude/longitude/accuracy, timestamp) so the
    *  recorder does not care which one it came from. Resolves to a stop(). */
-  async function watchWalk(onFix, onError) {
+  async function watchWalk(onFix, onError, texts) {
     const geo = plugin('BackgroundGeolocation');
     if (!geo) throw new Error('no native geolocation');
     // Android 13+ hides a foreground service's notification unless this is
@@ -81,8 +81,9 @@ const Native = (() => {
       return () => {};
     }
     const id = await geo.addWatcher({
-      backgroundTitle: 'דרך קיצור מקליטה שביל',
-      backgroundMessage: 'ההקלטה ממשיכה גם כשהמסך כבוי. לחץ כדי לחזור.',
+      // The audio guide walks behind the same watcher, under words of its own.
+      backgroundTitle: (texts && texts.title) || 'דרך קיצור מקליטה שביל',
+      backgroundMessage: (texts && texts.message) || 'ההקלטה ממשיכה גם כשהמסך כבוי. לחץ כדי לחזור.',
       requestPermissions: true,
       stale: false,
       distanceFilter: 0

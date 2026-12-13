@@ -1,0 +1,11 @@
+{
+ "id": "pp-שבילים_(בית_ספר)",
+ "name": "שבילים (בית ספר)",
+ "source": "3a56dc6f",
+ "model": "gpt-5.4-mini",
+ "he": "שבילים הוא בית החינוך הדמוקרטי על שם מנחם בגין. זהו בית חינוך ממלכתי דמוקרטי בפרדס חנה-כרכור, שפועל בשכונת יפה נוף ומיועד לילדי גן, יסודי ותיכון עד כיתה י\"ב. הוא נולד בשנת 2007 ביוזמה משותפת של הורים תושבי פרדס חנה-כרכור והמועצה המקומית, כדי להקים בית ספר דמוקרטי בתוך הזרם הממלכתי. בשנת הלימודים הראשונה למדו בו כמאה עשרים וחמישה תלמידים בכיתות א עד ו ועוד כשלושים ילדים בגן חובה, ובהתחלה הוא פעל כשלוחה של בית הספר הממלכתי כרכור. בשנת 2010/11 הוכר כבית ספר עצמאי, וכיום לומדים בו מעל שבע מאות תלמידים מגן ועד כיתה י\"ב.",
+ "en": "Shvilim, the democratic school, is a state democratic school in Pardes Hanna-Karkur. It serves children from kindergarten through 12th grade and is part of the Yafe Nof neighborhood. The school began in 2007 as a joint initiative of local parents and the local council, with one clear goal: to create a democratic school within the state system. In its first year, about 125 students studied there in grades 1 to 6, along with about 30 kindergarten children. At first, it operated as a branch of the state school in Karkur. In 2010/11, it became an independent school. Today, more than 700 students learn there, from kindergarten to 12th grade.",
+ "faults": [
+  "יש ספרות שאינן שנה. רק שנה נכתבת בספרות, כל מספר אחר נכתב במילים."
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "id": "pp-סירק_דה_זוז",
+ "name": "סירק דה זוז",
+ "source": "0bea600c",
+ "model": "gpt-5.4-mini",
+ "he": "סירק דה זוז הוא בית לקרקס ואקרובטיקה אווירית. המקום נפתח באוגוסט אלפיים עשרים וחמש ביוזמת המנהלת זהר, ומציע שיעורי חישוק אווירי, רשת ובד אווירי, לצד סדנאות לילדים, לנוער ולמבוגרים. התרגול בו מתמקד גם בחיזוק, בגמישות ובעבודת ידיים, ויש בו גם שיעורי עמידת ידיים, שיעורים קבועים לפי גילאים, סדנאות הורה וילד, שיעורים פרטיים ומופעים. ב-27 באוגוסט 2026 העלו תלמידות ומורות הסטודיו מופע אקרובטיקה אווירית במרכז תבורי.",
+ "en": "Cirque du Zoz is a home for circus and aerial acrobatics. It opened in August 2025, led by Zohar. The studio offers lyra, net and aerial silk classes, plus workshops for children, teens and adults. The training also focuses on strength, flexibility and hand work. There are handstand classes, regular age-based classes, parent-and-child workshops, private lessons and performances. On 27 August 2026, students and teachers from the studio presented an aerial acrobatics show at the Tavori Center.",
+ "faults": [
+  "יש ספרות שאינן שנה. רק שנה נכתבת בספרות, כל מספר אחר נכתב במילים."
+ ]
+}

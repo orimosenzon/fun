@@ -1,0 +1,11 @@
+{
+ "id": "pp-148BRANDS",
+ "name": "148BRANDS",
+ "source": "45ad3f9b",
+ "model": "gpt-5.4-mini",
+ "he": "148BRANDS היא חנות לבגדי אופנה לגברים וילדים. החנות נמצאת ברחוב המייסדים שבע עשרה בפרדס חנה-כרכור.",
+ "en": "148BRANDS is a fashion clothing store for men and children. It is on HaMeyasdim Street in Pardes Hanna-Karkur.",
+ "faults": [
+  "יש ספרות שאינן שנה. רק שנה נכתבת בספרות, כל מספר אחר נכתב במילים."
+ ]
+}

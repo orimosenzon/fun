@@ -33,3 +33,12 @@ id = "92c43fc2decc46e383e7b84e68b438b4"
 [[kv_namespaces]]
 binding = "LINKS"
 id = "ebeadb033b884650bc501d9ad78ce929"
+
+# The audio guide's clips: a spoken minute about a place, in Hebrew and in
+# English, written by build_audio.py and read from here at /audio/<lang>/<name>.mp3.
+# Without this binding that path answers 503 and the rest of the worker is
+# unchanged. Created 12/12/2026 with
+#   wrangler r2 bucket create derech-kitzur-audio
+[[r2_buckets]]
+binding = "AUDIO"
+bucket_name = "derech-kitzur-audio"

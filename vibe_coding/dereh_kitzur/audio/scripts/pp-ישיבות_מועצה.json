@@ -1,0 +1,8 @@
+{
+ "id": "pp-ישיבות_מועצה",
+ "name": "ישיבות מועצה",
+ "source": "d040036a",
+ "model": "gpt-5.4-mini",
+ "he": "ישיבות מועצה הן תיעודי הווידאו של ישיבות מליאת המועצה של פרדס חנה כרכור. רוב הישיבות משודרות בשידור חי ונשמרות כהקלטות מלאות. מהקדנציה הנוכחית מופיע גם סדר היום הרשמי, אבל בישיבות קודמות הסרטונים מרוכזים כקישורים. אפשר גם לחפש בתוך הישיבות בשפה חופשית ולקבל קישור לרגע המדויק בסרטון, אם כי הכלי נשען על תמלול אוטומטי ועלול לטעות.",
+ "en": "Council Meetings are the video records of Pardes Hanna-Karkur town council meetings. Most meetings are streamed live and kept as full recordings. In the current term, the official agenda is also shown. In earlier meetings, the videos are gathered as links. You can also search the meetings in plain language and get a link to the exact moment in the video, though the tool relies on automatic transcription and can make mistakes."
+}

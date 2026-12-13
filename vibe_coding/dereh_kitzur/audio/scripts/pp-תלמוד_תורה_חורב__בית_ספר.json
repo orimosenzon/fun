@@ -1,0 +1,11 @@
+{
+ "id": "pp-תלמוד_תורה_חורב_(בית_ספר)",
+ "name": "תלמוד תורה חורב (בית ספר)",
+ "source": "362210d2",
+ "model": "gpt-5.4-mini",
+ "he": "תלמוד תורה חורב הוא מוסד חינוך לבנים בפרדס חנה-כרכור. הוא הוקם בשנת 1990, ומשתייך לרשת החינוך החרדית של אגודת ישראל, החינוך העצמאי. לומדים בו בנים מכיתות אלף עד ח'. בנתוני משרד החינוך לשנת 2023 מופיע שם דומה, ב\"י חורב פ. חנה, כבית יעקב לבנות, אבל לא ברור אם זה אותו מוסד או מוסד נפרד.",
+ "en": "Talmud Torah Horev is a boys' school in Pardes Hanna-Karkur. It was founded in 1990, and it belongs to the Haredi school network of Agudat Yisrael, the independent education system. Boys study there from grade 1 to 8. In Ministry of Education data from 2023, a similar name appears, B Y Horev P. Hanna, as a Beit Yaakov girls' school, but it is not clear whether this is the same institution or a separate one.",
+ "faults": [
+  "אות עם גרש (כמו א'). לכתוב את שם האות או את המילה המלאה."
+ ]
+}

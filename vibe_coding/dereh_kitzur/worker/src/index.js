@@ -431,6 +431,8 @@ const STAT_EVENTS = new Set([
   'open',      // the app was opened
   'draft',     // somebody started recording or drawing a trail
   'trip',      // somebody started building a trip
+  'listen',    // somebody played a place's clip in the audio guide
+  'guide',     // somebody switched the audio guide on
   'send'       // somebody sent a trail in for review
 ]);
 
@@ -558,6 +560,51 @@ async function shorten(env, request, ip, origin) {
   return json({ error: 'collision' }, 500);
 }
 
+/* ---------- the audio guide ----------
+ *
+ * A spoken minute about a place, in Hebrew and in English, made by
+ * build_audio.py and kept in an R2 bucket: a few hundred megabytes of sound is
+ * no thing to put in a git repo that every nightly script reads, and a clip
+ * that is read again after a correction would stay in its history for ever.
+ *
+ * Read-only from here, and only names that look like a clip: the name ends in
+ * a hash of the very text that was spoken, so a file never changes under its
+ * name and a phone may keep it as long as it likes. Range requests are
+ * answered, because a phone asks for sound in pieces and Safari will not play
+ * a file from a server that cannot give one. */
+const CLIP = /^\/audio\/((?:he|en)\/[0-9a-f]{10}-[0-9a-f]{8}\.mp3)$/;
+
+async function clip(env, request, key) {
+  if (!env.AUDIO) return json({ error: 'אין מאגר קול' }, 503);
+  let obj;
+  try {
+    obj = await env.AUDIO.get(key, { range: request.headers, onlyIf: request.headers });
+  } catch (err) {
+    obj = await env.AUDIO.get(key);                  // a Range we could not parse: all of it
+  }
+  if (!obj) return json({ error: 'not found' }, 404);
+
+  const headers = new Headers(CORS);
+  headers.set('Content-Type', 'audio/mpeg');
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('ETag', obj.httpEtag);
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  headers.set('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
+  if (!obj.body) return new Response(null, { status: 304, headers });   // If-None-Match held
+
+  let status = 200;
+  let length = obj.size;
+  if (obj.range && request.headers.get('Range')) {
+    const offset = obj.range.offset != null ? obj.range.offset
+      : Math.max(0, obj.size - (obj.range.suffix || 0));
+    length = obj.range.length != null ? obj.range.length : obj.size - offset;
+    headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${obj.size}`);
+    status = 206;
+  }
+  headers.set('Content-Length', String(length));
+  return new Response(request.method === 'HEAD' ? null : obj.body, { status, headers });
+}
+
 async function follow(env, code) {
   const app = env.APP_URL || APP_URL_DEFAULT;
   const query = CODE.test(code) && env.LINKS ? await env.LINKS.get(code) : null;
@@ -603,6 +650,9 @@ export default {
     if (url.pathname === '/s' && request.method === 'POST') {
       return shorten(env, request, ip, url.origin);
     }
+
+    const sound = (request.method === 'GET' || request.method === 'HEAD') && CLIP.exec(url.pathname);
+    if (sound) return clip(env, request, sound[1]);
 
     if (url.pathname.startsWith('/s/')) {
       return follow(env, url.pathname.slice(3));

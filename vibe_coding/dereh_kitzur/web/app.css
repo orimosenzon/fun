@@ -4935,3 +4935,202 @@ body.spotting .maplibregl-ctrl-top-left { margin-top: calc(62px + var(--st)); }
   line-height: 1.5;
 }
 .hazard-note b { color: #b3261e; }
+
+/* ---------- the audio guide (guide.js, 12/12/2026) ----------
+ *
+ * A pill at the foot of the map, on the side the column of round buttons is
+ * not on, and a bar that takes its place while a clip is playing or a place
+ * is being offered. Both stand clear of the map's own "i" in that corner. */
+
+.guide-fab {
+  position: absolute;
+  inset-inline-start: calc(10px + var(--s-start));
+  bottom: calc(var(--panel-h) + 42px);
+  z-index: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .28);
+  transition: bottom .25s ease;
+}
+.guide-fab[hidden], .guide-bar[hidden] { display: none; }
+.guide-fab svg { width: 20px; height: 20px; fill: var(--accent); }
+.guide-fab.on { background: var(--accent); color: #fff; }
+.guide-fab.on svg { fill: #fff; }
+/* The guide is listening: a slow pulse, so a glance says it is still on. */
+.guide-fab.on::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b9f6ca;
+  animation: guide-pulse 2s ease-in-out infinite;
+}
+@keyframes guide-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .guide-fab.on::after { animation: none; } }
+
+.guide-bar {
+  position: absolute;
+  inset-inline: calc(10px + var(--s-start)) calc(66px + var(--s-end));
+  bottom: calc(var(--panel-h) + 42px);
+  z-index: 600;
+  max-width: 460px;
+  padding: 9px 10px 8px;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 3px 18px rgba(10, 40, 20, .32);
+  transition: bottom .25s ease;
+}
+/* A place that is near and waiting for a press wears the app's green edge. */
+.guide-bar.offer { box-shadow: 0 0 0 2px var(--accent), 0 3px 18px rgba(10, 40, 20, .32); }
+
+.gb-row { display: flex; align-items: center; gap: 10px; }
+.gb-play {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.gb-play svg { width: 24px; height: 24px; fill: #fff; }
+.gb-txt { flex: 1; min-width: 0; line-height: 1.3; cursor: pointer; }
+.gb-txt strong, .gb-txt span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gb-txt strong { font-size: 15px; }
+.gb-txt span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gb-x {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef2f0;
+  color: #4a5753;
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* How far in. Tall enough to press, thin enough to read as a line. */
+.gb-seek { margin: 7px 2px 0; padding: 5px 0; cursor: pointer; }
+.gb-seek::before, .gb-seek i { display: block; height: 4px; border-radius: 2px; }
+.gb-seek { position: relative; }
+.gb-seek::before { content: ""; background: #e3e9e6; }
+.gb-seek i { position: absolute; top: 5px; inset-inline-start: 0; width: 0; background: var(--accent); }
+.guide-bar.offer .gb-seek { display: none; }
+
+.gb-acts { display: flex; gap: 6px; margin-top: 4px; overflow-x: auto; scrollbar-width: none; }
+.gb-acts[hidden] { display: none; }
+.gb-acts::-webkit-scrollbar { display: none; }
+.gb-act {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 12.5px;
+  color: #3c4a45;
+  white-space: nowrap;
+}
+.gb-act.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* Short enough that on a phone the bar, growing upward, stops under the
+ * buttons along the top of the map. */
+.gb-script {
+  margin: 8px 2px 2px;
+  max-height: min(22vh, 180px);
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink);
+  text-align: start;
+}
+.gb-script[hidden] { display: none; }
+
+/* The "האזנה" button in a place's own pane. */
+.guide-acts { margin: 2px 0 10px; }
+.act-listen { background: var(--accent-soft); border-color: #c5dcc8; }
+.act-listen:hover { background: #dfeee1; }
+.act-listen.playing { background: var(--accent); border-color: var(--accent); }
+.act-listen.playing svg { fill: #fff; }
+.act-listen.playing .lbl, .act-listen.playing .hint { color: #fff; }
+
+/* The sheet. */
+.guide-sw:first-of-type { margin-top: 4px; }
+.guide-langs { display: flex; gap: 8px; margin: 12px 0 4px; }
+.guide-lang {
+  flex: 1;
+  padding: 9px 0;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+  font-size: 14px;
+}
+.guide-lang.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.guide-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.guide-warn { margin: 0 0 8px; padding: 9px 12px; border-radius: 10px; background: #fdecea; color: #8c1d18; font-size: 13px; }
+.guide-link { padding: 0; border: 0; background: none; color: var(--accent); font-weight: 600; text-decoration: underline; }
+.guide-h { margin: 16px 0 8px; font-size: 14px; }
+.guide-none { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.guide-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  margin-bottom: 7px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  text-align: start;
+}
+.guide-row-ic {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+}
+.guide-row-ic svg { width: 20px; height: 20px; fill: var(--accent); }
+.guide-row.playing { border-color: var(--accent); }
+.guide-row.playing .guide-row-ic { background: var(--accent); }
+.guide-row.playing .guide-row-ic svg { fill: #fff; }
+.guide-row-txt { flex: 1; min-width: 0; }
+.guide-row-txt b { display: block; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.guide-row-txt small { display: block; font-size: 12px; color: var(--muted); }
+
+/* Where the map reaches the bottom of the screen and the column of round
+ * buttons is on the panel's side, the guide takes the far corner. */
+@media (min-width: 860px) {
+  .guide-fab, .guide-bar { transition: none; bottom: calc(20px + var(--safe)); }
+  .guide-fab { inset-inline-start: auto; inset-inline-end: calc(14px + var(--s-end)); }
+  .guide-bar { inset-inline: auto calc(14px + var(--s-end)); width: min(420px, calc(100vw - var(--panel-w) - 110px)); }
+}
+
+/* Out of the way with everything else: in flight, and when the list is
+ * pulled so high that there is hardly a map left. */
+body.flying .guide-fab, body.flying .guide-bar { display: none !important; }
+@media (max-width: 859px) {
+  body.map-slim .guide-fab, body.map-slim .guide-bar { visibility: hidden; }
+}
+/* Placing a hazard or a place takes the whole map, with the panel gone and a
+ * bar of its own at the foot: the guide steps out with the flight button and
+ * the rest (test_devices caught it sitting on a Galaxy's navigation bar). */
+body.spotting .guide-fab, body.spotting .guide-bar { display: none; }

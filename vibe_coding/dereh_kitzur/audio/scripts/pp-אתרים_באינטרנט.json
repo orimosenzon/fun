@@ -1,0 +1,11 @@
+{
+ "id": "pp-אתרים_באינטרנט",
+ "name": "אתרים באינטרנט",
+ "source": "40f938ce",
+ "model": "gpt-5.4-mini",
+ "he": "אתרים באינטרנט הוא דף על מסירת חפצים וריהוט בחינם. הדף מציג חלופה להשלכה לפח, והוא חלק ממאגר המידע של מיזם ריהוט חוזר. אחד האתרים שמופיעים בו הוא אגורה, מיזם חברתי שמחבר בין מי שמבקשים למסור חפצים לבין מי שמחפשים אותם ברחבי הארץ. באתר אפשר לחפש לפי יישוב וסוג פריט, והכללים מבקשים לתאר את מצב החפץ באמת, לא לפרסם מכירה או החלפה, ולהודות על המסירה. אתר נוסף שמופיע בדף הוא יד2 ריהוט למסירה בחינם, מבית יד2, ולפרסום בו צריך להירשם.",
+ "en": "Internet sites is a page about giving away furniture and household items for free. It offers an alternative to throwing them in the trash, and it is part of the Reused Furniture information database. One site listed there is Agora, an online social project that connects people who want to give away things they no longer need with people looking for them across the country. You can search by town, item type, and more. The rules ask people to describe the item honestly, not post sales or swaps, and to thank the giver. Another site on the page is Yad2 Furniture for Free, from Yad2, and you need to register to post there.",
+ "faults": [
+  "יש ספרות שאינן שנה. רק שנה נכתבת בספרות, כל מספר אחר נכתב במילים."
+ ]
+}

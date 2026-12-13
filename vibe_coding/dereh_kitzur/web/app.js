@@ -1577,6 +1577,7 @@ function showDetail(it) {
     <h2>${escapeHtml(it.name)}</h2>
     <div class="chips">${chips.join('')}</div>
     ${it.note ? `<p class="note">${escapeHtml(it.note)}</p>` : ''}
+    ${Guide.detailBlock(it)}
     ${unwalkedNote(it)}
     ${tripParts(it)}
     ${body}
@@ -1605,6 +1606,7 @@ function showDetail(it) {
   if (go) go.addEventListener('click', () => startNav(it));
   if (it.draft) Drafts.wireDetail(it, el('detail'));
   wirePublished(it);
+  Guide.wireDetail(it, el('detail'));
 
   el('detail').scrollTop = 0;
   el('list-view').hidden = true;
@@ -4844,6 +4846,10 @@ function wireControls() {
   // it is a government service behind a firewall, and the trails must not wait
   // on it. The banner stays hidden until there is an answer worth showing.
   PlanHere.paintBanner();
+
+  // The audio guide. Late and unawaited like the banner: its index is one
+  // more file from the data repo, and a map must not wait for a voice.
+  Guide.init();
 }
 
 if (!hasGL) {
