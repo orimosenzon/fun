@@ -1,3 +1,4 @@
+import {JetWake} from './wake.js';
 import {workshop} from './editor.js';
 import {sunlight} from './shadows.js';
 import {airborne,spray} from './air.js';
@@ -27,6 +28,7 @@ async function launch(){
   }
   resize();
   const light=sunlight(renderer,scene,land);
+  const wash=new JetWake(land.u);
   const terrain=landscape(scene,land,software),reflect=lake(renderer,scene,land,software);
   const towns=new T.Group(),cascades=new T.Group();
   scene.add(towns,cascades);populate(towns,land);falls(cascades,land);
@@ -79,10 +81,10 @@ async function launch(){
     document.querySelectorAll('.pressed').forEach(b=>b.classList.remove('pressed'));
   }
   function reset(i=f.start){
-    crashTime=0;fx.clear();$('crash').hidden=true;
+    crashTime=0;wash.reset();fx.clear();$('crash').hidden=true;
     $('hud').classList.remove('down');$('flash').style.opacity=0;
     $('message').classList.remove('visible');
-    cameraLag=armTravel=camPitch=camRoll=0;resetInput();reflectionDirty=true;f.reset(i);view=0;ready=true;if(software){frames=0;resize()}sound.mute(true);showMenu(null);paint(0);
+    cameraLag=armTravel=camPitch=camRoll=heave=0;resetInput();reflectionDirty=true;f.reset(i);view=0;ready=true;if(software){frames=0;resize()}sound.mute(true);showMenu(null);paint(0);
   }
   function showMenu(mode){
     paused=!!mode;resetInput();prev=performance.now();
@@ -98,13 +100,18 @@ async function launch(){
     if(editor.active)return;
     if(paused)showMenu(null);
     resetInput();fx.clear();sound.mute(true);shadow.visible=false;
-    editor.open();resize();
+    wash.reset();wake(now,null);editor.open();resize();
   }
   $('build').onclick=$('editWorld').onclick=edit;
   $('pause').onclick=()=>showMenu('help');
   $('map').onclick=$('chart').onclick=()=>showMenu('guide');
   $('overlay').onclick=e=>{if(e.target===$('overlay'))showMenu(null)};
   $('resume').onclick=$('close').onclick=()=>showMenu(null);
+  const windButtons=document.querySelectorAll('[data-wind]');
+  for(const button of windButtons)button.onclick=()=>{
+    f.flow.windScale=land.u.windScale.value=Number(button.dataset.wind);
+    for(const other of windButtons)other.setAttribute('aria-pressed',other===button);
+  };
   $('quality').onclick=()=>{quality=(quality+1)%3;showQuality();resize()};
   $('restart').onclick=()=>reset();$('audio').onclick=toggleSound;$('camera').onclick=changeView;
   $('again').onclick=()=>reset();
@@ -200,7 +207,7 @@ async function launch(){
       fire:held('KeyF')||fireTap||pad.fire,cut:held('KeyX')||pad.cut,
       brake:held('ShiftLeft','ShiftRight')||pad.brake,boost:held('Space')||pad.boost};
   }
-  let cameraLag=0,armTravel=0,camPitch=0,camRoll=0;
+  let cameraLag=0,armTravel=0,camPitch=0,camRoll=0,heave=0;
   const front=new T.Vector3(),up=new T.Vector3(0,1,0);
   function impact(){
     if(!fx.tracking)crashFrom.copy(cam.position);
@@ -238,6 +245,7 @@ async function launch(){
     armTravel=follow(armTravel,clamp(f.forwardG*.195,-.46,.55),5,dt);
     camPitch=follow(camPitch,f.pitch*.4+pathPitch*.6,7.5,dt);
     camRoll=follow(camRoll,f.bank,6,dt);
+    heave=follow(heave,clamp(-f.body.acceleration.y*.015,-.29,.22),5,dt);
     const yaw=f.yaw-(helmet?0:cameraLag)+rotation;
     let pitch=(helmet?.076:wide?.275:.167+.042*(1-intro))-(helmet?f.pitch*.88:camPitch*.79)+vertical;
     cam.fov=(helmet?81:54)+Math.min(16,f.speed*.115)+f.boost*6+(cam.aspect<1?6:0);
@@ -248,7 +256,7 @@ async function launch(){
       cam.position.copy(bike.localToWorld(new T.Vector3(0,1.296,-.203)));
     }else{
       cam.position.copy(bike.position).addScaledVector(up,.54+.4*hover).addScaledVector(front,-dist);
-      cam.position.y+=dist*(.148-.017*intro);
+      cam.position.y+=dist*(.148-.017*intro)+heave;
       const low=Math.max(0,land.ground(cam.position.x,cam.position.z))+.82;
       if(cam.position.y<low){
         pitch+=Math.atan2(low-cam.position.y,dist);
@@ -268,9 +276,8 @@ async function launch(){
     $('sight').toggleAttribute('hidden',ready||!!f.crash);
     $('sight').style.top=view===1?'50%':'41.2%';
     cam.updateMatrixWorld();
-    land.u.time.value=now;land.u.jetPos.value.set(f.x,f.z,f.y,f.speed);
-    land.u.jetFlow.value.set(f.vx,f.vz).normalize();if(f.crash||f.cut)land.u.jetPos.value.z=1000;
-    terrain(cam);light(cam,quality!==1);animateAir(now);wake(now,f);
+    land.u.time.value=now;wash.update(dt,f);
+    terrain(cam);light(cam,quality!==1);animateAir(now);wake(now,f,wash.strength);
     shadow.visible=false;
     // Reflection pass can be reused while hovering. Keep the expensive scene pass separate from the vehicle.
     if(reflectionDirty||!ready||looking||frames%5===0||Math.abs(rotation)>.003){
@@ -301,7 +308,7 @@ async function launch(){
       if(finished()){
         editor.frame(dt);
         const eye=editor.camera;
-        land.u.time.value=now;land.u.jetPos.value.z=2000;
+        land.u.time.value=now;
         terrain(eye);light(eye,quality!==1);animateAir(now);
         editor.marks.visible=false;reflect(eye);editor.marks.visible=true;
         renderer.autoClear=true;renderer.render(scene,eye);frames++;

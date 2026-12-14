@@ -1,3 +1,4 @@
+import {slopeTexture,swell,lakeFragment} from './ripples.js';
 import {contactLight} from './shadows.js';
 import * as T from '../lib/three.module.min.js';
 
@@ -271,26 +272,15 @@ export function lake(renderer,scene,land,low){
   const {u}=land;
   const reflected=new T.PerspectiveCamera(), transform=new T.Matrix4();
   const tex=new T.WebGLRenderTarget(720,400);
-  u.jetPos={value:new T.Vector4()};
-  u.jetFlow={value:new T.Vector2()};
+  u.windScale={value:1};
   u.rings={value:Array.from({length:5},()=>new T.Vector4(0,0,0,0))};
   // Nonuniform grid follows the eye. The central cells are small enough to
   // see the silhouette of passing crests from the saddle at lake level.
   const n=low?112:224;
   const grid=new T.PlaneGeometry(2,2,n,n).rotateX(-Math.PI/2);
-  const swell=`
-    uniform float time;
-    vec3 wave(vec2 p,vec2 k,float height,float phase){
-      float a=dot(k,p)-time*sqrt(9.81*length(k))+phase;
-      return height*vec3(k*cos(a),sin(a));
-    }
-    vec3 swell(vec2 p){
-      return wave(p,vec2(.34,.58),.095,1.8)+wave(p,vec2(-.15,.93),.061,2.3)
-        +wave(p,vec2(-1.04,.49),.047,.6)+wave(p,vec2(.23,1.77),.032,1.);
-    }`;
   const water=new T.Mesh(grid,
-    new T.ShaderMaterial({uniforms:{...u,waterMirror:{value:tex.texture},transform:{value:transform}},
-    vertexShader:swell+`
+    new T.ShaderMaterial({uniforms:{...u,slopes:{value:slopeTexture(random(5737))},waterMirror:{value:tex.texture},transform:{value:transform}},
+    vertexShader:'uniform float time;'+swell+`
       varying vec3 wp;
       uniform sampler2D surface,cover,elevation;
       void main(){
@@ -298,85 +288,12 @@ export function lake(renderer,scene,land,low){
         vec2 p=cameraPosition.xz+q*(61.+6000.*pow(abs(q),vec2(3.)));
         vec2 uv=p/6147.+.5;
         float depth=texture2D(cover,uv).r>0.?-texture2D(elevation,uv).r:32.-texture2D(surface,uv).r*63.75;
-        float h=swell(p).z*(1.-smoothstep(50.,260.,length(p-cameraPosition.xz)));
-        wp=vec3(p.x,h*smoothstep(-.15,2.,depth),p.y);
+        float h=swell(p,depth,vec2(0.),vec2(0.)).z*(1.-smoothstep(32.,145.,length(p-cameraPosition.xz)));
+        h+=jetWaves(p).a*smoothstep(0.,1.,depth);
+        wp=vec3(p.x,h,p.y);
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
-    fragmentShader:haze+contactLight+swell.replace('uniform float time;','')+`
-    uniform sampler2D surface,waterMirror,grass,cover,elevation;
-    uniform float customMode;
-    uniform mat4 transform;
-    uniform vec4 jetPos,rings[5],flash;
-    uniform vec2 jetFlow;
-    void main(){
-      vec3 eye=cameraPosition-wp;
-      float d=length(eye);eye/=d;
-      vec2 p=wp.xz;
-      vec2 uv=p/6147.+.5;
-      float shore=texture2D(cover,uv).r>0.?texture2D(elevation,uv).r:texture2D(surface,uv).r*63.75-32.;
-      float t=time;
-      float current=(1.-customMode)*smoothstep(360.,550.,p.y)*(1.-smoothstep(1150.,1390.,p.y));
-      vec2 flow=vec2(.42,.36+current*2.8);
-      vec2 st=p+flow*t;
-      float a=texture2D(grass,st*vec2(.021,.073)).g;
-      float b=texture2D(grass,(p.yx+vec2(-.49,.16)*t)*vec2(.053,.114)).r;
-      float l=texture2D(grass,(p+vec2(.7,.12)*t)*.0046).r;
-      float footprint=max(length(dFdx(p)),length(dFdy(p)));
-      float resolve=1.-smoothstep(.6,5.6,footprint);
-      vec3 sw=swell(p+vec2(3.*l+1.5*b,2.*a))*(.38+.62*resolve);
-      sw+=(wave(p,vec2(.091,.15),.135,l*13.)+wave(p,vec2(-.152,.114),.124,a*14.))*(1.-resolve);
-      float detail=1.-smoothstep(90.,780.,d);
-      vec2 slope=sw.xy*(.56+.44*detail)+vec2(a-.43,b-.41)*(.27+.53*detail);
-      slope+=detail*resolve*(wave(p,vec2(1.31,4.71),.009,a*6.).xy+wave(p,vec2(-3.95,2.63),.011,b*6.).xy);
-      float foam=smoothstep(-.86,.12,shore+.24*sin(shore*7.+t*2.4)+sw.z+1.5*a-.66);
-      float rapids=current*smoothstep(.42,.67,a+.16*resolve*sin(st.y*3.+a*17.+st.x));
-      foam+=rapids*.6;
-      slope+=current*vec2(a-.43,b-.41)*.62;
-      // Continuous radial waves and broken foam at waterfall plunge pools.
-      float pool=min(length(p-vec2(-276.,208.)),min(length(p-vec2(285.,1660.)),length(p-vec2(-440.,-845.))));
-      float churn=(1.-customMode)*(1.-smoothstep(7.,54.,pool));
-      float crest=sin(pool*1.37-t*5.1+a*6.);
-      foam+=churn*(.62+.42*crest+1.9*(a-.39));
-      slope+=churn*vec2(crest*.16,b-.38);
-      // Prop wash and the two diverging arms of a moving wake.
-      vec2 q=p-jetPos.xy;
-      float radius=length(q);
-      float wash=1.-smoothstep(2.,12.,jetPos.z);
-      float aft=-dot(jetFlow,q);
-      float lateral=abs(dot(jetFlow,vec2(q.y,-q.x)));
-      float wake=wash*smoothstep(2.,15.,jetPos.w)*smoothstep(0.,4.,aft)*(1.-smoothstep(12.,78.,aft))
-        *(1.-smoothstep(.3,2.4+aft*.09,abs(lateral-1.5-aft*.28+sw.z*3.)));
-      float push=wash*(1.-smoothstep(1.1,9.,radius));
-      float ring=sin(5.6*radius-t*12.+4.*a);
-      slope+=q/max(.2,radius)*push*ring*.28+wake*vec2(b-.4,a-.4);
-      foam+=push*(.72+.36*ring)+wake*(.77+.32*sin(3.*aft-9.*t));
-      for(int i=0;i<5;i++){
-        vec4 hit=rings[i];
-        if(hit.w<=0.)continue;
-        vec2 dv=p-hit.xy;
-        float r=length(dv);
-        float front=r-hit.z*(12.+8.*hit.w);
-        float amp=(1.-smoothstep(1.,5.,hit.z))*(1.-smoothstep(0.,5.+4.*hit.z,abs(front)));
-        float pulse=cos(front*1.26+.006*front*front);
-        slope+=dv/max(.1,r)*amp*pulse*.44;
-        foam+=amp*(.36+.56*pulse);
-      }
-      vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
-      vec4 proj=transform*vec4(wp,1.);
-      vec2 distort=slope*vec2(.073,.15)*(.49+detail*.53);
-      vec3 r=texture2D(waterMirror,clamp(proj.xy/proj.w*.5+.5+distort,.002,.998)).rgb;
-      float fres=.095+.77*pow(1.-clamp(dot(eye,n),0.,1.),3.4);
-      vec3 hue=mix(vec3(.008,.38,.49),vec3(.18,.69,.63),smoothstep(-12.,1.,shore+l*4.));
-      hue+=vec3(.02,.13,.14)*(l*.8+a*.35+b*.45-.45+sw.z*.56);
-      vec3 col=mix(hue,r*vec3(.86,1.,1.025),fres);
-      vec3 sun=normalize(vec3(-.81,.96,.39));
-      float spec=max(0.,dot(reflect(-eye,n),sun));
-      col+=vec3(1.,.94,.81)*(pow(spec,280.)*2.35+pow(spec,18.)*.24);
-      col+=vec3(.45,.82,1.)*dot(n.xz,sun.xz)*.38;
-      col=mix(col,vec3(.88,.98,1.),clamp(foam*(.56+a*.59),0.,.93));
-      col+=vec3(1.,.57,.12)*flash.w*exp(-length(wp-flash.xyz)*.046);
-      gl_FragColor=vec4(air(col*(1.-.34*shade(wp,.00014))),1.);
-    }`}));
+    fragmentShader:haze+contactLight+lakeFragment}));
   water.frustumCulled=false;
   water.renderOrder=1;
   scene.add(water);

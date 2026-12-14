@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {Vector3} from '../lib/three.module.min.js';
+import {Turbine,Flow} from '../js/dynamics.js';
 import {Body} from '../js/body.js';
 import {Flight,locations} from '../js/flight.js';
 import {clamp,mix} from '../js/land.js';
@@ -27,6 +28,38 @@ free.reset(0,100,0,0);
 for(let i=0;i<480;i++)free.integrate(1/240);
 assert.ok(Math.abs(free.position.y-(100-2*9.81))<1e-9);
 console.log('Torque-free rotation, translational momentum, thrust moment and free fall passed.');
+
+// Accelerating the shaft cannot create net angular momentum. With
+// external torque off, a pitch impulse also precesses the rotor axis.
+free.reset(0,0,0,0);
+for(let j=1;j<=240;j++)free.integrate(1/240,0,-48*j/240);
+assert.ok(free.angularMomentum.length()<1e-12&&Math.abs(free.omega.z-1)<1e-10);
+const engine=new Turbine();
+free.reset(0,0,0,0);engine.reset(free,315*9.81);
+const L0=free.angularMomentum.clone();
+free.angularMomentum.x+=85;
+for(let j=0;j<240;j++)free.integrate(1/240,0);
+assert.ok(free.angularMomentum.equals(L0.add(new Vector3(85,0,0))));
+assert.ok(Math.abs(free.omega.y)>.05);
+// Increasing collective at the thrust ceiling diverts pressure from the tail.
+for(let j=0;j<360;j++)engine.update(1/240,0,8000,3200,0,false);
+const cruiseJet=engine.rear;
+for(let j=0;j<360;j++)engine.update(1/240,0,8000,10600,0,false);
+assert.ok(engine.rear<cruiseJet*.55&&engine.share>.99);
+const flow=new Flow();
+flow.windScale=0;
+free.reset(0,0,0,0);
+const sample={x:0,y:95,z:0,age:0,body:free,ground:()=>0,clearance:95};
+free.velocity.set(0,-4,-40);flow.sample(sample);
+const lift=flow.lift;
+free.velocity.multiplyScalar(2);flow.sample(sample);
+assert.ok(lift>0&&Math.abs(flow.lift/lift-4)<1e-10);
+assert.ok(Math.abs(flow.foil.dot(flow.local))<1e-8&&flow.drag.dot(flow.local)<0);
+free.velocity.y=8;flow.sample(sample);assert.ok(flow.lift<0);
+flow.windScale=1;sample.ground=x=>x*.7;flow.sample(sample);
+const uphill=flow.wind.y;sample.ground=x=>-x*.7;flow.sample(sample);
+assert.ok(uphill>flow.wind.y);
+console.log('Shaft reaction, precession, shared core, lift, drag and ridge wind passed.');
 
 const get=name=>readFileSync(new URL('../assets/'+name,import.meta.url));
 const data=get('relief.bin'),raw=get('stands.bin');
@@ -106,6 +139,11 @@ f.reset(0);simulate(7,{gas:1});simulate(2,{climb:-1});
 const y=f.y;simulate(.48,{climb:1});
 assert.ok(f.vy<-14&&f.y<y-8);
 simulate(1.52,{climb:1});assert.ok(f.vy>10&&!f.crash);
+f.reset(0);simulate(5,{gas:1});
+const entry=f.speed;
+simulate(2,{steer:1,climb:1});
+assert.ok(Math.abs(f.slip)<6&&f.yaw>.68&&f.load>2&&f.vy>15);
+assert.ok(f.speed>entry*.75&&f.speed<entry*.95);
 f.reset(0);simulate(7,{gas:1});
 const level=f.y;simulate(4,{steer:1});
 assert.ok(f.y<level-6&&f.vy<-3&&f.load>1.8);
@@ -137,7 +175,10 @@ assert.ok(f.y<20&&f.y>18);
 simulate(1,{cut:true});
 assert.equal(f.crash.kind,'water');
 f.reset(2);simulate(10,{climb:-1});assert.equal(f.crash.kind,'water');
+f.flow.windScale=0;
 f.reset(0);simulate(4,{});assert.ok(Math.abs(f.y-150)<.01);
+f.flow.windScale=1;f.reset(0);simulate(4,{});
+assert.ok(Math.abs(f.y-150)<.4&&f.speed<.35&&f.flow.wind.length()>1);
 f.reset(4);simulate(10,{gas:1});assert.equal(f.crash.kind,'ground');
 assert.ok(f.crash.speed>65,'no automatic braking on approach to a cliff');
 console.log('Six starts, steering, speed, free fall, bank sink, recovery, impact and frame rates passed.');
@@ -145,7 +186,8 @@ console.log('Six starts, steering, speed, free fall, bank sink, recovery, impact
 if(process.argv.includes('--stress')){
   let seed=61,hits=0;
   const rand=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
-  for(let i=0;i<15;i++){
+  for(let i=0;i<45;i++){
+    f.flow.windScale=[1,0,2.6][Math.floor(i/15)];
     f.reset(i%locations.length);
     for(let s=0;s<55;s++){
       if(f.crash){hits++;f.reset((i+s)%locations.length)}

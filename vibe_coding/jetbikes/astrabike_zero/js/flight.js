@@ -1,5 +1,6 @@
 import {Vector3, Euler} from '../lib/three.module.min.js';
 import {scenery} from './contact.js';
+import {Turbine,Flow} from './dynamics.js';
 import {Body} from './body.js';
 import {mix,clamp} from './land.js';
 
@@ -28,7 +29,8 @@ export class Flight{
     this.land=land;this.ground=land.ground;this.obstacle=scenery(land);
     this.body=new Body(MASS,INERTIA);
     this.euler=new Euler(0,0,0,'YXZ');
-    this.main=v();this.air=v();this.drag=v();this.moment=v();
+    this.engine=new Turbine();this.flow=new Flow();
+    this.main=v();this.moment=v();
     this.previous=v();
     this.jets=[];
     for(const side of [-1,1])for(const end of [-1,1]){
@@ -54,11 +56,12 @@ export class Flight{
     y=Math.max(y,this.ground(x,z)+8);
     while(this.obstacle(x,y,z,2))y+=5;
     this.body.reset(x,y,z,yaw);
+    this.engine.reset(this.body,MASS*G);
     Object.assign(this,{azimuth:yaw,speed:0,airspeed:0,target:0,bank:0,pitch:0,turn:0,boost:0,
       power:.08,thrust:0,heading:yaw,age:0,border:false,clearance:y-Math.max(this.ground(x,z),0),start:i,
       yawRate:0,pitchRate:0,bankRate:0,forwardG:0,sideG:0,load:1,braking:0,lift:1,
       slip:0,spool:0,stick:0,rollStick:0,accumulator:0,crash:null,cut:false});
-    this.main.setScalar(0);
+    this.flow.reset();this.main.setScalar(0);
     for(const j of this.jets)j.force.set(0,MASS*G/4,0);
   }
   advance(dt,input){
@@ -84,12 +87,23 @@ export class Flight{
     const mixLimit=Math.min(1,1760/(abs(roll)+abs(pitch)+1e-9));
     const reserve=(abs(roll)+abs(pitch))*mixLimit;
     const collective=clamp(up*.25,reserve,3880-reserve);
-    let total=0;
+    let total=0,requested=0;
     for(const j of this.jets){
       const {end,side:k,force,demand}=j;
       demand.set(sx*.25+end*yaw,collective+(k*roll+end*pitch)*mixLimit,brake*.25);
       demand.clampLength(0,4150);
-      force.lerp(demand,1-Math.exp(-dt*23));
+      requested+=demand.length();
+    }
+    const supply=Math.min(1,this.podSupply/Math.max(.001,requested));
+    // A low jet impinging on the surface recirculates some exhaust. Each
+    // nozzle sees a different gap when the bike banks or pitches.
+    const slope=Math.sin(this.bank)*Math.cos(this.pitch);
+    for(const j of this.jets){
+      const {arm,force,demand}=j;
+      const gap=Math.max(0,this.clearance+DROP-arm.x*slope-arm.z*Math.sin(this.pitch));
+      const loss=this.clearance>10?0:.061*Math.exp(-gap/1.82);
+      demand.multiplyScalar(supply*(1-loss));
+      force.lerp(demand,1-Math.exp(-dt*27));
       body.apply(force,j.arm);total+=force.length();
     }
     this.lift=total/(MASS*G);
@@ -147,48 +161,46 @@ export class Flight{
     this.slip=sideSpeed;
     const cruise=blend(2,31,horizontal);
     // Stabilize attitude with torque only. No terrain look-ahead or altitude hold.
-    const rollTarget=this.rollStick*mix(.27,1.22,cruise);
+    const bankLimit=Math.min(1.22,Math.atan2(horizontal*.63,G));
+    // Pulling through a tight arc leaves a little more of the finite
+    // thrust pointing up. The remaining bank still costs altitude.
+    const rollTarget=this.rollStick*mix(.24,bankLimit,cruise)*(1-.075*Math.max(0,this.stick));
     let pull=this.stick;
     if(this.y>1880)pull=Math.min(pull,clamp((2010-this.y)/110,-1,1));
     const pitchTarget=pull*mix(.255,.625,cruise)+clamp(this.forwardG*.016,-.034,.035);
     // Turn the nose into the arc traced by the thrust. A sideslip can persist
     // even after the pilot rolls level, especially when reversing a turn.
     const bankLoad=13*sb**4;
-    const coordinated=((G+bankLoad)*sb+sideSpeed*.83)/Math.max(horizontal,12);
+    const anticipated=(G+bankLoad)*sb;
+    const coordinated=(mix(anticipated,this.sideG*G,.61)+sideSpeed*1.21)/Math.max(horizontal,12);
     const turnTarget=mix(1.34*this.rollStick,coordinated,cruise);
     this.turn=turnTarget;
     const dp=clamp(39*(pitchTarget-this.pitch)-10.4*this.pitchRate,-8,8);
-    const dr=clamp(44*(rollTarget-this.bank)-10.6*this.bankRate,-13,13);
+    // Leave enough valve authority to arrest a roll on a full reversal
+    // even if the turbine is still spooling up from idle.
+    const rollRate=clamp((44/10.6)*(rollTarget-this.bank),-2.85,2.85);
+    const dr=clamp(10.6*(rollRate-this.bankRate),-13,13);
     const dy=clamp(7.1*(turnTarget-this.yawRate),-7,7);
     this.moment.set(dp*cb+dy*sb*cp,dp*sb-dy*cb*cp,-dr+dy*sp).multiply(INERTIA);
 
-    // Air-relative drag on the three principal axes, with a mild valley wind.
-    const gust=blend(.5,24,horizontal);
-    const wx=gust*(1.9*Math.sin(this.z*.007+this.age*.66)+.85*Math.sin(this.age*2.7+this.x*.023));
-    const wy=gust*(.68*Math.sin(this.z*.027-this.age*.93)+.27*Math.cos(this.x*.081+this.age*2.9));
-    const wz=gust*(1.1*Math.sin(this.x*.016+this.age*.79));
-    const air=this.air.copy(vel);
-    air.x-=wx;air.y-=wy;air.z-=wz;
-    air.applyQuaternion(b.inverse.copy(b.attitude).conjugate());
-    const speed=this.airspeed=air.length(),pressure=.56*Math.exp(-this.y/8650)*speed;
-    this.drag.set(-1.39*air.x,-1.66*air.y,-.64*air.z).multiplyScalar(pressure);
+    const flow=this.flow,engine=this.engine;
+    flow.sample(this);
+    const {local:air,speed,pressure}=flow;
+    this.airspeed=speed;
 
     // The throttle sets a trim thrust for level flight. The turbine can
     // spool up to reach the setting, but never cancels gravity along a dive.
     const desired=this.border?Math.min(52,this.target):mix(this.target,118,this.boost);
     const measured=mix(along,vel.length(),cruise);
     const error=desired-measured;
-    const trim=.56*Math.exp(-this.y/8650)*.64*desired*desired/MASS;
+    const trim=engine.trim(this.y,desired,MASS*G)/MASS;
     const braking=brake||gas<0||this.border||desired===0;
-    const chase=error>0?error*(gas>0||boost?1.68:.42):error*(braking?2.5:.09);
-    const accel=trim+clamp(chase,brake?-36:-21,22+this.boost*12);
-    const thrust=clamp(accel*MASS,0,7350+this.boost*5200);
-    this.spool=follow(this.spool,thrust,brake?10:thrust>this.spool?4.4:3.85,dt);
-    this.power=.065+.935*Math.sqrt(this.spool/12550);
-    this.thrust=this.spool/MASS;
+    const chase=error>0?error*(gas>0||boost?1.94:.52):error*(braking?2.5:.09);
+    const accel=trim+clamp(chase,brake?-36:-21,24+this.boost*13);
+    const thrust=clamp(accel*MASS,0,8230+this.boost*5500);
     const stopping=braking?Math.max(0,-accel*MASS):0;
     const dragBrake=Math.min(pressure*speed*2.45,stopping*.84);
-    if(speed>.01)this.drag.addScaledVector(air,-dragBrake/speed);
+    if(speed>.01)flow.drag.addScaledVector(air,-dragBrake/speed);
     const reverse=Math.min(9280,stopping-dragBrake);
     this.braking=follow(this.braking,clamp(stopping/9000),8,dt);
 
@@ -196,16 +208,25 @@ export class Flight{
     // lateral acceleration. Pitch changes both the main jet's vertical force
     // and the lift jets' longitudinal component. Limit cross-flow damping
     // to leave the pilot a real pull-out distance after a fast descent.
-    const damping=clamp(-normal*mix(1.03,.62,cruise),-10,14);
-    const collective=cut?0:clamp(G+bankLoad+damping+pull*mix(14,6,cruise),0,39);
-    const rudder=clamp(-sideSpeed*mix(1.9,.37,cruise),-5,5);
+    // Leave more of the pitch response to aerodynamic lift as speed builds.
+    const damping=clamp(-normal*mix(1.03,.44,cruise),-10,14);
+    const collective=cut?0:clamp(G+bankLoad+damping+pull*mix(14,pull>0?8:5.5,cruise),0,39);
+    const rudder=clamp(-sideSpeed*mix(brake?3.9:2.12,.37,cruise),-5,5);
     // Swivel the pods for a near-vertical takeoff while the main jet is idling.
     const swivel=(1-cruise)*collective*cb*Math.tan(this.pitch);
-    this.allocate(dt,MASS*rudder,MASS*collective,reverse-MASS*swivel,this.moment);
-    b.apply(this.drag);
+    const brakingForce=reverse-MASS*swivel;
+    const steering=Math.abs(this.moment.x)/LENGTH+Math.abs(this.moment.z)/TRACK;
+    const pods=Math.hypot(MASS*rudder,Math.max(MASS*collective,steering),brakingForce,this.moment.y/LENGTH);
+    engine.update(dt,this.y,thrust,pods,this.boost,brake);
+    this.spool=engine.rear;
+    this.power=.065+.935*Math.sqrt(this.spool/13730);
+    this.thrust=this.spool/MASS;
+    this.podSupply=engine.share*pods;
+    this.allocate(dt,MASS*rudder,MASS*collective,brakingForce,this.moment);
+    flow.apply(b,engine.core);
     b.torque.addScaledVector(omega,-(11+speed*.43));
     this.previous.copy(b.position);
-    b.integrate(dt,G);
+    b.integrate(dt,G,engine.momentum);
 
     this.contact();
     if(this.y>2080){this.y=2080;vel.y=Math.min(vel.y,0)}

@@ -117,7 +117,7 @@ export class Sound{
 
     // A slow compressor spool and a faster turbine leave an audible tail
     // on throttle release. The broadband pressure tracks thrust more closely.
-    const drive=clamp(.12+.73*power+.15*load);
+    const drive=clamp(.51*f.engine.rpm+.38*power+.11*load);
     this.n1=mix(drive,this.n1,Math.exp(-dt*(drive>this.n1?3.8:1.85)));
     this.n2=mix(.23+.77*drive,this.n2,Math.exp(-dt*6.3));
     const n1=this.n1,n2=this.n2;

@@ -237,3 +237,8 @@ body.editing :is(#vignette,#flash,#hud,#crash){display:none}
 }
 @media(max-width:390px){nav{gap:4px}nav button{width:33px}.logo{font-size:15px}#atelier #flyWorld svg{display:none}}
 #properties button{margin-top:14px;width:100%}
+#wind{display:flex;align-items:center;gap:4px;margin:15px 0;white-space:nowrap;font-size:14px}
+#wind span{margin-inline-end:auto}
+#wind button{padding:7px 12px;color:#d6e5f4;border-radius:8px;background:#ffffff0d}
+#wind button[aria-pressed=true]{background:#90efd225;color:#90efd2;box-shadow:inset 0 0 0 1px #90efd255}
+@media(max-height:810px){.keys{gap:9px;margin-top:16px}#panel p{margin:10px 0}}

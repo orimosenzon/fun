@@ -36,6 +36,42 @@ with sync_playwright() as p:
             page.evaluate('''([x,y,z,yaw])=>{Object.assign(astrabike.flight,{x,y,z,yaw,age:3,clearance:y-Math.max(0,astrabike.land.ground(x,z))})}''',[x,y,z,yaw])
             page.wait_for_timeout(250)
             shot(name)
+    if 'waves' in sys.argv:
+        from io import BytesIO
+        from PIL import Image,ImageChops,ImageStat
+        # Lock the viewpoint and exclude the aircraft, spray and HUD. A pair
+        # of frames measures the amount of motion reflected in the lake.
+        page.evaluate('''() => {
+            astrabike.reset(2);
+            Object.assign(astrabike.flight,{x:-66,y:3.4,z:-123,yaw:-.64,age:3,clearance:3.4,cut:true});
+        }''')
+        page.keyboard.press('h')
+        motion=[]
+        def sample_water():
+            rgb=page.screenshot(clip=dict(x=800,y=293,width=427,height=222))
+            return Image.open(BytesIO(rgb)).convert('L')
+        for scale,name in [(0,'calm'),(2.6,'windy'),(1,'breeze')]:
+            page.keyboard.press('Escape')
+            page.click(f'[data-wind="{scale}"]')
+            assert page.evaluate('''s=>astrabike.flight.flow.windScale===s &&
+                astrabike.land.u.windScale.value===s &&
+                document.querySelector('#wind [aria-pressed=true]').dataset.wind===String(s)''',scale)
+            page.click('#resume')
+            page.mouse.move(2,2)
+            page.wait_for_function('astrabike.land.u.wakeRect.value.z===0')
+            page.wait_for_timeout(400)
+            shot(name)
+            first=sample_water()
+            t=page.evaluate('astrabike.land.u.time.value')
+            page.wait_for_function(f'astrabike.land.u.time.value>{t+.34}')
+            motion.append(ImageStat.Stat(ImageChops.difference(first,sample_water())).mean[0])
+        print('Lake motion in calm, strong and light wind',motion,flush=True)
+        assert motion[1]>motion[0]*2 and motion[2]>motion[0]*1.5 and motion[2]>1
+        page.evaluate('void Object.assign(astrabike.flight,{pitch:-.31,yaw:-2.02})')
+        page.wait_for_timeout(800)
+        shot('glitter')
+        page.keyboard.press('h')
+        page.evaluate('astrabike.reset(0)')
     if 'controls' in sys.argv:
         for key,sign in [('ArrowDown',1),('ArrowUp',-1)]:
             page.evaluate('astrabike.reset(0)')

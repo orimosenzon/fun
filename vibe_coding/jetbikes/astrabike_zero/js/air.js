@@ -105,11 +105,12 @@ export function spray(scene) {
       void main(){gl_FragColor=vec4(.84,.97,1.,a*(1.-smoothstep(.0,.5,length(gl_PointCoord-.5))));}`});
   const mist=new T.Points(g,mat);mist.frustumCulled=false;mist.renderOrder=3;scene.add(mist);
   let prev=0,spawn=0;
-  return (time,f)=>{
+  return (time,f,thrust)=>{
     const dt=Math.min(.15,time-prev);prev=time;
-    if(f.age===0)particles.length=0;
-    let density=f.crash||f.cut?0:clamp(1-(f.y-1.75)/5);
-    spawn+=dt*density*515;
+    if(!f||f.age===0){particles.length=spawn=0;g.setDrawRange(0,0)}
+    if(!f)return;
+    const density=f.crash||f.cut?0:clamp(1-(f.y-1.75)/5);
+    spawn=Math.min(max,spawn+dt*density*Math.sqrt(thrust)*515);
     while(spawn>=1&&particles.length<max){
       const side=Math.random()>.5?1:-1,x=Math.cos(f.yaw)*side,z=Math.sin(f.yaw)*side,s=1+Math.random()*5;
       particles.push({x:f.x+x*.57,z:f.z+z*.57,y:.05,vx:x*s+f.vx*.18,vz:z*s+f.vz*.18,vy:Math.random()*4+.73,t:0});
