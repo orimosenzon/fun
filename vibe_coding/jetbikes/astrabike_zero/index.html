@@ -19,6 +19,7 @@
     </div>
     <canvas id="compass" width="800" height="116"></canvas>
     <nav>
+      <button id="build" title="עריכת העולם · B" aria-label="עריכת העולם"><svg viewBox="0 0 24 24"><path d="M3 21l1-5L17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20zM14 6l5 5M4 16l4 4"/></svg></button>
       <button id="audio" title="צליל · M" aria-label="צליל"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor" stroke-width="1.2"/><path id="waves" d="M15.6 8.4a5.1 5.1 0 0 1 0 7.2M18.5 5.4a9.2 9.2 0 0 1 0 13.2"/></svg></button>
       <button id="camera" title="החלפת מצלמה · C" aria-label="החלפת מצלמה"><svg viewBox="0 0 24 24"><path d="M4 7h3l1.6-2.5h6.8L17 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
       <button id="pause" title="השהיה ועזרה · Esc" aria-label="השהיה ועזרה"><svg viewBox="0 0 24 24"><path d="M8.5 6v12m7-12v12" stroke-width="4" stroke-linecap="butt"/></svg></button>
@@ -53,6 +54,49 @@
     <div role="status"><strong id="cause"></strong><span id="impactSpeed" dir="ltr"></span></div>
     <button id="again">טיסה חוזרת <kbd>R</kbd></button>
   </div>
+  <section id="atelier" hidden aria-label="עריכת העולם">
+    <div id="worktop">
+      <button id="flyWorld" title="חזרה לטיסה · B"><svg viewBox="0 0 24 24"><path d="m21 3-7 18-4-7-7-4zM10 14 21 3"/></svg>לטיסה</button>
+      <div class="strip">
+        <button id="undo" title="ביטול · Ctrl Z" aria-label="ביטול פעולה"><svg viewBox="0 0 24 24"><path d="m10 5-6 6 6 6M4 11h10q7 0 7 8"/></svg></button>
+        <button id="redo" title="ביצוע חוזר · Ctrl Y" aria-label="ביצוע חוזר"><svg viewBox="0 0 24 24"><path d="m14 5 6 6-6 6m6-6H10q-7 0-7 8"/></svg></button>
+      </div>
+      <div class="strip">
+        <button id="panWorld" title="הזזת המבט · גרירה עם רווח" aria-label="הזזת המבט"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/></svg></button>
+        <button id="orbitWorld" title="סיבוב המבט · גרירה בלחצן ימני" aria-label="סיבוב המבט"><svg viewBox="0 0 24 24"><path d="M5 6a9 9 0 1 1-2 9M5 2v5h5"/></svg></button>
+        <button id="overhead" title="מבט על מצפון" aria-label="מבט על"><svg viewBox="0 0 24 24"><path d="m12 3 8 17-8-5-8 5z"/></svg></button>
+      </div>
+    </div>
+    <aside id="dock">
+      <header><h1><span class="flag"></span>עורך העולמות</h1><button id="library">העולמות שלי</button></header>
+      <div id="projectRow"><input id="worldName" maxlength="50" placeholder="שם העולם" aria-label="שם העולם"><button id="saveWorld">שמירה</button></div>
+      <small id="saveState" role="status"></small>
+      <div id="categories"></div>
+      <div id="toolbox"></div>
+      <div id="toolInfo"></div>
+      <div id="properties"></div>
+      <div id="editExtras"><button data-tool="erase">מחיקת עצמים</button><button data-tool="spawn">נקודת המראה</button></div>
+    </aside>
+    <div id="survey">
+      <canvas id="worldMap" width="360" height="360" aria-label="מפת ניווט בעורך"></canvas>
+      <div class="strip"><button id="zoomIn" title="התקרבות" aria-label="התקרבות">+</button><button id="zoomOut" title="התרחקות" aria-label="התרחקות">−</button></div>
+    </div>
+    <div id="editorInfo"><span id="coords" dir="ltr"></span><span>גלגלת לקירוב · גרירה ימנית לסיבוב · רווח וגרירה להזזה</span></div>
+    <dialog id="worldLibrary">
+      <header><h2>העולמות שלי</h2><button id="hideLibrary" aria-label="סגירה">×</button></header>
+      <section id="shelf">
+        <div class="fileActions"><button id="saveCopy">שמירת עותק</button><button id="exportWorld">ייצוא קובץ</button><button id="importWorld">ייבוא קובץ</button></div>
+        <input type="file" id="fileWorld" accept=".json,.astrabike,application/json" hidden>
+        <h3>יצירת עולם חדש</h3>
+        <div id="templates"><button data-new="alps">עמק שווייצרי</button><button data-new="meadow">אחו פתוח</button><button data-new="islands">איים</button></div>
+        <h3>עולמות שמורים בדפדפן הזה</h3>
+        <div id="worldList"></div>
+        <small>לגיבוי ולהעברה לדפדפן אחר, ייצאו את העולם לקובץ.</small>
+      </section>
+      <div id="decision" hidden><p id="question"></p><div class="fileActions"><button id="keepChanges">שמירה והמשך</button><button id="acceptChange"></button><button id="cancelChange">ביטול</button></div></div>
+      <div id="fileError" role="alert"></div>
+    </dialog>
+  </section>
   <div id="overlay" hidden>
     <section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
       <header><h1 id="heading"></h1><button id="close" aria-label="חזרה לטיסה"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>
@@ -73,7 +117,7 @@
         </div>
         <p class="mobile">משכו את המוט למטה לטיפוס ודחפו למעלה להנמכה. הטו לצדדים כדי לפנות. לחצו על ‎+‎ להאצה ועל ‎−‎ להאטה. לחצו על הכוונת לשיגור טיל או החזיקו למעקב אחריו. החצים הכפולים למעלה מפעילים דחף נוסף ולמטה מנתקים עילוי.</p>
         <p>בפנייה חדה מאבדים גובה. משכו מוקדם כדי לצאת מצלילה. שחרור ניתוק העילוי מחזיר דחף בהדרגה. פגיעה במים או במכשול תסיים את הטיסה. בזמן מעקב אחר טיל הטיסה נמשכת. כפתור המצלמה יחזיר אתכם לרוכב.</p>
-        <div class="options"><button id="chart">מפת העמק</button><button id="quality"></button><button id="restart">התחלה מחדש</button></div>
+        <div class="options"><button id="chart">מפת העמק</button><button id="editWorld">עריכה · B</button><button id="quality"></button><button id="restart">התחלה מחדש</button></div>
       </div>
       <div id="guide" hidden>
         <p id="progress"></p>

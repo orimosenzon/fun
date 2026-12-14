@@ -151,7 +151,7 @@ export class Sound{
     for(const fall of this.falls){
       const source=relative(f,yaw,fall.x,clamp(f.y,7,fall.h),fall.z,138);
       nearest=Math.max(nearest,source.level);
-      const level=source.level*(.86+.14*source.facing);
+      const level=f.land.custom?0:source.level*(.86+.14*source.facing);
       fall.roar(t,355*source.shift,.59*level,source.pan*.89);
       fall.foam(t,(1500+1300*level)*source.shift,.244*level,source.pan);
     }

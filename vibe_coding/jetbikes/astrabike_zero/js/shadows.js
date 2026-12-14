@@ -25,11 +25,12 @@ export function sunlight(renderer,scene,land){
   const light=new T.OrthographicCamera(-620,620,620,-620,10,4000);
   light.layers.set(1);
   const center=new T.Vector3(0,-2000,0),axis=new T.Vector3(-.81,.96,.39).normalize();
-  const {u}=land;
+  const {u}=land;let version=0;
   u.lightMatrix={value:new T.Matrix4()};u.lightDepth={value:null};u.shadowStrength={value:0};
   return (cam,enabled)=>{
     if(!enabled){u.shadowStrength.value=0;return}
-    if(center.distanceTo(cam.position)>125){
+    if(version!==land.version||center.distanceTo(cam.position)>125){
+      version=land.version;
       center.copy(cam.position);
       light.position.copy(center).addScaledVector(axis,2100);
       light.lookAt(center);light.updateMatrixWorld();

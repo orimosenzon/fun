@@ -29,14 +29,14 @@ export function populate(scene,{u,ground,village}){
   }
   const stone=0xeadaba,wood=0x673418,slate=0x444452;
   village.eaves=new Map();village.boats=[];
-  for(const [x,z,r,style,angle] of village.plots) {
+  for(const [x,z,r,style,angle,roof,kind] of village.plots) {
     place(x,ground(x,z)-.18,z,angle);
-    const chapel=style!==0, W=r*.63,D=r*.73,H=chapel?10:rand()<.6?6.3:8.8,rise=W*(chapel?1.1:.54);
+    const chapel=style!==0, W=r*.63,D=r*.73,H=chapel?10:kind==='cabin'?5.7:rand()<.6?6.3:8.8,rise=W*(chapel?1.1:.54);
     village.eaves.set(x+','+z,H);
     const wall=pick([0xf7e6ca,0xffedcc,0xf6ecdf,0xf0d498]), top=chapel?wall:pick([0x874524,0x6a351d,0xa5572a,0x633a24,wall]);
-    const tile=chapel?slate:pick([0x994627,0xac5036,0x8d4129,0x703d2d,0x685149,0xad5331,0x5a4035]);
-    box(0,-1.5,0,2*W,9,2*D,wall);
-    box(0,(H+3)/2,0,2*W,H-3,2*D,top);
+    const tile=[null,0xa53b29,0x384553,0x764121,0xf6f9ff][roof]??(chapel?slate:pick([0x994627,0xac5036,0x8d4129,0x703d2d,0x685149,0xad5331,0x5a4035]));
+    box(0,-1.5,0,2*W,9,2*D,kind==='cabin'?wood:wall);
+    box(0,(H+3)/2,0,2*W,H-3,2*D,kind==='cabin'?wood:top);
     box(0,H-.14,0,2*W+.36,.3,D*2+.3,wood);
     for(const i of [-1,1]){
       face(top,[-W*i,H,D*i],[W*i,H,D*i],[0,H+rise,D*i]);
@@ -109,6 +109,7 @@ export function populate(scene,{u,ground,village}){
       }
     }
   }
+  if(!village.custom){
   // Six sandstone arches over the gorge
   const level=46,bridge=662;
   place(-120,level,bridge);
@@ -134,11 +135,13 @@ export function populate(scene,{u,ground,village}){
   }
   // Small sailing boats on both lakes
   for(const [x,z] of [[-114,-370],[246,-692],[42,-1074],[-86,-779],[-210,-232],[141,1742],[-36,1593],[51,148],[155,-380]]){
-    const a=rand()*1.6;place(x,.58,z,a);village.boats.push([x,z,a]);
+    const a=rand()*1.6;if(ground(x,z)>0)continue;place(x,.58,z,a);village.boats.push([x,z,a]);
     box(0,0,0,2.64,1.29,8,0xfff6e6);box(0,1.2,0,2.1,1.17,3.2,wood);
     box(0,7,0,.15,14,.15,slate);
     face(0xffffff,[0,2,4.6],[0,2,0],[0,14,0]);face(0xece8d0,[0,2,-.34],[0,2,-4.2],[0,12,-.34]);
   }
+  }
+  if(!pos.length)return;
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('shade',new T.Float32BufferAttribute(colors,3));

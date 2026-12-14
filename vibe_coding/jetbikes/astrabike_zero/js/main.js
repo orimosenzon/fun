@@ -1,7 +1,8 @@
+import {workshop} from './editor.js';
 import {sunlight} from './shadows.js';
 import {airborne,spray} from './air.js';
 import * as T from '../lib/three.module.min.js';
-import {loadLand,landscape,lake,clamp} from './land.js';
+import {loadLand,landscape,lake,clamp,disposeGroup} from './land.js';
 import {populate,falls} from './villages.js';
 import {motorcycle} from './bike.js';
 import {effects} from './effects.js';
@@ -17,19 +18,29 @@ async function launch(){
   const scene=new T.Scene(),land=await loadLand();
   let quality=software?1:0,ratio=1,slowFrames=0,frames=0,reflectionDirty=true;
   function resize(){
-    reflectionDirty=true;cam.aspect=innerWidth/innerHeight;
+    const w=$('view').clientWidth,h=$('view').clientHeight;
+    reflectionDirty=true;cam.aspect=w/h;
     const native=Math.min(1.6,devicePixelRatio);
     const budget=(quality===1?(software&&frames>0?380000:1060000):quality===2?4600000:2400000);
-    ratio=Math.min(native,Math.sqrt(budget/(innerWidth*innerHeight)));
-    renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight,false);
+    ratio=Math.min(native,Math.sqrt(budget/(w*h)));
+    renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);
   }
   resize();
   const light=sunlight(renderer,scene,land);
   const terrain=landscape(scene,land,software),reflect=lake(renderer,scene,land,software);
-  populate(scene,land);falls(scene,land);
+  const towns=new T.Group(),cascades=new T.Group();
+  scene.add(towns,cascades);populate(towns,land);falls(cascades,land);
   const animateAir=airborne(scene,land),wake=spray(scene);
   const moto=motorcycle(),f=new Flight(land),sound=new Sound(),hud=instruments(f,sound);
   const fx=effects(scene,land,f,sound);
+  const editor=workshop(scene,land,f,()=>{
+    disposeGroup(towns);populate(towns,land);terrain.replant();
+    cascades.visible=!land.custom;
+    reflectionDirty=true;
+  },()=>{
+    f.rebuild();resize();reset(-1);
+    document.querySelector('.location [dir]').textContent=land.title.slice(0,22);
+  });
   let crashTime=0,fireTap=false,padRestart=false,padTrack=false,touchFire=0;
   const crashFrom=new T.Vector3(),crashAim=new T.Vector3();
   const shadow=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
@@ -83,6 +94,13 @@ async function launch(){
     if(mode==='guide')hud.guide(reset);
     showQuality();$('resume').focus();
   }
+  function edit(){
+    if(editor.active)return;
+    if(paused)showMenu(null);
+    resetInput();fx.clear();sound.mute(true);shadow.visible=false;
+    editor.open();resize();
+  }
+  $('build').onclick=$('editWorld').onclick=edit;
   $('pause').onclick=()=>showMenu('help');
   $('map').onclick=$('chart').onclick=()=>showMenu('guide');
   $('overlay').onclick=e=>{if(e.target===$('overlay'))showMenu(null)};
@@ -92,7 +110,8 @@ async function launch(){
   $('again').onclick=()=>reset();
   const drive=['KeyX','KeyF','KeyA','KeyD','KeyS','KeyW','KeyE','KeyQ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'];
   window.addEventListener('keydown',e=>{
-    if(e.metaKey||e.ctrlKey||e.altKey)return;
+    if(editor.active||e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(e.code==='KeyB'&&!e.repeat){edit();return}
     const key=e.code;
     if(key==='Escape'||key==='KeyP'){if(!e.repeat)showMenu(paused?null:'help');return}
     if(key==='Tab'&&!e.shiftKey&&!e.repeat){e.preventDefault();showMenu(paused?null:'guide');return}
@@ -116,7 +135,7 @@ async function launch(){
     }
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));
-  window.addEventListener('blur',()=>{resetInput();if(!ready&&!paused)showMenu('help')});
+  window.addEventListener('blur',()=>{if(editor.active)return;resetInput();if(!ready&&!paused)showMenu('help')});
   window.addEventListener('resize',resize);
   const stick=$('stick');
   function move(e){
@@ -133,18 +152,18 @@ async function launch(){
     b.onlostpointercapture=()=>{if(b.dataset.key==='KeyF')touchFire=0;keys.delete(b.dataset.key);b.classList.remove('pressed')};
   });
   $('view').onpointerdown=e=>{
-    if(f.crash||fx.tracking||e.button!==0)return;
+    if(editor.active||f.crash||fx.tracking||e.button!==0)return;
     if(!ready)start();
     $('view').setPointerCapture(e.pointerId);looking=[e.clientX,e.clientY,rotation,vertical];
   };
   $('view').onpointermove=e=>{
-    if(looking){
+    if(!editor.active&&looking){
       rotation=looking[2]+(e.clientX-looking[0])*.006;
       vertical=clamp(looking[3]+(e.clientY-looking[1])*.005,-.73,1.13);
     }
   };
   $('view').onpointerup=e=>{
-    if(!looking||f.crash||fx.tracking||e.pointerType!=='mouse')return;
+    if(editor.active||!looking||f.crash||fx.tracking||e.pointerType!=='mouse')return;
     if(Math.hypot(e.clientX-looking[0],e.clientY-looking[1])<5){
       start();fx.fire(cam,2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight);
     }
@@ -277,7 +296,18 @@ async function launch(){
   }
   function loop(stamp){
     const gap=Math.max((stamp-prev)/1000,0);prev=stamp;
-    if(!paused){
+    if(editor.active){
+      const dt=Math.min(.1,gap);now+=dt;
+      if(finished()){
+        editor.frame(dt);
+        const eye=editor.camera;
+        land.u.time.value=now;land.u.jetPos.value.z=2000;
+        terrain(eye);light(eye,quality!==1);animateAir(now);
+        editor.marks.visible=false;reflect(eye);editor.marks.visible=true;
+        renderer.autoClear=true;renderer.render(scene,eye);frames++;
+        if(software){fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()}
+      }
+    }else if(!paused){
       const dt=Math.min(gap,.12);
       now+=dt;
       const input=readInput();
@@ -307,7 +337,7 @@ async function launch(){
   }
   paint(0);
   $('loading').hidden=true;
-  window.astrabike={flight:f,fx,land,reset,renderer,sound,get mode(){return paused?'paused':ready?'hover':f.crash?'crash':'flight'},software,get frames(){return frames}};
+  window.astrabike={flight:f,fx,land,reset,renderer,sound,editor,get mode(){return editor.active?'editor':paused?'paused':ready?'hover':f.crash?'crash':'flight'},software,get frames(){return frames}};
   requestAnimationFrame(loop);
 }
 launch().catch(err=>{

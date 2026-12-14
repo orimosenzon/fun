@@ -23,7 +23,7 @@ export function scenery({ground,trees,village}){
   }
   for(const [x,z,a] of village.boats||[])add(x,z,6,{type:'boat',x,z,y:0,c:Math.cos(a),s:Math.sin(a)});
   return function obstacle(x,y,z,r=0){
-    if(Math.abs(z-662)<4.1+r && x>=-128-r && x<=37.5+r && y<=48.35+r){
+    if(!village.custom&&Math.abs(z-662)<4.1+r && x>=-128-r && x<=37.5+r && y<=48.35+r){
       const u=x+120;
       if(y>=44.8-r || u>138&&y>36-r)return 'bridge';
       if(u>=-1.8-r && u<=139.85+r){

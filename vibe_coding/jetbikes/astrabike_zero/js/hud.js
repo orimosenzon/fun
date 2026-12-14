@@ -42,8 +42,8 @@ export function instruments(f,sound){
     const w=canvas.width,h=canvas.height,scale=big?.132:.244;
     const X=x=>w/2+(x-(big?0:f.x))*scale,Y=z=>h/2+(z-(big?0:f.z))*scale;
     c.fillStyle='#264640';c.fillRect(0,0,w,h);
-    if(!chart.naturalWidth)return;
-    c.drawImage(chart,X(-3072),Y(-3072),scale*6144,scale*6144);
+    if(!f.land.chart&&!chart.naturalWidth)return;
+    c.drawImage(f.land.chart||chart,X(-3072),Y(-3072),scale*6144,scale*6144);
     if(!big){
       const g=c.createRadialGradient(210,210,0,210,210,209);
       g.addColorStop(0,'#00112900');g.addColorStop(.66,'#061a292b');g.addColorStop(1,'#071d32a5');c.fillStyle=g;c.fillRect(0,0,w,h);
@@ -54,7 +54,7 @@ export function instruments(f,sound){
       }
       c.font='bold 33px Rubik';c.textAlign='center';c.fillText('N',0,-155);c.restore();
     }
-    locations.forEach(({x,z},k)=>{
+    if(!f.land.custom)locations.forEach(({x,z},k)=>{
       const a=X(x),b=Y(z),r=big?17:9;
       if(!big&&Math.hypot(a-w/2,b-h/2)>177)return;
       circle(c,a,b,r+3,'#0b3345c0');
@@ -69,6 +69,16 @@ export function instruments(f,sound){
     drawMap(true);
     $('progress').textContent='ביקרת ב־'+found.size+' מתוך '+locations.length+' נקודות נוף';
     $('locations').replaceChildren();
+    if(f.land.takeoff){
+      const b=document.createElement('button');b.textContent='נקודת ההמראה שלי';
+      b.onclick=()=>launch(-1);$('locations').appendChild(b);
+    }
+    if(f.land.custom){
+      $('progress').textContent=f.land.title;
+      $('mapBody').nextElementSibling.textContent='בחרו בנקודת ההמראה כדי לחזור אליה.';
+      return;
+    }
+    $('mapBody').nextElementSibling.textContent='טיסה ליד נקודת נוף תסמן אותה במפה.';
     locations.forEach(({title},i)=>{
       const b=document.createElement('button'),n=document.createElement('b');
       n.textContent=i+1;if(found.has(i))n.classList.add('visited');
@@ -86,9 +96,9 @@ export function instruments(f,sound){
     $('gauge').firstElementChild.style.width=clamp(f.power*100,4,100)+'%';
     $('hints').style.opacity=f.age>6||f.speed>34?'0':'1';
     $('gauge').firstElementChild.style.background=f.boost>.25?'#88efff':'white';
-    const code=[f.x|0,f.z|0,(f.yaw*500)|0,chart.naturalWidth,found.size].join();
+    const code=[f.x|0,f.z|0,(f.yaw*500)|0,chart.naturalWidth,found.size,f.land.version].join();
     if(code!==prev){compass(f.yaw);drawMap(false);prev=code}
-    if(f.age>0&&!f.crash){
+    if(f.age>0&&!f.crash&&!f.land.custom){
       locations.forEach(({x,z,title},i)=>{
         if(!found.has(i)&&Math.hypot(x-f.x,z-f.z)<117&&f.clearance<240){
           found.add(i);sound.bell();

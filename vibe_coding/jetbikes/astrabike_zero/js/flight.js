@@ -25,7 +25,7 @@ const abs=Math.abs;
 
 export class Flight{
   constructor(land){
-    this.ground=land.ground;this.obstacle=scenery(land);
+    this.land=land;this.ground=land.ground;this.obstacle=scenery(land);
     this.body=new Body(MASS,INERTIA);
     this.euler=new Euler(0,0,0,'YXZ');
     this.main=v();this.air=v();this.drag=v();this.moment=v();
@@ -36,6 +36,7 @@ export class Flight{
     }
     this.reset(0);
   }
+  rebuild(){this.obstacle=scenery(this.land)}
   get x(){return this.body.position.x} set x(a){this.body.position.x=a}
   get y(){return this.body.position.y} set y(a){this.body.position.y=a}
   get z(){return this.body.position.z} set z(a){this.body.position.z=a}
@@ -48,7 +49,10 @@ export class Flight{
     this.body.attitude.setFromEuler(this.euler.set(this.pitch,-a,-this.bank,'YXZ'));
   }
   reset(i){
-    const [x,y,z,yaw]=locations[i].spawn;
+    let [x,y,z,yaw]=i===-1?this.land.takeoff:locations[i].spawn;
+    // Give the player a clear start even if they built over a launch point.
+    y=Math.max(y,this.ground(x,z)+8);
+    while(this.obstacle(x,y,z,2))y+=5;
     this.body.reset(x,y,z,yaw);
     Object.assign(this,{azimuth:yaw,speed:0,airspeed:0,target:0,bank:0,pitch:0,turn:0,boost:0,
       power:.08,thrust:0,heading:yaw,age:0,border:false,clearance:y-Math.max(this.ground(x,z),0),start:i,
@@ -123,7 +127,7 @@ export class Flight{
     this.age+=dt;this.cut=cut;
     const b=this.body,omega=b.omega,vel=b.velocity;
     const edge=bounds(this.x,this.z);
-    if(edge>.864)this.border=true;
+    if(edge>(this.land.takeoff ? .965 : .864))this.border=true;
     if(edge<.787)this.border=false;
     if(this.border)steer=clamp(angle(Math.atan2(-this.x,this.z)-this.yaw)*1.84,-1,1);
     this.target=brake?0:clamp(this.target+(gas<0?26:23)*gas*dt,0,73);
