@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#0f2132">
+  <title>ASTRABIKE ZERO • טיסה באלפים</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23ef2337'/%3E%3Cpath d='M8 20h24M20 8v24' stroke='white' stroke-width='7'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="view" aria-label="עמק אלפיני תלת־ממדי"></canvas>
+  <div id="vignette"></div>
+  <div id="flash"></div>
+  <main id="hud" dir="ltr">
+    <div id="identity">
+      <div class="logo"><svg viewBox="0 0 58 38" aria-hidden="true"><path d="M0 36 31 1h9L10 36zM19 36 41 10l11 26H40l-3-9-7 9z" fill="white"/><path d="M45 1h10L46 11z" fill="#ff3341"/></svg><b>ASTRABIKE</b><i>ZERO</i></div>
+      <div class="location"><span class="flag"></span>SWISS ALPS <span class="sep"></span><span dir="rtl">טיסה חופשית</span></div>
+    </div>
+    <canvas id="compass" width="800" height="116"></canvas>
+    <nav>
+      <button id="audio" title="צליל · M" aria-label="צליל"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor" stroke-width="1.2"/><path id="waves" d="M15.6 8.4a5.1 5.1 0 0 1 0 7.2M18.5 5.4a9.2 9.2 0 0 1 0 13.2"/></svg></button>
+      <button id="camera" title="החלפת מצלמה · C" aria-label="החלפת מצלמה"><svg viewBox="0 0 24 24"><path d="M4 7h3l1.6-2.5h6.8L17 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+      <button id="pause" title="השהיה ועזרה · Esc" aria-label="השהיה ועזרה"><svg viewBox="0 0 24 24"><path d="M8.5 6v12m7-12v12" stroke-width="4" stroke-linecap="butt"/></svg></button>
+    </nav>
+    <div id="tracking" dir="rtl">מצלמת טיל</div>
+    <section id="instruments">
+      <div class="reading"><strong id="speed">0</strong><span>KM/H</span></div>
+      <div class="reading"><svg viewBox="0 0 28 23"><path d="m1 20 9-16 6 10 4-7 7 13ZM7 10l3 2 3-2"/></svg><strong id="height">0</strong><span>M</span></div>
+      <div id="forces" hidden><span id="gLoad"></span><span id="vario"></span><span id="drop" dir="rtl" hidden>עילוי מנותק</span></div>
+      <div id="gauge"><div></div></div>
+    </section>
+    <svg id="sight" viewBox="0 0 36 36" hidden><path d="M2 18h7m18 0h7M18 2v7m0 18v7"/><circle cx="18" cy="18" r="1.4" fill="white"/></svg>
+    <section id="hints" dir="rtl">
+      <span><kbd>W</kbd><kbd>S</kbd>מהירות</span>
+      <span><kbd>A</kbd><kbd>D</kbd>פנייה</span>
+      <span><kbd>↓</kbd>טיפוס <kbd>↑</kbd>הנמכה</span>
+      <span><kbd>SPACE</kbd>דחף</span>
+      <span><kbd>X</kbd>ניתוק עילוי</span>
+      <span><kbd>F</kbd>טיל</span>
+    </section>
+    <button id="map" title="מפת העמק · Tab" aria-label="מפת העמק"><canvas width="420" height="420"></canvas></button>
+    <div id="message" dir="rtl" role="status"></div>
+    <div id="touch">
+      <div id="stick"><b></b></div>
+      <div id="power"><button data-key="KeyW" aria-label="האצה">+</button><button data-key="KeyS" aria-label="בלימה">−</button></div>
+      <button id="fire" data-key="KeyF" aria-label="שיגור טיל"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button>
+      <button id="cut" data-key="KeyX" aria-label="ניתוק עילוי"><svg viewBox="0 0 24 24"><path d="m5 6 7 7 7-7m-14 6 7 7 7-7" stroke-width="3"/></svg></button>
+      <button id="burn" data-key="Space" aria-label="דחף"><svg viewBox="0 0 24 24"><path d="m5 17 7-7 7 7m-14-6 7-7 7 7" stroke-width="3"/></svg></button>
+    </div>
+  </main>
+  <div id="crash" hidden>
+    <div role="status"><strong id="cause"></strong><span id="impactSpeed" dir="ltr"></span></div>
+    <button id="again">טיסה חוזרת <kbd>R</kbd></button>
+  </div>
+  <div id="overlay" hidden>
+    <section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
+      <header><h1 id="heading"></h1><button id="close" aria-label="חזרה לטיסה"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>
+      <div id="help">
+        <div class="keys">
+          <span>האצה ובלימה</span><b>W / S</b>
+          <span>פנייה</span><b>A / D</b>
+          <span>הרמת האף וטיפוס</span><b>↓</b>
+          <span>הורדת האף והנמכה</span><b>↑</b>
+          <span>דחף נוסף</span><b>Space</b>
+          <span>ניתוק עילוי בהחזקה</span><b>X</b>
+          <span>שיגור טיל</span><b>F · לחיצה בעכבר</b>
+          <span>מצלמת טיל וחזרה לרוכב</span><b>V</b>
+          <span>עצירה לריחוף</span><b>Shift</b>
+          <span>מצלמה ומבט חופשי</span><b>C · גרירה</b>
+          <span>הסתרת מחוונים</span><b>H</b>
+          <span>חזרה לנקודת היציאה</span><b>R</b>
+        </div>
+        <p class="mobile">משכו את המוט למטה לטיפוס ודחפו למעלה להנמכה. הטו לצדדים כדי לפנות. לחצו על ‎+‎ להאצה ועל ‎−‎ להאטה. לחצו על הכוונת לשיגור טיל או החזיקו למעקב אחריו. החצים הכפולים למעלה מפעילים דחף נוסף ולמטה מנתקים עילוי.</p>
+        <p>בפנייה חדה מאבדים גובה. משכו מוקדם כדי לצאת מצלילה. שחרור ניתוק העילוי מחזיר דחף בהדרגה. פגיעה במים או במכשול תסיים את הטיסה. בזמן מעקב אחר טיל הטיסה נמשכת. כפתור המצלמה יחזיר אתכם לרוכב.</p>
+        <div class="options"><button id="chart">מפת העמק</button><button id="quality"></button><button id="restart">התחלה מחדש</button></div>
+      </div>
+      <div id="guide" hidden>
+        <p id="progress"></p>
+        <div id="mapBody"><canvas id="bigMap" width="570" height="668"></canvas><div id="locations"></div></div>
+        <p>בחירת מקום תעביר אותך לנקודת המראה סמוכה. טיסה בקרבתו תסמן אותו במפה.</p>
+      </div>
+      <button id="resume">חזרה לטיסה</button>
+    </section>
+  </div>
+  <div id="loading"><div class="logo"><b>ASTRABIKE</b><i>ZERO</i></div><div id="loadText">טוען את העמק…</div></div>
+  <script>
+    if(location.protocol==='file:' && /index[.]html$/.test(location.pathname)){
+      document.getElementById('loadText').innerHTML='למשחק ללא שרת פתחו את <a style="color:white" href="standalone.html">הגרסה העצמאית</a>';
+    }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
