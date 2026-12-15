@@ -18,6 +18,9 @@ class WalkLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate
     let identifier = "WalkLocationPlugin"
     let jsName = "BackgroundGeolocation"
     let pluginMethods: [CAPPluginMethod] = [
+        // Every plugin has these two, but the page sees them only if listed.
+        CAPPluginMethod(name: "checkPermissions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "addWatcher", returnType: CAPPluginReturnCallback),
         CAPPluginMethod(name: "removeWatcher", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
