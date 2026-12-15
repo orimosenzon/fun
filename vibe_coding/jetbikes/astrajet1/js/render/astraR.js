@@ -197,12 +197,15 @@ function engine(parent,x,y,z,main,cold=false){
     vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`uniform float pulse,blue,throttle;varying vec2 v;
       void main(){
-        float f=1.-v.y;
+        // MSAA can extrapolate UVs past the rim. A negative base in pow
+        // makes the HDR flame and its bloom invalid at those pixels.
+        float fade=clamp(v.y,0.,1.);
+        float f=1.-fade;
         float spark=.69+.21*sin(71.*v.x-4.*pulse)+.1*cos(313.*v.x+f*11.+pulse*3.);
         float wave=.88+.12*sin(43.*f-11.*pulse+sin(5.*pulse));
         vec3 col=mix(vec3(1.,.36,.07),vec3(.21,.63,1.),blue);
-        col=mix(col,vec3(1.,.9,.63),.7*pow(1.-f,4.));
-        gl_FragColor=vec4(col,throttle*pow(1.-f,1.47)*spark*wave);
+        col=mix(col,vec3(1.,.9,.63),.7*pow(fade,4.));
+        gl_FragColor=vec4(col,throttle*pow(fade,1.47)*spark*wave);
       }`,depthWrite:false,transparent:true,side:T.DoubleSide,blending:T.AdditiveBlending});
   for(const s of [1,.63]){
     const geo=new T.CylinderGeometry(r*.719*s,r*.13,1,32,1,true);

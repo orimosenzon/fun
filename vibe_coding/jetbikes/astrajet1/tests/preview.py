@@ -18,6 +18,7 @@ with sync_playwright() as p:
     page.on('pageerror',error)
     page.on('console',lambda m:error(m.text) if m.type=='error' else None)
     params='?event=glacier&demo&seed=7' if 'course' in sys.argv else ''
+    if 'plumes' in sys.argv:params='?event=lake&demo&seed=7&q=high&fixed'
     if 'offline' in sys.argv:
         page.context.set_offline(True)
         page.goto(Path('standalone.html').resolve().as_uri()+params)
@@ -34,6 +35,30 @@ with sync_playwright() as p:
     wait("!!window.astrajet1||document.getElementById('err').textContent.length>1",timeout=50000)
     shot('launch' if params else 'start')
     assert not errors, errors[:2]
+    if 'plumes' in sys.argv:
+        wait("game.ev.id==='lake' && game.bike.airspeed>35",timeout=60000)
+        for bike in ['astra','zero','fohn']:
+            if bike!='astra':
+                click('#fleet');click('#nextBike');click('#bikeOK')
+            wait({'astra':'astrajet1.astra.visible','zero':'astrajet1.zero.visible',
+                  'fohn':'!astrajet1.astra.visible && !astrajet1.zero.visible'}[bike])
+            # Inspect the half-float scene before bloom turns invalid plume pixels into white halos.
+            bad=ev('''async()=>{
+                const {renderer,post:{main}}=dbg, w=main.width>>2,h=main.height>>1;
+                if(!main.samples)throw Error("Expected multisampling");
+                const pixels=new Uint16Array(w*h*4);
+                let bad=0;
+                for(let frame=0;frame<8;frame++){
+                    await new Promise(requestAnimationFrame);
+                    renderer.readRenderTargetPixels(main,(main.width-w)>>1,0,w,h,pixels);
+                    if(!pixels.some(x=>x))throw Error("Empty HDR readback");
+                    // An all-ones exponent in binary16 means infinity or NaN.
+                    for(let i=0;i<pixels.length;i++)if((pixels[i]&0x7c00)===0x7c00)bad++;
+                }
+                return bad;
+            }''')
+            shot('lake-'+bike)
+            assert not bad,(bike,bad)
     if 'live' in sys.argv:
         assert ev('document.getElementById("hangar").open')
         shot('stage')

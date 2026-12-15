@@ -98,7 +98,8 @@ function nozzle(parent,x,y,z,size,main=false){
      void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`uniform float power,time;varying vec2 st;
      void main(){
-      float d=st.y;
+      // MSAA can interpolate beyond the tip. Keep the base of pow nonnegative.
+      float d=clamp(st.y,0.,1.);
       float shock=pow(.5+.5*cos(24.*d+sin(time*31.+st.x*12.)*.4),6.);
       float streak=.65+.19*sin(st.x*131.+time*12.+d*7.)+.14*sin(st.x*65.-time*26.-d*9.);
       vec3 c=mix(vec3(.06,.36,1.),vec3(.56,.95,1.),shock*.49+power*.3);
