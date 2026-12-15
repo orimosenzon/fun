@@ -2238,15 +2238,21 @@ async function friendsPage() {
     }, 250);
   });
 
-  // Someone with nobody here yet is told how to start, and how to bring their own people in.
+  // Bringing one's own people in: the link to the network, for everyone, and for the admin also
+  // the personal letter. Until 15/12/2026 only a newcomer without friends saw it, and Ori could
+  // not find on the phone how to invite anyone.
   const share = el('button', { className: 'ghost small', type: 'button' }, navigator.share ? 'שליחת הקישור לרשת' : 'העתקת הקישור לרשת');
   share.addEventListener('click', () => shareLink(location.origin, share));
+  const invite = openSignup ? el('div', { className: 'row invite-row' },
+    el('span', {}, 'מי שעוד לא כאן מצטרף בעצמו בקישור:'), share,
+    me.admin ? link('/admin', 'הזמנה אישית במייל') : null) : null;
+  // Someone with nobody here yet is also told how to start.
   const newcomer = friends.length || incoming.length || outgoing.length ? null : el('div', { className: 'newcomer' },
-    el('p', { className: 'flush' }, 'ככה מתחילים: מחפשים כאן לפי שם מישהו שכבר ברשת ושולחים בקשת חברות. הפיד שלך יתמלא ממה שהחברים כותבים.'),
-    openSignup ? el('div', { className: 'row' }, el('span', {}, 'מי שעוד לא כאן יכול להצטרף בעצמו:'), share) : null);
+    el('p', { className: 'flush' }, 'ככה מתחילים: מחפשים כאן לפי שם מישהו שכבר ברשת ושולחים בקשת חברות. הפיד שלך יתמלא ממה שהחברים כותבים.'));
   const card = el('section', { className: 'card people' },
     el('div', { className: 'group-title' }, el('h1', {}, 'חברים'), link('/groups', labelled('group', 'קבוצות'))),
     newcomer,
+    invite,
     el('label', { className: 'search' }, icon('search'), search),
     results);
   if (incoming.length) {

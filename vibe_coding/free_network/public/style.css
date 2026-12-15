@@ -3037,3 +3037,7 @@ html.page-full main { z-index: 100; }
 .link-host { color: var(--quiet); font-size: 12.5px; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg .link-card { margin: 6px 0 2px; max-width: 100%; }
 .msg .link-picture { width: 84px; min-height: 72px; }
+
+/* הזמנה לרשת בדף החברים: שורה אחת, נשברת יפה בטלפון */
+.invite-row { flex-wrap: wrap; gap: 8px 12px; margin: 4px 0 10px; color: var(--muted); font-size: 14.5px; }
+.invite-row a { color: var(--brand); }
