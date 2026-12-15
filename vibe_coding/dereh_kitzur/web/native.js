@@ -1,7 +1,7 @@
-/* Native - what changes when this page runs inside the Android app.
+/* Native - what changes when this page runs inside the phone app, Android or iPhone.
  *
- * The app (android_app/, Capacitor) is a window onto this very site, loaded
- * live from GitHub Pages, so a fix here reaches it without a new install.
+ * The app (android_app/, Capacitor; the iPhone's side is android_app/ios/) is a
+ * window onto this very site, loaded live from GitHub Pages, so a fix here reaches it without a new install.
  * What the app adds is reached through window.Capacitor, which only exists
  * inside it; in a browser every function here is a no-op and `isApp` is false.
  *
@@ -10,7 +10,8 @@
  *              on with the screen off and the phone in a pocket. A web page
  *              cannot do that: a locked screen stops it hearing the GPS.
  *   back       Android's back button closes what is open, the way Escape does
- *              on a desktop, and only leaves the app from the bare map.
+ *              on a desktop, and only leaves the app from the bare map. An iPhone
+ *              has no such button and never sends the event.
  */
 'use strict';
 
@@ -18,6 +19,7 @@ const Native = (() => {
 
   const cap = window.Capacitor;
   const isApp = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  const isIOS = isApp && cap.getPlatform() === 'ios';
   const plugin = (name) => (isApp && cap.Plugins && cap.Plugins[name]) || null;
 
   /* ---------- the walk log, app side ----------
@@ -170,5 +172,5 @@ const Native = (() => {
 
   wire();
 
-  return { isApp, watchWalk, openSettings, log, readLog, clearLog, shareLog, hasFileLog };
+  return { isApp, isIOS, watchWalk, openSettings, log, readLog, clearLog, shareLog, hasFileLog };
 })();

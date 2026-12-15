@@ -4310,7 +4310,7 @@ const Install = (() => {
     // The worker is registered whether or not the button shows: it is what
     // makes the browser's own install offer appear.
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-    if (standalone()) return;
+    if (standalone() || Native.isApp) return;      // already an app
     btn.hidden = false;
     addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
     addEventListener('appinstalled', () => { btn.hidden = true; deferred = null; });

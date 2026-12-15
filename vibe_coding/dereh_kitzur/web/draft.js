@@ -837,18 +837,20 @@ const Drafts = (() => {
     box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);'
       + 'display:flex;align-items:center;justify-content:center;padding:16px';
     const android = /Android/i.test(navigator.userAgent);
-    const where = Native.isApp
+    const where = Native.isIOS
+      ? 'כדי לתקן: בהגדרות של האפליקציה ← מיקום, '
+      : Native.isApp
       ? 'כדי לתקן: בהגדרות של האפליקציה ← הרשאות ← מיקום, '
       : 'כדי לתקן: הגדרות הטלפון ← אפליקציות ← Chrome ← הרשאות ← מיקום, ';
     box.innerHTML = '<div dir="rtl" style="background:#fff;color:#111;border-radius:14px;'
       + 'padding:18px;max-width:380px;font-size:15px;line-height:1.5">'
       + '<b style="display:block;font-size:17px;margin-bottom:6px">צריך מיקום מדויק</b>'
-      + `<p style="margin:0 0 8px">הטלפון נותן לדפדפן רק מיקום משוער (דיוק של כ-${Math.round(acc)} מ׳), `
+      + `<p style="margin:0 0 8px">הטלפון נותן ${Native.isApp ? 'לאפליקציה' : 'לדפדפן'} רק מיקום משוער (דיוק של כ-${Math.round(acc)} מ׳), `
       + 'ואיתו אי אפשר להקליט שביל.</p>'
       + `<p style="margin:0 0 14px">${where}`
-      + 'ולהדליק "השתמש במיקום מדויק". אחר כך לחזור לכאן, וההקלטה ממשיכה לבד.</p>'
+      + `ולהדליק "${Native.isIOS ? 'מיקום מדויק' : 'השתמש במיקום מדויק'}". אחר כך לחזור לכאן, וההקלטה ממשיכה לבד.</p>`
       + '<div style="display:flex;gap:8px;justify-content:flex-start;flex-wrap:wrap">'
-      + (android ? `<button data-a="open" style="border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;background:#6a1b9a;color:#fff">${Native.isApp ? 'פתח את ההגדרות' : 'פתח את הגדרות כרום'}</button>` : '')
+      + (android || Native.isApp ? `<button data-a="open" style="border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;background:#6a1b9a;color:#fff">${Native.isApp ? 'פתח את ההגדרות' : 'פתח את הגדרות כרום'}</button>` : '')
       + '<button data-a="close" style="border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;background:#eee;color:#333">הבנתי</button></div></div>';
     box.addEventListener('click', (e) => {
       const a = e.target.dataset && e.target.dataset.a;

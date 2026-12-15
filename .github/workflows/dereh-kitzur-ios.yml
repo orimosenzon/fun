@@ -1,0 +1,132 @@
+# The iPhone app of דרך קיצור. Needs a Mac, and nobody here has one.
+# See vibe_coding/dereh_kitzur/android_app/README.md, "The iPhone app".
+name: Dereh Kitzur iOS
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "vibe_coding/dereh_kitzur/android_app/ios/**"
+      - "vibe_coding/dereh_kitzur/android_app/capacitor.config.json"
+      - "vibe_coding/dereh_kitzur/android_app/package-lock.json"
+      - ".github/workflows/dereh-kitzur-ios.yml"
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Sign and send to TestFlight (needs the Apple secrets)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dereh-kitzur-ios
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: vibe_coding/dereh_kitzur/android_app
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vibe_coding/dereh_kitzur/android_app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx cap sync ios
+
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO -quiet
+
+      - name: Walk in the simulator, half of it in the background
+        run: |
+          APP=il.derechkitzur.app
+          mkdir -p out
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          for runtime, devices in json.load(sys.stdin)['devices'].items():
+              for d in devices:
+                  if 'iOS' in runtime and d['name'].startswith('iPhone'):
+                      print(d['udid']); sys.exit()")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl privacy "$UDID" grant location "$APP"
+          xcrun simctl location "$UDID" start --speed=1.5 32.4730,34.9700 32.4800,34.9750
+          xcrun simctl launch "$UDID" "$APP" -DkSelfTest
+          sleep 60
+          xcrun simctl io "$UDID" screenshot out/app.png
+          xcrun simctl launch "$UDID" com.apple.Preferences   # ours goes to the background
+          sleep 60
+          DATA=$(xcrun simctl get_app_container "$UDID" "$APP" data)
+          cp "$DATA/Library/Application Support/dk-walk.log" out/
+          cat out/dk-walk.log
+          grep -q 'SELFTEST isApp=true perm={"location":"granted"}' out/dk-walk.log
+          grep -q 'SELFTEST fix' out/dk-walk.log
+          # JavaScript must have gone on hearing the GPS after the switch.
+          sed -n '/app background/,$p' out/dk-walk.log | grep -c 'SELFTEST fix' | tee out/background-fixes.txt
+          test "$(cat out/background-fixes.txt)" -ge 20
+
+      - name: Build for a phone, unsigned
+        if: ${{ !cancelled() }}
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO -quiet
+          mkdir -p out build/ipa/Payload
+          cp -R build/dev/Build/Products/Release-iphoneos/App.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../../out/derech-kitzur-unsigned.ipa Payload)
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: dereh-kitzur-ios
+          path: vibe_coding/dereh_kitzur/android_app/out
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vibe_coding/dereh_kitzur/android_app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: Sign and upload
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/asc.p8"
+          printf '%s' "$KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY"
+                -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
+            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGN_IDENTITY="Apple Development" "${AUTH[@]}" -quiet
+          plutil -create xml1 build/export.plist
+          plutil -insert method -string app-store-connect build/export.plist
+          plutil -insert destination -string upload build/export.plist
+          plutil -insert signingStyle -string automatic build/export.plist
+          plutil -insert teamID -string "$TEAM" build/export.plist
+          xcodebuild -exportArchive -archivePath build/App.xcarchive -exportPath build/export \
+            -exportOptionsPlist build/export.plist "${AUTH[@]}"
+          rm -f "$KEY"

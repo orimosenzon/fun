@@ -28,6 +28,8 @@ ROOT = pathlib.Path(__file__).resolve().parent
 WEB = ROOT / "web"
 SIZES = {"icon-512.png": 512, "icon-192.png": 192, "apple-touch-icon.png": 180}
 APP_ICON = ROOT / "android_app" / "icon-app.png"
+# The iPhone takes one size, 1024, square and without transparency.
+IOS_ICON = ROOT / "android_app/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
 
 HTML = """<!doctype html>
 <html><head><meta charset="utf-8"><style>
@@ -101,6 +103,8 @@ def main():
     app = Image.open(io.BytesIO(render(APP_HTML))).convert("RGB")
     app.resize((512, 512), Image.LANCZOS).save(APP_ICON, "PNG", optimize=True)
     print(f"  wrote android_app/{APP_ICON.name}  512x512")
+    app.resize((1024, 1024), Image.LANCZOS).save(IOS_ICON, "PNG", optimize=True)
+    print(f"  wrote {IOS_ICON.relative_to(ROOT)}  1024x1024")
 
 
 if __name__ == "__main__":

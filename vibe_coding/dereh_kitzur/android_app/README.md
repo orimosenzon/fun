@@ -64,6 +64,42 @@ Debug builds expose the WebView to DevTools (`chrome://inspect`, or
 `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` and raw
 CDP). Playwright's `connect_over_cdp` does not work against a WebView.
 
+## The iPhone app
+
+`ios/` (14/12/2026) is the same shell for the iPhone: it loads the same live
+site, and `web/native.js` talks to it by the same names. The native side is
+five Swift files in `ios/App/App/`:
+
+- `WalkLocationPlugin.swift`: the GPS with the screen off. Our own, under the
+  name `BackgroundGeolocation`, because the package Android uses does not build
+  for iOS next to Capacitor 8 and answers `checkPermissions` with nothing.
+  Asks only for "while using the app"; iOS shows its blue mark meanwhile.
+- `DkLog.swift`, `DkLogPlugin.swift`, `StillAlarm.swift`: twins of the Java ones.
+- `MainViewController.swift`: registers them, and holds the self test.
+
+`@capacitor/ios` is pinned to the version of `@capacitor/android`; raise them
+together. Icon: `../build_icons.py`. Opening screen: `make_icons.py`.
+
+It builds only on a Mac, so GitHub does it: `.github/workflows/dereh-kitzur-ios.yml`
+at the top of the repo, on every push that touches `ios/`. It runs the app in a
+simulator, walks it along a line, sends it to the background, and fails unless
+the page went on hearing the GPS. The run's artifact holds a screenshot, the
+walk log and `derech-kitzur-unsigned.ipa`.
+
+An iPhone does not install an unsigned file. To hand the app out:
+
+1. Join the Apple Developer Program (99 dollars a year).
+2. App Store Connect: new app, bundle id `il.derechkitzur.app`.
+3. Users and Access → Integrations → a Team API key with the Admin role.
+4. Repo secrets: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`
+   (the whole .p8 file).
+5. Run the workflow by hand with `testflight` ticked, then make a public link
+   in TestFlight. A build there lasts 90 days.
+
+The App Store itself also wants a privacy policy, and may turn down an app that
+only shows a website (guideline 4.2); recording with the screen off is the
+answer to that.
+
 ## Not done yet
 
 - Opening GPX/KML files from WhatsApp straight into the app.

@@ -10,11 +10,26 @@
     "backgroundColor": "#ffffff",
     "useLegacyBridge": true
   },
+  "ios": {
+    "backgroundColor": "#ffffff",
+    "contentInset": "never",
+    "includePlugins": [
+      "@capacitor/app",
+      "@capacitor/local-notifications"
+    ]
+  },
   "plugins": {
     "SystemBars": {
       "insetsHandling": "native",
       "initialViewportFitValueHint": "cover",
       "style": "LIGHT"
+    },
+    "LocalNotifications": {
+      "presentationOptions": [
+        "banner",
+        "list",
+        "sound"
+      ]
     }
   }
 }

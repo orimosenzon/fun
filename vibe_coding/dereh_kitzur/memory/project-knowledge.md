@@ -1883,3 +1883,12 @@ vibe_coding/ כולו), דף כיוונון `tests/car_rig.html`. `rig.alphaAt(x
 **הבא:** שכבות נוספות (אתרים לשימור, שכונות, הטיולים כסיור מודרך), שיפור
 תסריטים (מודל גדול יותר או עריכה ידנית עם `"edited": true`), מילון הגייה
 ב-`audio/lexicon.json` לפי מה שאורי ישמע, שפות נוספות לפי בקשה דרך השרתון.
+
+## אפליקציה לאייפון (14-15/12/2026)
+
+`android_app/ios/`, מעטפת Capacitor לאתר החי, כמו באנדרואיד. פרטים ב-`android_app/README.md`, "The iPhone app".
+- רכיב המיקום שלנו (`WalkLocationPlugin.swift`) בשם `BackgroundGeolocation`: התוסף של אנדרואיד דורש
+  באייפון Capacitor 7, ו-`checkPermissions` שלו חוזר ריק, מה ש-`native.js` קורא כסירוב.
+- בנייה רק ב-GitHub Actions (`dereh-kitzur-ios.yml`, אין מק), עם בדיקת הליכה ברקע בסימולטור.
+- הפצה דורשת חשבון מפתח של אפל (99$ לשנה) וארבעה סודות בריפו. עד אז אין קישור להורדה,
+  ו-`setup.html?os=ios` (הוספה למסך הבית) נשאר הדרך היחידה.

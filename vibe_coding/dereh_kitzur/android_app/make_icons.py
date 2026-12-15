@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw
 HERE = pathlib.Path(__file__).resolve().parent
 ICON = HERE / "icon-app.png"
 RES = HERE / "android" / "app" / "src" / "main" / "res"
+IOS_SPLASH = HERE / "ios" / "App" / "App" / "Assets.xcassets" / "Splash.imageset"
 
 DENSITY = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 BG = "#f5ad1e"          # behind the foreground; seen only at the very edge
@@ -70,6 +71,17 @@ def main():
         canvas.paste(src.resize((s, s), Image.LANCZOS), ((w - s) // 2, (h - s) // 2),
                      round_mask(s, round(s * 0.22)))
         canvas.save(f)
+
+    # The iPhone's opening screen: one square, of which a tall phone shows a
+    # narrow strip down the middle, so the icon on it is kept small. (The
+    # iPhone's icon itself is written by ../build_icons.py.)
+    for f in IOS_SPLASH.glob("splash-*.png"):
+        w, h = Image.open(f).size
+        s = round(w * 0.14)
+        canvas = Image.new("RGB", (w, h), "white")
+        canvas.paste(src.resize((s, s), Image.LANCZOS), ((w - s) // 2, (h - s) // 2),
+                     round_mask(s, round(s * 0.22)))
+        canvas.save(f, optimize=True)
     print("icons and splash written under", RES)
 
 
