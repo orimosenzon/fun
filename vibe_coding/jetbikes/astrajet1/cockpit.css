@@ -1,0 +1,276 @@
+:root{--acc:#ff3b4f;--cy:#84f0db}
+html,body{font-family:Rubik,Arial,sans-serif;background:#091d30}
+#view{outline:none;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+#deck{color:white}
+.logo i{background:#fa3046;color:white;display:grid;place-items:center;font-size:.85em;font-weight:800;min-width:1.13em;height:1.12em;border-radius:.14em;margin-inline-start:.37em;letter-spacing:0;text-shadow:none}
+#actions{flex-direction:row;align-items:center}
+#actions #routes{width:auto;aspect-ratio:auto;min-height:clamp(42px,3.35vw,58px);gap:.58em;padding:0 18px;border-radius:40px;background:#061e369c;font-size:15px;font-weight:550;direction:rtl}
+#routes svg{width:21px;height:21px}
+#actions #routes:hover{background:#dc2040}
+#hud:not(.on),body.editing #hud,#heading,body:not(:has(#menu.on)) #mute,body:not(.telemetry) :is(#spd,#eng,#evt),.alpine #raceMap,body:not(.explore) :is(#hints,#sight),.telemetry :is(#hints,#instruments,#heatLine),.clean #touch,.clean #actions{display:none!important}
+#hud:has(#top:not([style*="display: none"])) #compass{display:none}
+#deck #hints{font-size:clamp(12px,1vw,17px);gap:1em}
+#deck #hints span{white-space:nowrap}
+#hud #top{background:#08223b87;backdrop-filter:blur(10px);border:1px solid #ffffff40;border-radius:14px;top:var(--inset);display:flex;align-items:center;gap:15px;min-width:0}
+#hud #timer{font-size:26px;font-weight:600}
+#hud #cpn{font-size:14px;margin:0}
+#hud #delta{position:absolute;left:50%;top:105%;transform:translateX(-50%)}
+#hud #evt{right:var(--inset);top:calc(var(--inset) + 64px)}
+#hud #raceMap{right:var(--inset);bottom:var(--inset);border:2px solid #fffe;overflow:hidden;padding:0}
+#hud #raceMap canvas{border-radius:100%}
+#hud #score{top:calc(var(--inset) + 72px);font-size:15px}
+#hud #acroB{top:calc(var(--inset) + 98px)}
+#hud #styleHUD{top:calc(var(--inset) + 137px);color:white;border-color:#ff4355}
+#heatLine{position:absolute;left:var(--inset);bottom:calc(var(--inset) - 6px);height:2px;width:clamp(220px,18vw,320px)}
+#heatLine i{display:block;height:100%;background:#ff5842}
+#message{z-index:4}
+#pause.on,#help.on,#overlay,#hist,#finish,#cred{backdrop-filter:blur(10px);background:#06172985}
+#pause .box{width:min(535px,93vw);border-radius:23px;padding:28px;color:#fff;background:#091f34ee}
+#pause .box h2{margin:0 0 18px;font-size:24px}
+.pauseGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;padding-block-end:12px;margin-bottom:12px;border-bottom:1px solid #ffffff32}
+#pause button,#settings button,.b{color:white;font:inherit;font-size:15px;cursor:pointer}
+#pause button{border-radius:10px;background:#ffffff12;margin:0;border:none;padding:12px}
+#pause button:hover,#settings button:hover{background:#ffffff24}
+#pause .rowbtn{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+#pause #pResume{grid-column:1/-1;grid-row:3;font-weight:600;padding:14px}
+#pause #pResume,.b.pri,#settings #done,#menu #launch{background:#ed263f;color:white}
+#pause #pResume:hover,.b.pri:hover,#menu #launch:hover{background:#ff455d}
+#settings button{border:none;background:transparent}
+#settings .rowbtn button{background:#ffffff15}
+#pause .b kbd{font-size:12px}
+#mapTitle{margin:0}
+#overlay{z-index:6}
+#panel h2{font-size:22px}
+#menu{font-family:Rubik,Arial,sans-serif}
+#menu .brand{color:white;transform:skew(-9deg);letter-spacing:-.04em}
+#menu .hero h1{direction:ltr;letter-spacing:-.055em;font-size:clamp(50px,min(7.1vw,11vh),160px);line-height:1}
+#menu .actions{display:flex;gap:10px}
+#menu #alps{border:1px solid #fff7;background:#0a2138ab}
+#menu #alps:hover{background:#f6fafb;color:#0c2036}
+#menu .modes{display:flex;gap:1.55em;align-items:center;margin-top:1.4vh}
+#menu .modes button,#menu #free,#menu #mx{margin:0;display:flex;align-items:center;gap:7px;padding:3px 0 5px;min-height:0;font-size:clamp(13px,1.1vw,18px);background:transparent;border:none;border-bottom:1px solid #fff5;color:white;font-weight:520}
+#menu .modes button:hover,#menu #free:hover,#menu #mx:hover{color:#8ff0de;border-color:#8ff0de}
+#menu #mx svg{display:none}
+#menu #mx bdi{color:white}
+#menu .courseTitle button{color:white}
+#menu #mx:hover bdi{background:#e62140}
+#menu .modes button svg{max-height:18px}
+#hud #touch{pointer-events:none}
+#hud #touch:not(.on),#touch #stunts [data-code=KeyE]{display:none}
+.motox #hud #touch #stunts [data-code=KeyE]{display:flex}
+#stunts,#lateral{display:flex;gap:5px;position:absolute;left:var(--inset);bottom:calc(var(--inset) + 192px)}
+#lateral{bottom:calc(var(--inset) + 128px);gap:51px}
+#touch #stunts button,#touch #lateral button,#touch #brakeTouch{font-size:15px;width:36px;height:36px}
+#touch #lateral button{font-size:24px}
+#touch #cut{width:44px;left:calc(var(--inset) + 40px)}
+#touch #brakeTouch{position:absolute;bottom:calc(var(--inset) + 131px);right:calc(var(--inset) + 10px)}
+#touch button{touch-action:none}
+#hud #touch button.act{background:#ee3046;}
+#hud #stick i{display:block}
+#deck.tracking #actions,#deck.down #actions{opacity:.74}
+@media(max-width:1100px){
+ #actions #routes{padding:0 12px;font-size:14px;min-height:39px}
+ #actions{gap:7px}
+ #hud #top{padding:7px 10px;gap:9px}
+ #hud #timer{font-size:21px}
+}
+@media(max-width:970px){
+ #actions #routes{padding:0;aspect-ratio:1;width:37px;min-height:37px}
+ #routes span{display:none}
+ #deck #hints{font-size:12px}
+ #compass{width:205px}
+}
+@media(max-width:760px){
+ #hud #top{top:76px;min-width:0}
+ #hud #cpn{font-size:12px}
+ #hud #score{top:76px}
+ #hud #styleHUD{top:119px}
+ #hud #hint{bottom:48%;font-size:12px}
+ #hud #acroB{top:100px}
+ #heatLine{display:none}
+ #menu .modes{justify-content:center;gap:12px}
+ #menu .modes button,#menu #free,#menu #mx{font-size:13px}
+ #menu .hero h1{font-size:min(13vw,7vh)}
+ #menu .brand{font-size:0}
+ #hud #msg small{font-size:14px}
+ #pause .box{padding:18px}
+ #pause button{font-size:14px;padding:10px}
+}
+@media(max-width:540px){
+ #actions{gap:4px;top:14px}
+ #actions button,#actions #routes{width:33px;min-height:33px}
+ #identity{top:14px}
+ #region{display:none}
+ #deck .location{gap:.3em}
+ #instruments{bottom:200px}
+ #hud #top{top:65px;gap:5px}
+ #hud #map{top:65px;width:76px}
+ #hud #styleHUD{top:156px}
+ #hud #acroB{top:112px}
+ #deck #hints{display:none}
+}
+@media(max-width:350px){
+ #deck .logo{font-size:13px}
+ #actions button,#actions #routes{width:29px;min-height:29px}
+}
+@media(max-height:520px){
+ #pause .box{padding:14px}
+ #pause button{padding:8px}
+ #stunts{bottom:calc(var(--inset) + 155px)}
+ #lateral{bottom:calc(var(--inset) + 109px);gap:35px}
+ #touch #cut{bottom:calc(var(--inset) + 106px);width:37px;left:calc(var(--inset) + 36px)}
+ #hud #top{top:12px}
+ #hud #hint{font-size:12px;bottom:25%}
+ #hud #styleHUD{top:76px}
+ #hud #score{top:54px}
+ #hud #acroB{top:105px}
+ #instruments{bottom:18px}
+ #hud #raceMap{display:none}
+}
+
+#dock header,#worldLibrary header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#touch button{pointer-events:auto}
+#pReplay:disabled{opacity:.48;cursor:default}
+
+#pause .pauseGrid:has(#pMap[hidden]):has(#pAssist:not([hidden])) #pAlps{grid-column:1/-1}
+@media(max-width:540px) and (min-height:521px){
+ #stunts{display:grid;grid-template-columns:repeat(2,1fr);left:50%;transform:translateX(-50%);bottom:calc(var(--inset) + 22px)}
+}
+@media(max-width:365px){
+ #touch #stick{width:95px;height:95px}
+ #touch #power button,#touch #fire,#touch #burn{width:40px}
+ #touch #burn,#touch #fire{right:calc(var(--inset) + 46px)}
+ #touch #burn{margin-bottom:50px}
+}
+
+/* Aircraft selector is available without leaving a flight. */
+#deck #fleet,#pause #pBike,#menu #menuFleet{
+  display:flex;align-items:center;gap:.53em;color:white;border:1px solid #e2eff759;
+  background:#071c3091;backdrop-filter:blur(13px);border-radius:30px;
+  padding:7px 13px;font-size:14px;font-weight:550;white-space:nowrap;transition:background .18s
+}
+#deck #fleet{position:absolute;left:var(--inset);top:calc(var(--inset) + clamp(62px,5.3vw,100px));direction:ltr}
+#deck #fleet svg,#pause #pBike svg,#menu #menuFleet svg{width:26px;height:21px;fill:none}
+#deck #fleet svg:last-child{width:14px;stroke:currentColor;stroke-width:1.6}
+#fleet bdi,#pBike bdi{font-size:.86em;direction:ltr;font-weight:650;font-style:italic;border-inline-start:1px solid #fff6;padding-inline-start:.65em}
+#pause #pBike{width:100%;border-radius:11px;margin-bottom:8px;justify-content:center;padding:11px}
+#pause #pBike kbd{margin-inline-start:auto}
+#deck #fleet:hover,#menu #menuFleet:hover,#pause #pBike:hover{background:#e6243c}
+#settings #bBike:after{content:'›'}
+#menu header{gap:3.5vw}
+#menu header nav{gap:2vw}
+.clean #fleet{display:none!important}
+@media(max-width:1100px){
+ #menu header{gap:1.8vw}
+ #menu header nav{gap:1.8vw}
+ #menu #menuFleet{padding:5px 8px}
+ #menu .tools{gap:10px}
+ #deck #fleet{font-size:12px;padding:5px 9px}
+}
+@media(max-width:720px),(max-height:540px){
+ #deck #fleet{top:calc(var(--inset) + 46px);padding:4px 8px;gap:5px}
+ #deck #fleet bdi,#deck #fleet svg:last-child{display:none}
+ #menu #menuFleet{padding:3px 5px}
+ #menu header nav{gap:2.7vw}
+ #deck #fleet svg:first-child{width:21px}
+}
+@media(max-width:440px){
+ #menu header .brand,#menu header .brand svg{display:none}
+ #menu #menuFleet span{display:inline;font-size:11px}
+ #menu header .tools{margin-inline-start:auto}
+}
+
+/* One uninterrupted 3D viewport. Only the controls intercept orbit gestures. */
+body:has(#hangar[open])>:not(#view,#hangar,script,style){visibility:hidden!important}
+#hangar{
+  --safe:clamp(22px,4.1vw,90px);--cardH:clamp(80px,12.6vh,142px);
+  position:fixed;inset:0;width:100%;height:100dvh;max-height:none;max-width:none;
+  margin:0;padding:0;border:0;overflow:hidden;outline:0;color:#fff;
+  font:500 16px Rubik,Arial,sans-serif;background:radial-gradient(ellipse 39% 57% at 6% 19%,#05142991,transparent 82%),linear-gradient(#0510209c,transparent 32%,transparent 59%,#030e2191 78%,#051326fb);
+}
+#hangar::backdrop{background:transparent}
+#turntable{position:absolute;inset:0;touch-action:none;cursor:grab}
+#turntable:active{cursor:grabbing}
+#hangar button{display:flex;justify-content:center;align-items:center;font:inherit;cursor:pointer;color:inherit;border:1px solid #ffffff60;background:#07192c75;backdrop-filter:blur(12px);border-radius:50%;padding:0;transition:background .18s,border-color .18s,transform .18s}
+#hangar button:hover{background:#0b213ad6;border-color:white}
+#hangar button:active{transform:scale(.96)}
+#hangar button:focus-visible{outline:2px solid white;outline-offset:4px}
+#hangar button svg,.spinNote svg{width:22px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.bayTop{position:absolute;top:clamp(15px,3.5vh,60px);inset-inline:var(--safe);display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.bayTop div{display:flex;align-items:center;gap:.72em}
+.bayTop div svg{width:38px}
+.bayTop h2{font-weight:650;font-size:clamp(20px,1.9vw,32px);margin:0;text-shadow:0 2px 18px #001837ab}
+#bikeExit{width:42px;aspect-ratio:1;pointer-events:auto}
+.bikeID{position:absolute;top:16%;left:var(--safe);text-shadow:0 2px 22px #051d36bf;pointer-events:none}
+.bayIndex{display:flex;gap:11px;align-items:center;font-size:13px;letter-spacing:.09em}
+.bayIndex b{letter-spacing:-.045em;transform:skewX(-11deg);font-size:1.27em;font-weight:800}
+.bayIndex i{height:2px;width:34px;background:#ff344b}
+#hangar #bikeName{max-width:100%;font-family:Rubik,Arial,sans-serif;font-size:clamp(46px,min(5.0vw,9.2vh),128px);font-weight:850;letter-spacing:-.06em;line-height:1.01;margin:5px 0 7px;transform:skewX(-10deg);text-align:left;white-space:nowrap}
+#bikeName em{color:var(--paint);font-style:normal}
+#bikePaint{font-size:clamp(14px,1.26vw,24px);font-weight:470;text-align:left}
+#hangar .cycle{position:absolute;top:43%;translate:0 -50%;width:clamp(48px,4.75vw,72px);aspect-ratio:1}
+#hangar .cycle svg{width:48%;stroke-width:1.45}
+#prevBike{left:var(--safe)}#nextBike{right:var(--safe)}
+.viewerButtons{position:absolute;right:var(--safe);bottom:26%;display:flex;gap:9px}
+.viewerButtons button{width:42px;aspect-ratio:1}
+.bayBottom{position:absolute;bottom:clamp(20px,5vh,82px);left:var(--safe);right:var(--safe);pointer-events:none}
+.spinNote{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:2.3vh;font-size:14px;text-shadow:0 1px 7px #001125;color:#e8f3ff}
+.spinNote svg{width:28px;height:21px}
+.bayRow{display:flex;justify-content:center;gap:clamp(18px,3vw,66px);align-items:center;direction:ltr;pointer-events:none}
+#bikeCards{display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.1vw,22px);pointer-events:auto}
+#bikeCards button{
+  height:var(--cardH);width:clamp(144px,16vw,315px);position:relative;
+  border-radius:15px;flex-flow:column;overflow:hidden;gap:0;
+  padding:0 8px 9px;background:linear-gradient(138deg,#64768759,#10264096);
+  border:1px solid #acc9df59;
+}
+#bikeCards button[aria-pressed=true]{background:linear-gradient(130deg,#7285968c,#142c48ba);border-color:var(--paint);box-shadow:inset 0 0 0 1px var(--paint)}
+#bikeCards button[aria-pressed=true]:after{content:'';background:var(--paint);width:34%;height:3px;position:absolute;bottom:0;box-shadow:0 0 18px var(--paint)}
+#bikeCards button:hover{border-color:#fff;background:#52647c7a}
+#bikeCards bdi{font-size:clamp(14px,1.28vw,24px);font-weight:750;letter-spacing:-.015em;transform:skewX(-9deg);line-height:1}
+#bikeCards canvas{min-height:0;height:85%;width:auto;pointer-events:none}
+#bikeCards i{display:none;position:absolute;right:8px;top:8px;font-size:12px;color:#071d30;border-radius:50%;height:18px;width:18px;font-weight:700;line-height:18px;background:#fff;font-style:normal}
+#bikeCards .equipped i{display:block}
+#hangar #bikeOK{height:clamp(54px,8vh,88px);border-radius:13px;gap:22px;padding:0 2.2vw;font-size:clamp(17px,1.53vw,32px);font-weight:650;background:#ed263f;border:0;pointer-events:auto;white-space:nowrap;box-shadow:0 8px 29px #10092340}
+#hangar #bikeOK:hover{background:#ff3853}
+#hangar[dir=rtl] #bikeOK{direction:rtl}
+#hangar[dir=rtl] #bikeOK svg{transform:rotate(180deg)}
+@media(max-width:870px){
+ #hangar{--safe:18px}
+ #bikeCards button{width:17vw}
+ .viewerButtons{bottom:29%}
+}
+@media(max-aspect-ratio:1/1){
+ #hangar{--cardH:clamp(77px,10vh,126px)}
+ .bikeID{top:12.5%;width:max-content;left:50%;translate:-50% 0}
+ .bayIndex{justify-content:center}
+ #hangar #bikeName{font-size:min(12vw,7vh);text-align:center}
+ #bikePaint{text-align:center}
+ .bayBottom{bottom:max(2.8vh,env(safe-area-inset-bottom))}
+ .bayRow{flex-flow:column;gap:14px}
+ #bikeCards{width:100%;gap:8px}
+ #bikeCards button{width:calc((100% - 16px)/3);border-radius:11px}
+ #bikeCards button i{right:4px;top:5px;width:15px;height:15px;line-height:15px;font-size:10px}
+ #hangar #bikeOK{width:100%;height:6.8vh;min-height:43px}
+ .viewerButtons{right:50%;translate:50% 0;bottom:30.5%;gap:150px}
+ .viewerButtons button{width:37px}
+ .spinNote{position:absolute;bottom:calc(100% + 2.4vh);margin-bottom:0;width:100%}
+ #hangar .cycle{width:37px;top:45%}
+ #prevBike{left:8px}#nextBike{right:8px}
+}
+@media(max-height:540px) and (min-aspect-ratio:1/1){
+ #hangar{--cardH:17.4vh}
+ .bayTop{top:10px}
+ #bikeExit,.viewerButtons button{width:32px}
+ #hangar button svg{width:18px}
+ .bikeID{top:17%}.bayIndex{font-size:10px}
+ #hangar #bikeName{font-size:7vh}
+ #bikePaint{font-size:12px}
+ #hangar #bikeOK{height:43px}
+ .spinNote{display:none}
+ #bikeCards button{border-radius:10px;padding-bottom:5px}
+ #bikeCards bdi{font-size:12px}
+ #bikeCards i{height:13px;width:13px;line-height:13px;font-size:10px;top:4px;right:6px}
+ #hangar .cycle{width:41px}
+}
