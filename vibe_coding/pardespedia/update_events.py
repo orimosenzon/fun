@@ -816,6 +816,8 @@ def fetch_manual() -> list:
             # a cancellation heard of outside the feeds: the manual entry
             # replaces the feed's row (collect() prefers "man-") and says so
             r["cancelled"] = bool(ev.get("cancelled"))
+            # likewise a postponement: the row stays, marked, until a new date is known
+            r["postponed"] = bool(ev.get("postponed"))
             rows.append(r)
     return rows
 
@@ -1374,7 +1376,9 @@ def build_card(r, today: dt.date) -> str:
     title_text = r["name"]
     title = f"[{r['url']} {title_text}]" if r["url"] else title_text
     cancelled = (' <span style="background:#b3261e; color:#fff; border-radius:4px; '
-                 'padding:0 6px; font-size:80%;">בוטל</span>') if r.get("cancelled") else ""
+                 'padding:0 6px; font-size:80%;">בוטל</span>') if r.get("cancelled") else (
+                 ' <span style="background:#b26a00; color:#fff; border-radius:4px; '
+                 'padding:0 6px; font-size:80%;">נדחה</span>') if r.get("postponed") else ""
     cats = [c for c in (r["category"] or "").split(" · ") if c]
     chip = " ".join(
         f'<span style="display:inline-block; background:#f6e7df; color:#8a4b33; '
