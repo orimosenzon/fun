@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 105">
+ <defs>
+  <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".14" stop-color="white"/><stop offset=".86" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+  <mask id="edges"><path fill="url(#fade)" d="M0 0h280v105H0z"/></mask>
+  <g id="tree">
+    <path fill="#7aaa77" d="M-2 1Q-10-6-3-44q4-13 6 0Q9-6 2 1"/>
+    <path d="M0 1v-37L-3-17Z" fill="#50856a"/>
+  </g>
+  <g id="house">
+    <path d="M0 0h30v17H0" fill="#fff4d8"/><path d="M0 0h12v17H0" fill="#f8d7a6"/>
+    <path d="M-2 1 6-7h18l9 8H12L6-5 0 1Z" fill="#db8553"/>
+    <path d="M4 17v-9h4v9m8-13h3v5h-3m8-5h3v5h-3" fill="#668677"/>
+  </g>
+  <g id="orange">
+    <path fill="#628f5e" d="M-13-8Q-25-9-20-24q-3-10 8-11 11-16 23-4 15 1 12 15 6 15-12 17Z"/>
+    <path fill="none" stroke="#527854" stroke-width="3" d="M0 1v-24m0 10 11-12m-12 9-10-9"/>
+    <path fill="#8baa63" d="M-20-17q-6-7 0-15 9-20 25-10 6 5 0 16-17-1-25 9"/>
+    <g fill="#f7aa43"><circle r="3.3" cx="-13" cy="-26"/><circle r="3" cx="-4" cy="-37"/><circle r="3.8" cx="10" cy="-21"/><circle r="2.6" cx="14" cy="-33"/><circle r="2.5" cx="-6" cy="-17"/></g>
+  </g>
+ </defs>
+ <g mask="url(#edges)">
+  <circle cx="161" cy="49" r="23" fill="#f7cd80"/>
+  <path fill="#dde8d3" d="M0 70Q49 45 100 55T205 44q31-10 75-1v36H0"/>
+  <path fill="#c4d8b4" d="M0 68Q54 42 144 63T280 52v34H0"/>
+  <path stroke="#75937e" stroke-width="1.6" stroke-linecap="round" fill="none" d="M94 15q6-1 8 4 2-5 9-6m-1 13q5 0 6 3 3-4 7-4m60-6q3-3 6-2 0-4 5-6"/>
+  <use href="#tree" x="188" y="63"/><use href="#tree" x="200" y="58" transform="translate(20 12) scale(.9)"/>
+  <use href="#tree" x="220" y="58"/>
+  <path fill="#92b47c" d="M0 71Q50 77 176 57q47-8 104 2v21L0 92"/>
+  <use href="#house" transform="translate(181 49) scale(.9)"/>
+  <use href="#tree" x="67" y="66"/><use href="#tree" transform="translate(77 62) scale(.74)"/>
+  <use href="#house" transform="translate(92 46) scale(1.16)"/>
+  <use href="#house" x="119" y="53"/>
+  <path fill="#a6bf7b" d="M0 54Q73 51 158 71t122-4v31H0Z"/>
+  <path fill="#d4d899" d="M0 64q50 0 142 14 87-27 138-12v32H0Z"/>
+  <use href="#orange" transform="translate(214 84) scale(.77)"/>
+  <use href="#orange" transform="translate(244 81) scale(1.08)"/>
+  <path fill="#85a86a" d="M0 80q87-22 154 9 48-21 126-12v25H0Z"/>
+  <path fill="#f5e0a9" d="M159 70q-97 5-62 18t60 14h25Q34 76 159 70"/>
+  <use href="#orange" x="46" y="85"/><use href="#orange" transform="translate(18 91) scale(.74)"/>
+  <path fill="#5a8e68" d="M0 89q16-14 30-6 18-8 34 5 16-6 37 14H0Zm172 13q19-15 39-12 12-10 25-6 34-14 44-2v20Z"/>
+ </g>
+</svg>

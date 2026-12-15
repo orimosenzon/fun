@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <!-- no-analytics -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>הרשת החופשית</title>
+  <link rel="icon" type="image/svg+xml" href="assets/tree.svg">
+  <link rel="preload" as="font" type="font/woff2" href="assets/fonts/rubik-hebrew-wght-normal.woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="icons.js"></script>
+  <script defer src="assets/geo/earth.js"></script>
+  <script defer src="assets/feelings.js"></script>
+  <script defer src="data.js"></script>
+  <script defer src="globe.js"></script>
+  <script defer src="feed.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="interactions.js"></script>
+</head>
+<body>
+  <a href="#main" class="skip">דילוג לתוכן</a>
+  <header class="header"><div class="layout" id="top"></div></header>
+  <div class="layout body-grid">
+    <aside id="side" aria-label="ניווט וקבוצות"></aside>
+    <main id="main" tabindex="-1"></main>
+    <aside id="discover" aria-label="הגלובוס ואירועים קרובים"></aside>
+  </div>
+  <nav id="mobile" aria-label="תפריט ראשי בנייד"></nav>
+  <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+  <div id="popup" hidden></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
