@@ -1,6 +1,7 @@
 """Drives admin.html with stubbed Firebase to test pasting a picture (Ctrl+V) into the riddle and letter
 dialogs: the first paste fills the riddle picture, the next fills the answer picture when that one shows,
 a paste over a zone goes to that zone, a text paste stays text, and with no dialog open nothing happens.
+On the quiz screen a pasted picture replaces the cover (or the heading picture when over its button).
 Usage: python3 tools/test_paste_image.py http://localhost:8767/vibe_coding/כרמית/app/ [screenshot-dir]"""
 import base64
 import sys
@@ -63,5 +64,33 @@ with sync_playwright() as p:
     # No dialog open: a pasted picture does nothing.
     a.evaluate(PASTE, PNG)
     check(a.locator("#letter-preview:not(.hidden)").count() == 0, "no dialog: paste ignored")
+
+    # The quiz screen: a pasted picture becomes the cover.
+    a.goto(BASE + "admin.html#quiz/qe")
+    a.wait_for_selector("#cover-btn:visible")
+    check(a.evaluate("window.__store.quizzes.qe.cover") == "", "quiz starts without a cover")
+    a.mouse.move(5, 5)
+    a.evaluate(PASTE, PNG)
+    a.wait_for_function("(window.__store.quizzes.qe.cover || '').startsWith('data:image')")
+    a.wait_for_function("document.getElementById('cover-img').src.startsWith('data:image')")
+    check(a.locator("#heading-img.hidden").count() == 1, "cover paste leaves the heading picture alone")
+    if SHOTS:
+        a.hover("#cover-btn")
+        a.screenshot(path=f"{SHOTS}/paste-cover.png")
+    # Over the heading picture button it goes to the heading.
+    a.hover("#heading-img-btn")
+    a.evaluate(PASTE, PNG)
+    a.wait_for_selector("#heading-img:not(.hidden)")
+    check(True, "paste over the heading button sets the heading picture")
+
+    # A locked quiz keeps its cover.
+    a.goto(BASE + "admin.html#quiz/qm")
+    a.wait_for_selector("#quiz-list .q-item")
+    a.click("#quiz-lock")
+    a.wait_for_selector("#lock-banner:visible")
+    a.mouse.move(5, 5)
+    a.evaluate(PASTE, PNG)
+    a.wait_for_timeout(500)
+    check(a.evaluate("window.__store.quizzes.qm.cover") == "", "locked quiz: paste ignored")
     b.close()
 print("ok")

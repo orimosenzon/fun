@@ -2,7 +2,7 @@
 // Images are shrunk in the browser and kept inside the Firestore documents as data URLs, so no Storage
 // bucket (and no billing) is needed. Routing is by hash: '' = all quizzes, '#pool', '#quiz/<id>', '#bundle/<id>'.
 import { app, db, fs, ADMINS, LEVELS, GENERAL, loadRiddles, loadQuizzes, loadBundles, loadLetters, loadCategories, loadRatings, loadComments, loadVisits, loadGever, sendGever, markOwnDevice, dayKey, primaryAnswer, hasAnswer, DEFAULT_COVER, levelOf, levelLabel,
-  hasHeading, fillHeading, safeUrl } from './fb.js?v=202612120828';
+  hasHeading, fillHeading, safeUrl } from './fb.js?v=202612171129';
 
 const au = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
 const auth = au.getAuth(app);
@@ -167,7 +167,7 @@ $('backup-btn').addEventListener('click', async () => {
   const status = $('backup-status');
   btn.disabled = true;
   try {
-    const { buildBackup } = await import('./backup.js?v=202612120828');
+    const { buildBackup } = await import('./backup.js?v=202612171129');
     const { blob, filename, counts } = await buildBackup((msg) => { status.textContent = msg; });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1305,6 +1305,20 @@ $('cover-file').addEventListener('change', async (e) => {
 });
 $('cover-remove').addEventListener('click', async () => { await saveQuiz({ cover: '' }); renderQuiz(); });
 
+// On the quiz screen a pasted picture replaces the cover, so it can come straight from Google Photos
+// like riddle pictures do. Over the heading picture button it goes to the heading instead.
+function pasteOnQuiz(e, file) {
+  if (document.querySelector('dialog[open]') || !$('cover-btn').offsetParent || $('cover-btn').disabled) return;
+  e.preventDefault();
+  if ($('heading-img-btn').matches(':hover')) {
+    readImage(file, 600, 120_000).then((image) => saveHeading({ text: $('heading-text').value, image }))
+      .catch((err) => toast(err.message));
+    return;
+  }
+  readImage(file).then((cover) => saveQuiz({ cover })).then(() => { renderQuiz(); toast('תמונת השער הוחלפה'); })
+    .catch((err) => toast(err.message));
+}
+
 // ---------- short links ----------
 // What gets sent is a short link, orimosenzon.github.io/fun/carmit/?<code>. That page carries the preview
 // (Wordplay & Wonder logo, "חידות כרמית כונסרי") and forwards to the quiz. links/<code> says where to: the quiz
@@ -2014,7 +2028,8 @@ function dropZone(zone, input, preview, set, onError = showError, size = []) {
 addEventListener('paste', (e) => {
   const dialog = document.querySelector('#riddle-dialog[open], #letter-dialog[open]');
   const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
-  if (!dialog || !file) return;
+  if (!file) return;
+  if (!dialog) return pasteOnQuiz(e, file);
   const zones = [...dialog.querySelectorAll('.drop')].filter((z) => z.take && z.offsetParent);
   const zone = zones.find((z) => z.matches(':hover')) || zones.find((z) => !z.classList.contains('filled')) || zones[0];
   if (!zone) return;
