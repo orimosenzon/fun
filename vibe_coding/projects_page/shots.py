@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Screenshot every project in the "פרויקטים live" section.
+"""Capture screenshots of projects that can be tried in the browser.
 
 Opens each app in headless Chromium, the way a visitor would, and saves two
 WebPs from one 1440×900 capture: a 640×400 thumbnail for the gallery at
-projects_page/shots/<anchor>.webp, and the full size for the stage at the top
-of the page at projects_page/shots/big/<anchor>.webp. build.py shows the images
-if they exist and falls back to the project's icon if not.
+projects_page/shots/<anchor>.webp, and the full size for the detail dialog and
+slideshow at projects_page/shots/big/<anchor>.webp. Without a thumbnail,
+build.py renders the card using its original title and description alone.
 
     python3 projects_page/shots.py              # only projects with no shot yet
     python3 projects_page/shots.py vedit 2048   # redo these
@@ -42,7 +42,11 @@ OUT_SIZE = (640, 400)
 ARROWS = ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]
 TWEAKS = {
     "2048": {"keys": ARROWS * 25, "wait": 1200},
-    "letras": {"fill": [("#searchInput", "Despacito")], "keys": ["Enter"], "wait": 6000},
+    "letras": {"wait": 900},  # discovery view includes the search sources and playable picks
+    "claudia": {"click": ["#play"], "wait": 4900},
+    "karate": {"click": ["#start"], "wait": 3850},
+    "coalition": {"click": ["#btnNew"], "wait": 1400},
+    "math_sims": {"seek": 30, "wait": 1200},
     "fable": {"keys": ["Enter"], "wait": 4000},
     "opus5": {"click": ["#startBtn"], "wait": 4000},
     "dereh_kitzur": {"click": ["#welcome-sheet .sheet-x", "text=אחר כך"], "wait": 4000},
@@ -93,6 +97,11 @@ def capture(page, url, tweak):
     for key in tweak.get("keys", []):
         page.keyboard.press(key)
         page.wait_for_timeout(150)
+    if "seek" in tweak:
+        page.locator("video").evaluate(
+            "(video, time) => { video.pause(); video.currentTime = Math.min(time, video.duration / 2); }",
+            tweak["seek"],
+        )
     if "frame" in tweak:
         page.locator(tweak["frame"]).evaluate("e => e.scrollIntoView({block: 'center', behavior: 'instant'})")
     page.wait_for_timeout(tweak.get("wait", 2500))
@@ -128,6 +137,8 @@ def main():
     todo = []
     for _, p, link in build.try_projects(data):
         a = p["_anchor"]
+        if a == "photomap":
+            continue  # The live URL leads to a private photo library.
         out = build.SHOTS / f"{a}.webp"
         if args.only and a not in args.only:
             continue
@@ -136,7 +147,7 @@ def main():
         todo.append((a, link["href"], out))
 
     if not todo:
-        print("כל צילומי המסך קיימים. --all כדי לצלם הכל מחדש.")
+        print("אין פרויקטים לצילום אוטומטי. --all לצילום מחדש.")
         return 0
 
     build.SHOTS_BIG.mkdir(parents=True, exist_ok=True)
@@ -149,6 +160,9 @@ def main():
         for a, href, out in todo:
             tweak = TWEAKS.get(a, {})
             url = (href if href.startswith("http") else base + href) + tweak.get("hash", "")
+            if "seek" in tweak and not href.startswith("http"):
+                # SimpleHTTPRequestHandler does not support seeking via byte ranges.
+                url = (build.ROOT / href).as_uri()
             opts = {"viewport": VIEWPORT, "locale": "he-IL", "device_scale_factor": tweak.get("dpr", 1)}
             if tweak.get("gpu"):
                 gpu = gpu or pw.chromium.launch(channel="chrome", args=GPU_ARGS)

@@ -14,6 +14,7 @@ import argparse
 import json
 import re
 from pathlib import Path
+from html import escape
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -49,7 +50,7 @@ def plural(n: int) -> str:
 def render_links(links: list) -> str:
     out = []
     for l in links:
-        target = ' target="_blank"' if l.get("external") else ""
+        target = ' target="_blank" rel="noopener"' if l.get("external") else ""
         out.append(
             f'{IND}            <a href="{l["href"]}" class="btn-{l["style"]}"{target}>{l["label"]}</a>'
         )
@@ -70,7 +71,7 @@ def render_link_row(links: list, pad: str) -> str:
     renders without a button row rather than with an empty one."""
     if not links:
         return ""
-    return f'\n{IND}{pad}<div class="card-links">\n{render_links(links)}\n{IND}{pad}</div>'
+    return f'{IND}{pad}<div class="card-links">\n{render_links(links)}\n{IND}{pad}</div>'
 
 
 def short_name(title: str) -> tuple:
@@ -142,36 +143,6 @@ def try_projects(data: dict) -> list:
     return [(s, p, l) for s in data["sections"] for p in s["projects"] if (l := try_link(p))]
 
 
-def render_try(data: dict) -> str:
-    cards = []
-    for s, p, l in try_projects(data):
-        name, sub = short_name(p["title"])
-        shot = SHOTS / f'{p["_anchor"]}.webp'
-        visual = (
-            f'<img src="{shot.relative_to(ROOT)}" alt="צילום מסך של {name}" loading="lazy" width="640" height="400">'
-            if shot.exists()
-            else f'<span class="try-noshot">{p.get("icon", "")}</span>'
-        )
-        target = ' target="_blank" rel="noopener"' if l.get("external") or l["href"].startswith("http") else ""
-        sub_html = f'<span class="try-sub">{sub}</span>' if sub else ""
-        cards.append(f"""        <a class="try-card {p.get('theme', 't-indigo')}" href="{l['href']}"{target}>
-            <span class="try-shot">{visual}</span>
-            <span class="try-info">
-                <span class="try-icon">{p.get('icon', '')}</span>
-                <span class="try-text"><span class="try-name">{name}</span>{sub_html}</span>
-                <span class="try-go">▶</span>
-            </span>
-        </a>""")
-    return f"""    <div class="section-header" id="try">
-        <span class="section-emoji">🚀</span>
-        <span class="section-title">פרויקטים live: נסו עכשיו בדפדפן</span>
-        <span class="section-count">{plural(len(cards))}</span>
-    </div>
-    <div class="try-grid">
-{chr(10).join(cards)}
-    </div>"""
-
-
 def render_stats(data: dict) -> str:
     """The views explorer: KPIs, a chart of views over time for the projects
     the reader picks, a brush to choose any range, and a ranking table that is
@@ -192,7 +163,7 @@ def render_stats(data: dict) -> str:
         f'<div class="stats-kpi-value" data-k="{k}">–</div><div class="stats-kpi-sub" data-k="{k}-sub"></div></div>')
     return f"""    <section class="stats" id="stats" hidden>
         <div class="section-header">
-            <span class="section-emoji">📈</span>
+            {icon('chart')}
             <span class="section-title">צפיות בפרויקטים</span>
             <span class="section-count stats-updated"></span>
         </div>
@@ -283,7 +254,7 @@ def render_stage(data: dict) -> str:
     )
     target = ' target="_blank" rel="noopener"' if first["ext"] else ""
     face = lambda k: f"""                <a class="stage-face stage-face-{k} {first['theme'] if k == 0 else ''}" href="{first['href'] if k == 0 else '#'}"{target if k == 0 else ''} tabindex="-1"{'' if k == 0 else ' aria-hidden="true"'}>
-                    <span class="stage-shot">{f'<img src="{first["img"]}" alt="צילום מסך של {first["name"]}" width="1440" height="900">' if k == 0 else '<img alt="" width="1440" height="900">'}</span>
+                    <span class="stage-shot">{f'<img fetchpriority="high" src="{first["img"]}" alt="צילום מסך של {first["name"]}" width="1440" height="900">' if k == 0 else '<img alt="" width="1440" height="900">'}</span>
                     <span class="stage-cap">
                         <span class="stage-icon">{first['icon'] if k == 0 else ''}</span>
                         <span class="stage-text">
@@ -302,6 +273,13 @@ def render_stage(data: dict) -> str:
 {chr(10).join(face(k) for k in range(3))}
             </div>
         </div>
+        <a class="stage-caption" href="{first['href']}"{target} tabindex="-1">
+            <span class="stage-name">{first["name"]}{f' <small>{first["sub"]}</small>' if first['sub'] else ''}</span>
+        </a>
+        <a href="#stage" class="stage-zoom" title="הגדלת המצגת" aria-label="הגדלת המצגת" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+        </a>
+        <span class="stage-progress" aria-hidden="true"></span>
         <div class="stage-nav">
             <div class="stage-pills" role="group" aria-label="בחירת פרויקט">
 {pills}
@@ -315,7 +293,7 @@ def render_stage(data: dict) -> str:
                 <span class="stage-speed-end" aria-hidden="true" title="מהיר">🐇</span>
                 <output class="stage-speed-out">כל 6.5 שניות</output>
             </label>
-            <span class="stage-count" aria-live="polite"><b>1</b> / {len(slides)}</span>
+            <span class="stage-count"><b>1</b> / {len(slides)}</span>
         </div>
         <script type="application/json" id="stage-data">{data_json}</script>
     </section>
@@ -346,124 +324,94 @@ def render_toc(data: dict) -> str:
     return f"""    <nav class="toc" id="toc" aria-label="תוכן עניינים">
         <div class="toc-bar">
             <span class="toc-title">תוכן עניינים</span>
-            <a href="#try" class="toc-try">🚀 {len(try_projects(data))} פרויקטים live</a>
-            <a href="#stats" class="toc-try toc-stats" hidden>📈 כניסות</a>
+            <a href="#try" class="toc-try">{len(try_projects(data))} בדפדפן</a>
+
             <button type="button" class="toc-sort-all">מיין הכל א–ת</button>
         </div>
         <div class="toc-grid">
 {chr(10).join(cols)}
         </div>
-    </nav>
-    <a href="#toc" class="to-toc" aria-label="חזרה לתוכן העניינים">↑</a>"""
+    </nav>"""
 
 
-def render_card(p: dict) -> str:
-    small = bool(p.get("small"))
-    classes = ["project-card"]
-    if small:
-        classes.append("card-small")
-    classes.append(p.get("theme", "t-indigo"))
-
-    # Small cards have no illustration column, so they skip the wrapper <div>
-    # that keeps the grid gap from separating header/desc/links.
-    pad = "" if small else "    "
-
-    badges = "".join(
-        f'\n{IND}{pad}            {render_badge(b)}' for b in p.get("badges", [])
-    )
-    title_html = (
-        f'\n{IND}{pad}            {p["title"]}{badges}\n{IND}{pad}        '
-        if badges
-        else p["title"]
-    )
-
-    tags = "".join(
-        f'\n{IND}{pad}                <span class="tag">{t}</span>' for t in p.get("tags", [])
-    )
-    tags_html = (
-        f'\n{IND}{pad}            <div class="card-tags">{tags}\n{IND}{pad}            </div>'
-        if tags
-        else ""
-    )
-
-    illus = ""
-    if p.get("illus"):
-        # dedent first so re-indenting is idempotent across rebuilds
-        from textwrap import dedent, indent
-
-        svg = dedent(p["illus"].replace("\t", "    ")).strip("\n")
-        illus = (
-            f'\n{IND}    <div class="card-illus">\n'
-            f'{indent(svg, IND + "        ")}\n'
-            f'{IND}    </div>'
-        )
-
-    body = f"""{IND}{pad}<div class="card-header">
-{IND}{pad}    <div class="card-icon">{p.get('icon', '')}</div>
-{IND}{pad}    <div>
-{IND}{pad}        <div class="card-title">{title_html}</div>{tags_html}
-{IND}{pad}    </div>
-{IND}{pad}</div>
-{IND}{pad}<div class="card-desc">{p['desc']}</div>{render_link_row(p['links'], pad)}"""
-
-    if not small:
-        body = f"{IND}    <div>\n{body}\n{IND}    </div>{illus}"
-
-    return f"""{IND}<!-- {p['title']} -->
-{IND}<div class="{' '.join(classes)}" id="{p['_anchor']}">
-{body}
-{IND}</div>"""
+def icon(name: str) -> str:
+    return f'<svg class="icon" aria-hidden="true"><use href="#i-{name}"/></svg>'
 
 
-def render_section(s: dict, number: int) -> str:
-    cards = "\n\n".join(render_card(p) for p in s["projects"])
-    rule = "═" * 42
-    return f"""    <!-- {rule}
-         {number}. {s['title']}
-    {rule} -->
-    <div class="section-header" id="{s['_anchor']}">
-        <span class="section-emoji">{s['emoji']}</span>
-        <span class="section-title">{s['title']}</span>
-        <span class="section-count">{plural(len(s['projects']))}</span>
+FEATURED = (
+    "foehn letras orbit dereh_kitzur 2048 transparency vedit birdman pardespedia "
+    "solar claudia hanadiv optimus mandelscape roadster"
+).split()
+CATEGORY_ICONS = {
+    "פרויקטי AI": "spark", "אפליקציות מלאות": "apps", "משחקים והרפתקאות": "game",
+    "כלים אינטראקטיביים": "tools", "ניסויי 3D": "cube",
+}
+
+
+def cover(key: str, priority: bool) -> str:
+    """Only show actual screenshots. Projects without one use the text layout."""
+    if not (SHOTS / f"{key}.webp").is_file():
+        return ""
+    loading = "eager" if priority else "lazy"
+    return (f'<div class="art" aria-hidden="true"><img class="preview" width="640" height="400" '
+            f'src="projects_page/shots/{key}.webp" loading="{loading}" alt=""></div>')
+
+
+def render_card(s: dict, p: dict, priority: bool) -> str:
+    key = p["_anchor"]
+    name = escape(p["title"])
+    category = escape(s["title"])
+    media = cover(key, priority)
+    layout = "" if media else " text-only"
+    primary = try_link(p)
+    main = primary or next(iter(p["links"]), None)
+    target = ' target="_blank" rel="noopener"' if main and main.get("external") else ""
+    launch = ""
+    if main:
+        action = main["label"] + " · " + p["title"]
+        launch = (f'<a class="launch" href="{escape(main["href"])}"{target} '
+                  f'aria-label="{escape(action)}" title="{escape(action)}">{icon("open")}</a>')
+    tags = "".join(f'<span dir="auto">{escape(t)}</span>' for t in p.get("tags", []))
+    badges = "".join(render_badge(b) for b in p.get("badges", []))
+    shot = (f' data-shot="projects_page/shots/big/{key}.webp"'
+            if (SHOTS_BIG / f"{key}.webp").exists() else "")
+    return f"""<article id="{key}" class="project-card{layout}" data-category="{s['_anchor']}" data-live="{int(bool(primary))}" data-ai="{int(is_ai(p))}"{shot}>
+    {media}
+    <div class="info">
+        <div class="eyeline">{icon(CATEGORY_ICONS.get(s['title'], 'cube'))}{category}</div>
+        <h2><a class="read" href="#{key}" aria-haspopup="dialog"><bdi>{name}</bdi></a></h2>
+        <div class="excerpt">{p['desc']}</div>
     </div>
-    <div class="{s.get('grid', 'projects')}">
+    {launch}
+    <button class="save" type="button" aria-label="שמירת {name}" aria-pressed="false" title="שמירה">{icon('bookmark')}</button>
+    <div class="full">
+        <h2><bdi>{name}</bdi></h2>
+        <div class="tags">{badges}{tags}</div>
+{render_link_row(p['links'], '')}
+        <div class="card-desc">{p['desc']}</div>
+    </div>
+</article>"""
 
-{cards}
 
-    </div><!-- /{s['title']} -->"""
+def render_gallery(data: dict) -> str:
+    entries = [(s, p) for s in data["sections"] for p in s["projects"]]
+    order = {key: i for i, key in enumerate(FEATURED)}
+
+    def rank(entry):
+        key = entry[1]["_anchor"]
+        return order.get(key, len(order)), not (SHOTS / f"{key}.webp").is_file()
+
+    entries.sort(key=rank)
+    return "\n".join(render_card(s, p, i < 3)
+                     for i, (s, p) in enumerate(entries))
 
 
-def render_header(data: dict) -> str:
-    projects = [p for s in data["sections"] for p in s["projects"]]
-    # the same list as the "פרויקטים live" gallery, so the two numbers agree
-    live = len(try_projects(data))
-    ai = sum(1 for p in projects if is_ai(p))
-    meta = data.get("site", {})
-    stats = [
-        (len(projects), "פרויקטים"),
-        (live, "Live Demos"),
-        (ai, "AI-Powered"),
-        (len(data["sections"]), "קטגוריות"),
-    ]
-    stat_html = "\n".join(
-        f'            <div class="stat"><div class="stat-num">{n}</div>'
-        f'<div class="stat-label">{label}</div></div>'
-        for n, label in stats
+def render_filters(data: dict) -> str:
+    return "\n".join(
+        f'<button type="button" data-category="{s["_anchor"]}" aria-pressed="false">'
+        f'{icon(CATEGORY_ICONS.get(s["title"], "cube"))}{escape(s["title"])}</button>'
+        for s in data["sections"]
     )
-    # subtitle and meta are optional: no key, no empty <p> taking up space
-    lines = [f"        <h1>{meta['title']}</h1>"]
-    if meta.get("subtitle"):
-        lines.append(f'        <p class="header-sub">{meta["subtitle"]}</p>')
-    if meta.get("meta"):
-        lines.append(f'        <p class="header-meta">{meta["meta"]}</p>')
-    head_html = "\n".join(lines)
-    return f"""    <header>
-{head_html}
-        <div class="header-stats">
-{stat_html}
-        </div>
-    </header>
-"""
 
 
 def assert_not_excluded(data: dict) -> None:
@@ -492,19 +440,22 @@ def build() -> str:
     data = json.loads(DATA.read_text(encoding="utf-8"))
     assert_not_excluded(data)
     assign_anchors(data)
-    sections = "\n\n".join(
-        render_section(s, i + 1) for i, s in enumerate(data["sections"])
-    )
+    projects = [p for s in data["sections"] for p in s["projects"]]
     html = TEMPLATE.read_text(encoding="utf-8")
-    html = html.replace("{{HEADER}}", render_header(data).rstrip("\n"))
-    html = html.replace("{{STAGE}}", render_stage(data))
-    html = html.replace("{{TOC}}", render_toc(data))
-    html = html.replace("{{TRY}}", render_try(data))
-    html = html.replace("{{SECTIONS}}", sections)
-    html = html.replace("{{STATS}}", render_stats(data))
-    OUTPUT.write_text(html, encoding="utf-8")
-    n = sum(len(s["projects"]) for s in data["sections"])
-    return f"built {OUTPUT} — {len(data['sections'])} sections, {n} projects"
+    values = {
+        "AUTHOR": escape(data["site"]["title"].partition(" - ")[0]),
+        "TITLE": escape(data["site"]["title"]),
+        "COUNT": str(len(projects)), "LIVE": str(len(try_projects(data))),
+        "AI_COUNT": str(sum(is_ai(p) for p in projects)),
+        "CATEGORIES": str(len(data["sections"])), "FILTERS": render_filters(data),
+        "DRAWINGS": (HERE / "assets" / "travellers.svg").read_text(encoding="utf-8"),
+        "STAGE": render_stage(data), "TOC": render_toc(data),
+        "GALLERY": render_gallery(data), "STATS": render_stats(data),
+    }
+    html = re.sub(r"\{\{i\.([a-z-]+)\}\}", lambda m: icon(m[1]), html)
+    html = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m[1]], html)
+    OUTPUT.write_text("\n".join(line.rstrip() for line in html.splitlines()) + "\n", encoding="utf-8")
+    return f"built {OUTPUT} — {len(data['sections'])} sections, {len(projects)} projects"
 
 
 # ── audit ────────────────────────────────────────────────────────────────────
