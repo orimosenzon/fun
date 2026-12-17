@@ -1,6 +1,10 @@
-<includeonly><div style="background-color: {{{רקע|#E8F0DA}}}; border: 1.5px solid {{{מסגרת|#4A5D23}}}; border-right: 8px solid {{{מסגרת|#4A5D23}}}; color: #1A1A1A; padding: 12px 16px; margin-bottom: 16px; border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,0.08);">
-{{{אייקון|}}} '''[[תקופות בחיי פרדס חנה-כרכור|{{{כותרת|}}}]]''' – {{{תיאור|}}}
-{{ציר זמן פרדס חנה-כרכור/מיני|{{{קטגוריה|}}}=visible}}
+<includeonly><div class="float-md-right ml-md-3" style="clear:left; box-sizing:border-box; width:max(250px, min(100%, calc((640px - 100%) * 999))); max-width:100%; margin-bottom:1em; border:1px solid {{{מסגרת|#4A5D23}}}; border-radius:6px; overflow:hidden; background:{{{רקע|#E8F0DA}}}; font-size:90%; direction:rtl; text-align:right">
+<div style="background:{{{מסגרת|#4A5D23}}}; color:#fff; padding:7px 10px; display:flex; align-items:center; gap:8px">
+<span style="font-size:150%; line-height:1">{{{אייקון|}}}</span>
+<span style="flex:1 1 auto; font-weight:bold; font-size:103%">[[תקופות בחיי פרדס חנה-כרכור|<span style="color:#fff">{{{כותרת|}}}</span>]]</span>
+</div>
+<div style="padding:8px 10px 2px; line-height:1.4; color:#1A1A1A">{{{תיאור|}}}</div>
+<div style="padding:2px 10px 10px">{{ציר זמן פרדס חנה-כרכור/מיני|{{{קטגוריה|}}}=visible}}</div>
 </div></includeonly><noinclude>
 == אופן השימוש ==
 זוהי תבנית בסיס לעיצוב תיבות התקופה. להטמעה בערכים, השתמשו באחת מ-6 התבניות הבאות:

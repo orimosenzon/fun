@@ -16,13 +16,13 @@ s = requests.Session(); s.headers["User-Agent"] = "wiki-template-reader/1.0"
 d = s.get(API, params=dict(action="query", titles=title, prop="revisions", rvprop="content", rvslots="main", format="json", formatversion=2)).json()
 text = d["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"]
 for name in build.TEMPLATES:
-    text = re.sub(r"\{\{\s*" + re.escape(name) + r"\s*(?=[|}\n])", "{{" + build.SANDBOX + name, text)
+    text = re.sub(r"\{\{\s*(?:תבנית:)?\s*" + re.escape(name) + r"\s*(?=[|}\n])", "{{" + build.SANDBOX + name, text)
 def period(m):
     src = s.get(API, params=dict(action="query", titles="תבנית:תקופה " + m.group(1), prop="revisions", rvprop="content", rvslots="main", format="json", formatversion=2)).json()
     body = src["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"]
     call = re.search(r"\{\{תקופה היסטורית(.*?)\}\}", body, re.S).group(1)
     return "{{" + build.SANDBOX + "תקופה היסטורית" + call + "}}"
-text = re.sub(r"\{\{תקופה (\d)\}\}", period, text)
+text = re.sub(r"\{\{(?:תבנית:)?תקופה (\d)\}\}", period, text)
 html = s.post(API, data=dict(action="parse", text=text, title=title, contentmodel="wikitext", prop="text", format="json", formatversion=2, disablelimitreport=1)).json()["parse"]["text"]
 os.makedirs(out, exist_ok=True)
 url = "https://pardespedia.info/index.php?title=" + urllib.parse.quote(title.replace(" ", "_"))
