@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>צומת כרכור — מעוז הדמוקרטיה</title>
+  <meta name="description" content="ארכיון צילומי המחאה בצומת כרכור. לדפדף בין הימים, להכיר את הצלמים ולראות את הצומת דרך העדשה.">
+  <meta property="og:locale" content="he_IL">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://orimosenzon.github.io/fun/vibe_coding/karkur/">
+  <meta property="og:title" content="צומת כרכור — מעוז הדמוקרטיה">
+  <meta property="og:description" content="ארכיון צילומי המחאה בצומת כרכור. אפשר לדפדף בתמונות לפי תאריך, צלם ומקום במפה.">
+  <meta property="og:image" content="https://lh3.googleusercontent.com/d/1IrcXyhxs9iia2ZFQxbIpqgGwHPfaXmZ_=w1200">
+  <meta property="og:image:alt" content="המחאה בצומת כרכור, צילום של עמוס גיל">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="assets/flag.svg">
+  <link rel="stylesheet" href="assets/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" as="font" href="assets/rubik-hebrew-wght-normal.woff2" crossorigin>
+  <link rel="preload" as="font" href="assets/GveretLevin.ttf" crossorigin>
+</head>
+<body>
+  <a class="skip" href="#content">דילוג לתמונות</a>
+  <header class="top">
+    <div class="wrap topline">
+      <a class="brand" href="#gallery" data-home><img width="44" height="47" src="assets/flag.svg" alt="">צומת כרכור</a>
+      <nav aria-label="ניווט בארכיון">
+        <a href="#gallery" data-view="gallery"><i data-icon="gallery"></i>גלריה</a>
+        <a href="#timeline" data-view="timeline"><i data-icon="timeline"></i>ציר הזמן</a>
+        <a href="#people" data-view="people"><i data-icon="camera"></i>צלמים</a>
+        <a href="#map" data-view="map"><i data-icon="map"></i>מפה</a>
+      </nav>
+      <div class="actions">
+        <button id="search" aria-label="חיפוש בארכיון"><i data-icon="search"></i><span>חיפוש בארכיון</span><kbd>/</kbd></button>
+        <a href="#favorites" id="favorites" data-view="favorites" aria-label="התמונות השמורות"><i data-icon="heart"></i><span>שמורות</span><b hidden></b></a>
+        <button data-about class="plain" aria-label="על הארכיון" title="על הארכיון"><i data-icon="info"></i></button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section id="hero" aria-label="מבחר תמונות מהצומת">
+      <div id="banner"></div>
+      <div class="wrap cover">
+        <div class="hero-text">
+          <div class="kicker">ארכיון המחאה</div>
+          <h1>צומת כרכור</h1>
+          <div class="script">מעוז הדמוקרטיה</div>
+          <div id="stats"></div>
+        </div>
+        <div class="cover-bottom">
+          <div class="carousel">
+            <button id="hero-prev" aria-label="התמונה הקודמת בשער"><i data-icon="right"></i></button>
+            <button id="hero-next" aria-label="התמונה הבאה בשער"><i data-icon="left"></i></button>
+            <div id="dots" aria-label="בחירת תמונה בשער"></div>
+            <button id="hero-play" aria-label="הפעלת מצגת בשער" title="הפעלת מצגת בשער"><i data-icon="play"></i></button>
+          </div>
+          <button id="hero-open" aria-label="פתיחת תמונת השער"><span id="caption"></span><i data-icon="expand"></i></button>
+        </div>
+      </div>
+    </section>
+    <div id="content" tabindex="-1" class="wrap">
+      <section id="heading"></section>
+      <section id="tools" aria-label="סינון תצלומים"></section>
+      <section id="extra"></section>
+      <section id="result" aria-label="תמונות"></section>
+      <div id="more"></div>
+    </div>
+  </main>
+  <footer class="wrap"><button data-about><i data-icon="info"></i>על הארכיון והקרדיטים</button><button data-up>חזרה למעלה <i data-icon="up"></i></button></footer>
+  <button id="to-top" class="circle" aria-label="חזרה לראש הגלריה" hidden><i data-icon="up"></i></button>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <dialog id="viewer" aria-label="מציג תמונות">
+    <div class="view-top">
+      <div class="row"><button data-close title="סגירה (Esc)" aria-label="סגירה"><i data-icon="close"></i></button>
+        <span id="position" dir="ltr"></span>
+      </div>
+      <div class="row" id="light-actions"></div>
+    </div>
+    <div id="stage">
+      <div id="photo"></div>
+      <button class="step prev" data-move="-1" aria-label="הקודמת"><i data-icon="right"></i></button>
+      <button class="step next" data-move="1" aria-label="הבאה"><i data-icon="left"></i></button>
+    </div>
+    <div id="details"></div>
+    <div id="film"></div>
+    <div id="view-message" role="status"></div>
+  </dialog>
+  <div id="message" role="status"></div>
+  <script src="data/photos.js"></script>
+  <script src="assets/leaflet/leaflet.js"></script>
+  <script src="assets/streets.js"></script>
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+  <script src="map.js"></script>
+  <script src="viewer.js"></script>
+  <script>startArchive();</script>
+</body>
+</html>

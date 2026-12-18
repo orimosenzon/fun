@@ -1,0 +1,30 @@
+const paths={
+ gallery:'<rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/>',
+ big:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 17 5-5 4 4 3-3 6 5"/><circle cx="15" cy="9" r="1.4"/>',
+ timeline:'<path d="M18 4v16M6 5h7m-3 7h3M4 19h9"/><circle fill="var(--paper,white)" cx="18" cy="5" r="2"/><circle fill="var(--paper,white)" cx="18" cy="12" r="2"/><circle fill="var(--paper,white)" cx="18" cy="19" r="2"/>',
+ camera:'<path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>',
+ map:'<path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6 3V6"/>',
+ pin:'<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/>',
+ people:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m0-15a3.5 3.5 0 0 1 0 6.5m2 3a5 5 0 0 1 4 5.5"/>',
+ search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+ heart:'<path d="M12 21 3 12C-2 4 8 0 12 7c4-7 14-3 9 5Z"/>',
+ left:'<path d="m15 5-7 7 7 7"/>',right:'<path d="m9 5 7 7-7 7"/>',down:'<path d="m6 9 6 6 6-6"/>',
+ up:'<path d="M12 21V3m-7 7 7-7 7 7"/>',
+ arrow:'<path d="M21 12H3m7 7-7-7 7-7"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M7 3v4m10-4v4M3 10h18M8 15h2m4 0h2"/>',
+ expand:'<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>',
+ close:'<path d="m5 5 14 14M5 19 19 5"/>',
+ play:'<path d="M7 4v16l13-8Z" fill="currentColor"/>',
+ pause:'<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+ sort:'<path d="M5 3v18m-3-4 3 4 3-4M11 5h10m-10 6h7m-7 6h4"/>',
+ grid:'<path stroke-width="3.9" d="M4 4h1m6 0h1m6 0h1M4 12h1m6 0h1m6 0h1M4 20h1m6 0h1m6 0h1"/>',
+ share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 11 6-4M9 13l6 4"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/>',
+ link:'<path d="M13 4h7v7m0-7L9 15M8 5H4v15h15v-4"/>',
+ zoom:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/>',
+ minus:'<path d="M5 12h14"/>',plus:'<path d="M5 12h14M12 5v14"/>',
+ check:'<path d="m4 12 5 5L20 6"/>',
+ target:'<circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="2"/>'
+};
+const icon=name=>`<svg aria-hidden="true" class="ico i-${name}" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
+document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon));
