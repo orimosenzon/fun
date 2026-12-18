@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>איך טרנספורמר מבין הקשר? · מעבדת הקשב</title>
+  <meta name="description" content="הסבר אינטראקטיבי בעברית לטרנספורמר, שיבוצי מילים, מרחב סמנטי וקשב רב־ראשי. משנים מספרים ורואים מה קורה.">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="preload" href="assets/rubik-hebrew-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script>try { if (localStorage.getItem('tl-theme')==='dark') document.documentElement.dataset.theme='dark'; } catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#intro">דילוג לניסוי הראשון</a>
+<svg width="0" height="0" class="symbols" aria-hidden="true">
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M10 5h9v9M19 5 6 18"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3.5 8.8 8.8 0 1 0 20.5 14Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 2 8"/></symbol>
+  <symbol id="hint" viewBox="0 0 24 24"><path d="M9 17c0-3-4-4-4-8a7 7 0 1 1 14 0c0 4-4 5-4 8ZM10 21h4"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M7 12V5a2 2 0 1 1 4 0v7-3a2 2 0 0 1 4 0v3-2a2 2 0 0 1 4 0v2a2 2 0 0 1 3 2v2c0 4-3 6-7 6h-2c-3 0-4-1-6-3l-5-6a2 2 0 0 1 3-2l2 2Z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+</svg>
+<header>
+  <div class="wrap head">
+    <a class="brand" href="#top"><img src="assets/mark.svg" width="40" height="40" alt="">מעבדת הקשב</a>
+    <nav id="nav" aria-label="פרקי המעבדה">
+      <a href="#intro">הניסוי</a><a href="#stats">סטטיסטיקה</a><a href="#space">מרחב וקטורי</a>
+      <a href="#attention">מנגנון הקשב</a><a href="#heads">ריבוי ראשים</a><a href="#architecture">הארכיטקטורה</a>
+    </nav>
+    <div class="utilities">
+      <button id="theme" class="round" aria-label="מצב כהה"><svg class="icon light"><use href="#moon"/></svg><svg class="icon dark"><use href="#sun"/></svg></button>
+      <a class="library" href="#more"><svg class="icon"><use href="#book"/></svg>להעמקה</a>
+      <button class="round" id="toggle-nav" aria-controls="nav" aria-expanded="false" aria-label="פרקי המעבדה"><svg class="icon"><use href="#menu"/></svg></button>
+    </div>
+  </div>
+  <div class="progress"></div>
+</header>
+<main id="top">
+  <section class="hero">
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <div class="kicker" dir="ltr"><i></i> ATTENTION IS ALL YOU NEED <span>/</span> 2017</div>
+        <h1>איך טרנספורמר<br>מבין <em>הקשר?</em></h1>
+        <p>איך מכונה יודעת אם ״עכבר״ הוא בעל חיים או אביזר מחשב? נעקוב אחרי מילה אחת, מהסטטיסטיקה של השפה ועד לקשב רב־ראשי.</p>
+        <div class="hero-actions">
+          <a href="#intro" class="primary">מתחילים בניסוי <svg class="icon"><use href="#down"/></svg></a>
+          <a href="#attention" class="quiet">ישר למנגנון הקשב <svg class="icon"><use href="#left"/></svg></a>
+        </div>
+      </div>
+      <div class="hero-art" dir="ltr">
+        <canvas id="field" aria-hidden="true"></canvas>
+        <button class="concept hub" data-context="-1" aria-label="עכבר, הצגת שני ההקשרים">עכבר</button>
+        <button class="concept pc" data-context="0" aria-label="בחירת הקשר של מחשב">מחשב</button>
+        <button class="concept cheese" data-context="1" aria-label="בחירת הקשר של גבינה">גבינה</button>
+        <button class="satellite key" data-context="0">מקלדת</button><button class="satellite screen" data-context="0">מסך</button>
+        <button class="satellite tail" data-context="1">זנב</button><button class="satellite cat" data-context="1">חתול</button>
+        <a id="art-hint" href="#intro" dir="rtl"><svg class="icon"><use href="#hand"/></svg>לחצו על מילה כדי לשנות את ההקשר</a>
+      </div>
+    </div>
+  </section>
+  <section class="chapter first" id="intro">
+    <div class="wrap">
+      <div class="cap"><b>01</b> ניסוי פתיחה</div>
+      <div class="chapter-line">
+        <h2>אותה מילה, שני עולמות</h2>
+        <div class="seg context" role="group" aria-label="המשפט בניסוי"></div>
+      </div>
+      <p class="lead">בחרו מילה במשפט. הקשתות מראות מאילו מילים היא אוספת מידע. ככל שהקשת עבה יותר, כך משקל הקשב גדול יותר.</p>
+      <div class="panel opener">
+        <div class="graphside">
+          <div class="panel-top"><h3>מפת הקשב</h3><div class="seg headpicker" role="group" aria-label="ראש קשב"></div></div>
+          <div id="arc"></div>
+          <div class="between small"><span id="arc-label"></span><button class="textbutton" id="reset-arc"><svg class="icon"><use href="#reset"/></svg>איפוס הניסוי</button></div>
+        </div>
+        <div class="observe">
+          <div class="eyebrow">מבט מקרוב</div>
+          <div id="focus-result" aria-live="polite"></div>
+          <label class="check"><input type="checkbox" id="block">הסתירו את המילה האחרונה</label>
+        </div>
+      </div>
+      <div class="note"><svg class="icon"><use href="#hint"/></svg><p><strong>ניסוי מחשבתי.</strong> בחרו ב״העכבר״ בראש הראשון והחליפו משפט. משקלי הקשב של המילה נשארים זהים, אבל המידע שעובר בקשת משתנה. בהמשך נפתח כל מספר ונראה למה.</p></div>
+      <details><summary>מה אמיתי בניסוי הזה?</summary>
+        <p>זהו חישוב קשב אמיתי על חמש מילים, עם מספרים קטנים שבחרנו ביד כדי להפריד בין תפקידים. כל מילה היא טוקן אחד בדוגמה. במודל אמיתי טוקן עשוי להיות גם חלק ממילה, והמשקלים נלמדים באימון. משקל קשב מודד מקדם בתערובת של ראש אחד. לבדו הוא אינו מדד להשפעה על ההחלטה הסופית.</p>
+        <p>בדף הזה נקרא למנגנון שימת הלב (Attention) בשם ״קשב״. המאמר <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener" dir="ltr">Attention Is All You Need</a> מ־2017, מאת וסוואני ועמיתיו מ־Google Brain, מ־Google Research וממוסדות נוספים, הציג את הטרנספורמר כמודל לתרגום. נתחיל בשאלה מה בכלל אפשר ללמוד מתוך טקסט.</p>
+      </details>
+    </div>
+  </section>
+  <section class="chapter tint" id="stats">
+    <div class="wrap">
+      <div class="cap"><b>02</b> מסטטיסטיקה למשמעות</div>
+      <h2>תגיד לי מי השכנים שלך</h2>
+      <p class="lead">דמיינו שאתם קוראים שפה זרה. שתי מילים שמופיעות שוב ושוב באותן סביבות כנראה קשורות זו לזו. נבנה לכל מילה רשימה של ספירות ונקרא לה <strong>וקטור</strong>.</p>
+      <div class="panel">
+        <div class="panel-top"><h3>בנו אוסף משפטים</h3><button class="textbutton" id="corpus-reset"><svg class="icon"><use href="#reset"/></svg>התחלה מחדש</button></div>
+        <p class="small">כאן סופרים כמה פעמים מילה ורמז מופיעים יחד במשפט. הוסיפו כמה משפטים וראו איך משתנים השכנים של ״עכבר״.</p>
+        <div id="samples" class="choices"></div>
+        <div class="split">
+          <div><div class="between"><h4>ספירות משותפות</h4><span id="sentence-count" class="small"></span></div>
+            <div id="counts"></div><div class="small">אפשר ללחוץ על כל תא כדי להוסיף לו הופעה אחת.</div>
+          </div>
+          <div><h4>דמיון לעכבר לפי זווית</h4><div id="sim-bars" aria-live="polite"></div></div>
+        </div>
+        <div class="between control-line"><button class="subtle" id="undo">ביטול הוספה</button><button class="textbutton" id="double">הכפלת כל הספירות של עכבר</button></div>
+        <details><summary>הצגת המשפטים שנספרו</summary><div id="sentences"></div></details>
+      </div>
+      <div class="insight-grid">
+        <div><h3>למה מודדים זווית?</h3><p>אם נכפיל את כל הספירות של ״עכבר״, הווקטור יתארך פי שניים אבל היחס בין הרמזים יישמר. דמיון קוסינוס מודד עד כמה שני וקטורים פונים לאותו כיוון. הוא שווה ל־1 באותו כיוון, ל־0 בזווית ישרה ול־‎−1 בכיוונים הפוכים.</p><div class="formula">cos(x, y) = (x · y) / (‖x‖ ‖y‖)</div></div>
+        <div><h3>ומה עם משמעות?</h3><p>הדמיון הזה מספק רמז. ״חם״ ו״קר״ יכולים להופיע שניהם ליד ״מזג אוויר״ אף שמשמעותם הפוכה. גם הטיות אנושיות בטקסט עלולות לעבור למספרים. ערכו את האוסף ובדקו כמה בקלות אפשר להשפיע על התוצאה.</p></div>
+      </div>
+    </div>
+  </section>
+  <section class="chapter" id="space">
+    <div class="wrap">
+      <div class="cap"><b>03</b> שיבוץ במרחב וקטורי</div>
+      <h2>איך נראים מאה ממדים?</h2>
+      <p class="lead">טבלת הספירות נעשית עצומה כשיש מאות אלפי מילים. שיבוץ <bdi>(Embedding)</bdi> מייצג כל מילה במספר קטן יותר של קואורדינטות נלמדות. כאן תגלו מה נשמר במעבר מהטבלה למרחב.</p>
+      <div class="panel space-panel">
+        <div class="panel-top"><h3>מפת המילים <span class="badge">GloVe · 100D</span></h3><button class="textbutton" id="spin">עצירת סיבוב</button></div>
+        <div class="space-layout">
+          <div class="universe">
+            <canvas id="space-view" aria-label="היטל של וקטורי מילים בתלת ממד. אפשר לבחור מילים גם בתיבות הבחירה."></canvas>
+            <div class="map-guide">גררו לסיבוב · לחצו לבחירה</div>
+            <div class="zoom" dir="ltr"><button aria-label="התרחקות">−</button><button aria-label="חזרה למבט הראשון">◎</button><button aria-label="התקרבות">+</button></div>
+          </div>
+          <div class="space-controls">
+            <div class="seg" id="vector-mode"><button aria-pressed="true">השוואה</button><button aria-pressed="false">אנלוגיה</button></div>
+            <div id="word-selects"></div>
+            <div id="cos-result" aria-live="polite"></div>
+            <div id="neighbors"></div>
+          </div>
+        </div>
+        <div id="map-legend"></div>
+        <p class="small map-tip">הצבעים מציינים קבוצות שסימנו ידנית. העבירו את ההשוואה מ״מחשב״ ל״חתול״. מה אפשר ללמוד מהשכנים של ״עכבר״ על השימושים הנפוצים במילה? במצב אנלוגיה נסו להוסיף לווקטור של מדינה את ההפרש בין עיר בירה למדינה אחרת.</p>
+        <div id="barcode"></div>
+        <div class="small" id="bar-info"></div>
+      </div>
+      <div class="note"><svg class="icon"><use href="#hint"/></svg><p>אלה <strong>93 מילים באנגלית</strong> מתוך GloVe, עם תוויות בעברית. המפה מציגה שלושה צירים שנבחרו בעזרת PCA ומשמרים כ־30% מהשונות במדגם. קרבה על המסך עלולה להטעות. כל ההשוואות מחושבות על מלוא 100 הממדים.</p></div>
+      <details><summary>איך GloVe לומד וקטורים, ומה שונה בטרנספורמר?</summary><p>ב־<a href="https://aclanthology.org/D14-1162/" target="_blank" rel="noopener">GloVe</a> מכוונים שני אוספי וקטורים, למילים ולהקשרים, כך שמכפלה פנימית בתוספת איברי הטיה תתקרב ללוגריתם של מספר ההופעות המשותפות. מקטינים שגיאה ריבועית משוקללת עבור ספירות חיוביות. רצף של ממדים פועל יחד, ואין הכרח שממד בודד יתאים למושג שאפשר לתת לו שם.</p>
+      <div class="formula">wᵢ · cⱼ + bᵢ + b′ⱼ ≈ log(Xᵢⱼ)</div>
+      <p>GloVe נותן לאותו כתיב ייצוג קבוע. בטרנספורמר גם וקטורי הפתיחה נלמדים, אבל בהמשך הווקטור בכל מיקום משתנה בהתאם לשאר המשפט. ניסוי הקשב הבא משתמש במודל לימודי נפרד.</p></details>
+    </div>
+  </section>
+  <section class="chapter tint" id="attention">
+    <div class="wrap">
+      <div class="cap"><b>04</b> מנגנון הקשב · Self-Attention</div>
+      <h2>איך מילה בוחרת למי להקשיב?</h2>
+      <p class="lead">נחלק את המשפט לטוקנים, יחידות טקסט שהמודל קורא. כאן כל מילה היא טוקן אחד. כל טוקן שולח שאילתה, מציג מפתח ומציע ערך. כשהשאילתה של ״העכבר״ מתאימה למפתח של ״למחשב״, חלק גדול מהערך של ״למחשב״ זורם אל ״העכבר״. כל הטוקנים עושים זאת במקביל.</p>
+      <div class="qkv">
+        <article class="q"><b>Q</b><h3>שאילתה <small>Query</small></h3><strong>מה אני מחפש?</strong><p>וקטור שמייצג את סוג המידע הדרוש לטוקן הקורא. למשל, רמז שיעזור לפענח את המילה ״עכבר״.</p></article>
+        <article class="k"><b>K</b><h3>מפתח <small>Key</small></h3><strong>לאילו חיפושים אני מתאים?</strong><p>וקטור שמשווים לשאילתה. מידת ההתאמה קובעת כמה משקל יקבל כל טוקן ביחס לאחרים.</p></article>
+        <article class="v"><b>V</b><h3>ערך <small>Value</small></h3><strong>איזה מידע אעביר?</strong><p>התוכן שנכנס לתערובת. אפשר לשנות את הערך ולהשאיר את מפת המשקלים בדיוק כפי שהייתה.</p></article>
+      </div>
+      <div class="equation" dir="ltr"><span>Attention(<i class="q">Q</i>, <i class="k">K</i>, <i class="v">V</i>) = </span><span>softmax(<span class="frac"><span><i class="q">Q</i><i class="k">K</i><sup>T</sup></span><span>√d<sub>k</sub></span></span>) <i class="v">V</i></span></div>
+      <div class="panel lab">
+        <div class="panel-top"><h3>פותחים את הקופסה</h3><button class="textbutton" id="lab-reset"><svg class="icon"><use href="#reset"/></svg>איפוס המעבדה</button></div>
+        <div class="between lab-picks"><div class="seg context" role="group" aria-label="המשפט במעבדה"></div><div class="seg headpicker" role="group" aria-label="ראש לחישוב"></div></div>
+        <div class="steps"><button>1 <span>הטלות</span></button><button>2 <span>ציונים</span></button><button>3 <span>משקלים</span></button><button>4 <span>ערכים</span></button></div>
+        <div class="select-query"></div>
+        <div id="step"></div>
+        <div id="readout"></div>
+        <div class="between"><button class="subtle" id="prev">לשלב הקודם</button><button class="primary" id="next"></button></div>
+      </div>
+      <details><summary>מה בדיוק נבחר מראש בדוגמה?</summary>
+        <p>כל שורה ב־X היא מילה בשישה ממדים. ארבעת הראשונים מסמנים אדם, פועל, מושא ורמז. בחמישי בחרנו מספר חיובי לטכנולוגיה ושלילי להקשר של חיה, ובשישי קוד מיקום פשוט. אלו תכונות שהכנו לשיעור. במשפטים האלה לשורת ״את״ יש רק אפסים, ולכן השאילתה שלה נותנת משקל אחיד לכל מפתח מותר.</p>
+        <p>בניסוי הראשוני, התכונה החמישית של ״העכבר״ היא אפס בשני המשפטים, ולכן השאילתה שלו קבועה. גם השורה החמישית בכל מטריצת מפתחות היא אפס, ולכן כל המפתחות נשארים זהים. החלפת המשפט משנה את הערכים בשני הראשים הראשונים ואת השאילתות של הפועל ושל המילה האחרונה. נסו לשנות פרמטר בשורה החמישית של <bdi>Wₖ</bdi> ובדקו מה קורה כשמחליפים משפט.</p>
+      </details>
+      <details><summary>למה מחלקים בשורש הממד?</summary><p>אם רכיבי השאילתה והמפתח בלתי תלויים, עם ממוצע אפס ושונות אחת, שונות המכפלה הפנימית היא מספר הרכיבים, <bdi>dₖ</bdi>. חלוקה ב־<bdi>√dₖ</bdi> מחזירה את השונות לאחת. בלי זה, בממדים גדולים הפרש הציונים עלול להיות גדול כל כך ש־softmax ייתן כמעט את כל המשקל למקום אחד, והנגזרות יהיו קטנות מאוד.</p></details>
+    </div>
+  </section>
+  <section class="chapter" id="heads">
+    <div class="wrap">
+      <div class="cap"><b>05</b> קשב רב־ראשי · Multi-Head Attention</div>
+      <h2>משפט אחד, כמה נקודות מבט</h2>
+      <p class="lead">כל ראש מקבל את אותו X, אך מפעיל עליו שלוש מטריצות משלו. כך אפשר לאסוף מידע מכמה מקומות בבת אחת ולשמור על ההבדלים ביניהם. כבו ראש אחד ובדקו אילו רכיבי פלט מושפעים.</p>
+      <div class="panel">
+        <div class="between"><div class="seg context" role="group" aria-label="המשפט לכל הראשים"></div><a class="textbutton" href="#attention">עריכת המשקלים במעבדה</a></div>
+        <div class="select-query"></div>
+        <div class="small" id="head-options"></div>
+        <div id="maps"></div>
+        <div id="concat"></div>
+        <details><summary>איך מתקבל כל רכיב בפלט? הצגת מטריצת הפלט וחיבור המעקף</summary><div id="output-calc"></div></details>
+        <div id="compare"></div>
+      </div>
+      <div class="note"><svg class="icon"><use href="#hint"/></svg><p>כאן בחרנו שלושה דפוסי קשב להמחשה. במודל הבסיסי במאמר פעלו <strong>8 ראשים</strong> של 64 ממדים כל אחד. אין הבטחה שראש שלמד לבד יתמחה בתפקיד יחיד. הראשים פועלים במקביל, ואילו השכבות הבאות כבר קוראות את התוצאה המעודכנת.</p></div>
+      <h3 class="subhead">מי מלמד את המטריצות מה לחפש?</h3>
+      <p class="lead">באימון לתרגום יודעים מה המילה הבאה בתרגום הנכון. אפשר לחשב עד כמה התחזית שגויה ולהעביר את הנגזרת לאחור עד למשקלי הקשב. אין צורך לסמן למודל לאן להסתכל.</p>
+      <div class="panel">
+        <div class="panel-top"><h3>אימון של פרמטר אחד</h3><button id="train-reset" class="textbutton"><svg class="icon"><use href="#reset"/></svg>איפוס</button></div>
+        <p>בתרגיל נפרד, המודל צריך לבחור בין שתי תשובות. הוא מקבל שני רמזים, אחד תומך בתשובה הנכונה ואחד מטעה. בכל צעד נזיז מספר אחד בשאילתה בכיוון שמקטין את ההפסד.</p>
+        <div class="split"><div id="training" aria-live="polite"></div><div id="trend"></div></div>
+        <div class="choices"><button class="primary" id="train">צעד אימון</button><button class="subtle" id="train-ten">10 צעדים</button></div>
+        <details><summary>הצגת החישוב של צעד האימון הבא</summary>
+          <p>הקלט הוא 1 והפרמטר היחיד הוא q. גם המפתחות וגם הערכים קבועים, ‎+1 ו־‎−1. נחשב קשב, נתרגם את הפלט z להסתברות באמצעות סיגמואיד ונחשב הפסד לוגריתמי. כאן השתמשנו בירידת מפל פשוטה עם קצב למידה 0.2. במאמר השתמשו באופטימייזר Adam.</p>
+          <div class="formula">[a, b] = softmax([q, −q])<br>z = a − b &nbsp; · &nbsp; p = σ(3z)<br>L = −ln(p) &nbsp; · &nbsp; dL/dq = 3(p−1) · 4ab</div><div class="formula" id="gradient"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+  <section class="chapter tint" id="architecture">
+    <div class="wrap">
+      <div class="cap"><b>06</b> הארכיטקטורה · Transformer</div>
+      <h2>מהמשפט המקורי לתרגום</h2>
+      <p class="lead">בטרנספורמר של 2017 יש שני מגדלים. המקודד קורא את כל משפט המקור. המפענח מקבל את הפלט שכבר הופק, נעזר במקודד וחוזה את הטוקן הבא. בחרו תחנה בתרשים כדי לעקוב אחרי מסלול המידע.</p>
+      <div class="panel route">
+        <div id="diagram"></div>
+        <div class="station"><div id="explain" aria-live="polite"></div><div class="between"><button class="subtle" id="back">הקודם</button><button class="primary" id="forward">הבא</button></div></div>
+      </div>
+      <details><summary>למה היה צריך להוסיף מיקום? נסו את גלי הסינוס והקוסינוס</summary>
+        <p>בקשב עצמי ללא מיקום וללא מסכה, החלפת סדר השורות רק מחליפה את סדר הפלטים. נסו להחליף בין ״חתול רדף אחרי עכבר״ ל״עכבר רדף אחרי חתול״. לאותן מילים יש אותם שכנים, אבל התפקידים התהפכו. כדי להבחין ביניהם, במאמר הוסיפו לווקטור הפתיחה תבנית גלים שונה לכל מיקום.</p>
+        <label class="slider">מיקום הטוקן <input id="pos" type="range" min="0" max="100" value="3"><output id="position"></output></label>
+        <div id="waves"></div>
+        <div class="formula">PE(pos, 2i) = sin(pos / 10000<sup>2i/d</sup>)<br>PE(pos, 2i+1) = cos(pos / 10000<sup>2i/d</sup>)</div>
+        <p>כאן הקטנו את הממד d לשישה כדי לראות שלושה זוגות. התדרים השונים מאפשרים לזהות גם שינוי מקומי וגם מבנה על פני מרחק. לכל היסט קבוע, זוג סינוס וקוסינוס במיקום החדש מתקבל מסיבוב של הזוג הישן באותה זווית בכל נקודת מוצא.</p>
+      </details>
+      <details><summary>איך זה קשור למודלים כמו GPT?</summary><p>מודלים רבים ליצירת טקסט משתמשים במבנה מפענח בלבד. השאלה והתשובה נמצאות באותו רצף, וקשב עצמי סיבתי מאפשר לכל מיקום לקרוא את הקידומת עד אליו. במבנה כזה אין צורך במגדל מקודד נפרד ובקשב צולב אליו. פרטים כמו קידוד המיקום וסדר הנרמול משתנים בין מודלים.</p></details>
+      <div class="panel quiz"><div class="between"><h3>בדיקת הבנה</h3><span class="small" id="quiz-count"></span></div><div id="question"></div></div>
+    </div>
+  </section>
+  <section class="chapter" id="more"><div class="wrap">
+    <div class="cap"><svg class="icon"><use href="#book"/></svg> להעמקה</div>
+    <h2>לקרוא, לראות ולהמשיך לחקור</h2>
+    <p class="lead">שני שיעורי אנימציה באנגלית של <bdi>3Blue1Brown</bdi> על מודלי שפה. הנגן החיצוני ייטען רק בלחיצה.</p>
+    <div class="movies" id="videos"></div>
+    <div class="sources">
+      <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener"><b>המאמר המקורי</b><bdi>Vaswani et al. (2017) · Attention Is All You Need</bdi><svg class="icon"><use href="#external"/></svg></a>
+      <a href="https://arxiv.org/pdf/1706.03762#page=4" target="_blank" rel="noopener"><b>נוסחאות ותרשימים</b><bdi>Section 3.2 · Attention</bdi><svg class="icon"><use href="#external"/></svg></a>
+      <a href="https://aclanthology.org/D14-1162/" target="_blank" rel="noopener"><b>שיבוצי מילים</b><bdi>Pennington, Socher &amp; Manning (2014) · GloVe</bdi><svg class="icon"><use href="#external"/></svg></a>
+      <a href="https://github.com/stanfordnlp/GloVe" target="_blank" rel="noopener"><b>מקור הנתונים במפה</b><bdi>Stanford GloVe 6B · Wikipedia 2014 + Gigaword 5 · PDDL</bdi><svg class="icon"><use href="#external"/></svg></a>
+    </div>
+  </div></section>
+</main>
+<footer><div class="wrap between"><a class="brand" href="#top"><img src="assets/mark.svg" width="32" height="32" alt="">מעבדת הקשב</a><a class="quiet" href="#top">חזרה למעלה ↑</a></div></footer>
+<script src="assets/vectors.js"></script><script src="math.js"></script>
+<script src="app.js"></script><script src="space.js"></script><script src="attention.js"></script><script src="journey.js"></script>
+</body>
+</html>
