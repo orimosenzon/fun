@@ -1257,7 +1257,17 @@ ${tracks}
 
   /* ---------- sheets ---------- */
 
-  const closeSheet = () => { el('draft-sheet').hidden = true; };
+  /* The rename form borrows `ed` to reuse the save path, with no editor on
+   * screen. However that form goes away - back, the x, a tap outside it - the
+   * borrowed editor has to go with it. Left behind, it was an editor nobody
+   * could see: on 18/12/2026 a switch to satellite repainted its line and
+   * dots (app.js repaints any live editor after a basemap change), and Yoav
+   * was left looking at a line with points on it and no bar, so no
+   * "בטל נקודה" and no way out. */
+  const closeSheet = () => {
+    el('draft-sheet').hidden = true;
+    if (ed && ed.renaming) stopEditor(true);
+  };
 
   function openSheet(html) {
     el('draft-card').innerHTML = html;
@@ -1777,7 +1787,8 @@ ${tracks}
           return;
         }
         if (act === 'rename') {
-          ed = { mode: seg.mode, path: seg.path.slice(), editing: seg, paused: true };
+          stopEditor(true);
+          ed = { mode: seg.mode, path: seg.path.slice(), editing: seg, paused: true, renaming: true };
           askDetails();
           return;
         }
@@ -1884,10 +1895,9 @@ ${tracks}
       else if (act === 'send-now') send();
       else if (act === 'save') save();
       else if (act === 'resume' || act === 'back') {
+        // Coming back from the rename form, there is no live editor to return
+        // to, and closeSheet puts the borrowed one away.
         closeSheet();
-        // Coming back from the rename form, there is no live editor to return to.
-        if (ed && ed.paused && ed.editing && !ed.watch
-            && ed.mode !== 'draw' && ed.mode !== 'trip') stopEditor(true);
       }
     });
 
