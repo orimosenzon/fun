@@ -24,6 +24,80 @@ function setBone(mesh, a, b, f0 = 0, f1 = 1) {
   mesh.quaternion.setFromUnitVectors(Y, vd.multiplyScalar(1 / L));
 }
 
+// Knit the sleeve/trouser around the bone. A flared hem and changing
+// cross section give the bent joints a continuous silhouette.
+const DOWN = new THREE.Vector3(0,-1,0);
+function cloth(length, profile) {
+  const mesh = new THREE.BufferGeometry(), positions = [], indices = [];
+  const N = 22;
+  profile.forEach(([at,radius,ripple=0],j)=>{
+    for(let i=0;i<N;i++) {
+      const a = 2*Math.PI*i/N;
+      const r = radius + ripple*(Math.sin(5*a+2*at)+.45*Math.sin(8*a-at));
+      positions.push(r*Math.cos(a),(.5-at)*length,r*Math.sin(a));
+      if (j) {
+        const a0=(j-1)*N+i, b=(j-1)*N+(i+1)%N;
+        indices.push(a0,b,a0+N,b,b+N,a0+N);
+      }
+    }
+  });
+  mesh.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  mesh.setIndex(indices);
+  mesh.computeVertexNormals();
+  return mesh;
+}
+
+function setCloth(mesh, a, b) {
+  va.fromArray(a); vb.fromArray(b);
+  mesh.position.lerpVectors(va,vb,.5);
+  mesh.quaternion.setFromUnitVectors(DOWN,vd.subVectors(vb,va).normalize());
+}
+
+// One articulated palm, not two meshes swapped at half closure.
+// The little finger curls first; the thumb closes last across the fingers.
+function makeHand(hand, sg, sk, M) {
+  const round = (x,y,z,r,parent) => M(new RoundedBoxGeometry(x,y,z,2,r),sk,parent);
+  const palm = round(.104,.044,.087,.019,hand);
+  palm.position.set(.047,0,0);
+  const fingers = [];
+  for(let i=0;i<4;i++) {
+    let parent=hand;
+    const joints=[];
+    const length=[.086,.092,.085,.069][i];
+    let x=.088-.003*Math.abs(i-1);
+    for(const fraction of [.45,.32,.23]) {
+      const joint=new THREE.Group();
+      joint.position.x=x;
+      if (!joints.length) joint.position.z=sg*(i-1.5)*.020;
+      parent.add(joint);
+      x=fraction*length;
+      const bone=round(x+.014,.021,.020,.009,joint);
+      bone.position.x=x*.5;
+      joints.push(joint);
+      parent=joint;
+    }
+    fingers.push(joints);
+  }
+  const thumb = new THREE.Group();
+  hand.add(thumb); thumb.position.set(.030,-.006,-sg*.033);
+  round(.075,.028,.031,.013,thumb).position.x=.03;
+  const tip=round(.041,.025,.028,.012,thumb);
+  tip.position.set(.073,-.004,sg*.008);
+  return open=>{
+    const fist=1-open;
+    palm.scale.y=1+fist*.19;
+    for(let i=0;i<4;i++){
+      const [base,mid,end]=fingers[i], k=fist+fist*open*(i-1.5)*.28;
+      base.rotation.z=-.045-1.50*k;
+      mid.rotation.z=-.06-1.75*k;
+      end.rotation.z=-.025-1.12*k;
+    }
+    thumb.rotation.z=-.23-.54*fist;
+    thumb.rotation.y=sg*(.20-.72*fist*fist);
+    tip.rotation.y=-sg*(.4+.35*fist);
+  };
+}
+
 export class Rig {
   constructor({ skin = 0xd9a47a, hair = 0x1a1410, belt = 0x111111, ribbon = null } = {}) {
     const g = this.group = new THREE.Group();
@@ -37,38 +111,44 @@ export class Rig {
     const cyl = (rTop, rBot, h, mat, parent) => M(new THREE.CylinderGeometry(rTop, rBot, h, 20, 1), mat, parent);
     const sph = (r, mat, parent) => M(new THREE.SphereGeometry(r, 20, 14), mat, parent);
     const P = this.p = {};
+    const cotton=gi.clone(); cotton.side=THREE.DoubleSide;
+    this.sway = { last:null, vx:0, vz:0, x:0, z:0 };
+    this.tails = [];
 
     // --- רגליים וזרועות ---
     for (const s of ['L', 'R']) {
-      P['thigh' + s] = cyl(0.09, 0.112, DIM.thigh, gi);
-      P['knee' + s] = sph(0.089, gi);
+      P['thigh' + s] = M(cloth(DIM.thigh,[
+        [-.09,.092],[.10,.114,.002],[.5,.102,.004],[.79,.097,.005],[.88,.092,.003],[.94,.096,.003],[1.04,.087]
+      ]),cotton);
+      P['knee' + s] = sph(.092, gi);
       P['shinSkin' + s] = cyl(0.04, 0.05, DIM.shin, sk);
-      P['shin' + s] = cyl(0.092, 0.089, DIM.shin * 0.84, gi);          // מכנסי הגי רחבים עד מעל הקרסול
+      P['shin' + s] = M(cloth(DIM.shin,[
+        [-.04,.085],[.06,.095,.002],[.14,.092,.003],[.27,.098,.003],[.58,.087,.005],[.8,.083,.004],[.83,.085,.004],[.84,.081,.004],[.829,.074,.004]
+      ]),cotton);          // מכנסי הגי רחבים עד מעל הקרסול
       P['hip' + s] = sph(0.11, gi);
 
       const foot = P['foot' + s] = new THREE.Group(); g.add(foot);
-      sph(0.043, sk, foot);
+      sph(.043, sk, foot);
+      const arch=sph(.055,sk,foot); arch.scale.set(1.58,.60,.79); arch.position.set(.045,-.030,0); arch.rotation.z=-.22;
+      const toesTop=sph(.040,sk,foot); toesTop.scale.set(1.54,.48,1.12); toesTop.position.set(.110,-.042,0);
       const sole = M(new RoundedBoxGeometry(0.17, 0.05, 0.09, 4, 0.024), sk, foot); sole.position.set(0.035, -0.052, 0);
       const toes = M(new RoundedBoxGeometry(0.09, 0.036, 0.094, 4, 0.017), sk, foot); toes.position.set(0.145, -0.06, 0);
       const heel = sph(0.04, sk, foot); heel.position.set(-0.045, -0.04, 0);
 
-      P['shoulder' + s] = sph(0.083, gi);
-      P['upper' + s] = cyl(0.068, 0.081, DIM.upper, gi);
-      P['elbow' + s] = sph(0.068, gi);
+      P['shoulder' + s] = sph(.09, gi);
+      P['upper' + s] = M(cloth(DIM.upper,[
+        [-.06,.082],[.10,.089,.002],[.48,.082,.004],[.72,.080,.005],[.86,.074,.004],[.93,.077,.002],[1.04,.067]
+      ]),cotton);
+      P['elbow' + s] = sph(.073, gi);
       P['foreSkin' + s] = cyl(0.034, 0.045, DIM.fore, sk);
-      P['sleeve' + s] = cyl(0.078, 0.068, DIM.fore * 0.72, gi);         // שרוול רחב עד אמצע האמה
+      P['sleeve' + s] = M(cloth(DIM.fore,[
+        [-.04,.066],[.04,.075,.002],[.18,.074,.003],[.50,.070,.004],[.65,.069,.004],[.68,.071,.004],[.70,.069,.004],[.697,.061,.004]
+      ]),cotton);         // שרוול רחב עד אמצע האמה
 
       const hand = P['hand' + s] = new THREE.Group(); g.add(hand);
       const sg = s === 'L' ? -1 : 1;
-      const fist = new THREE.Group(); hand.add(fist);
-      const fb = M(new RoundedBoxGeometry(0.098, 0.078, 0.092, 4, 0.028), sk, fist); fb.position.set(0.062, 0.002, 0);
-      const th = M(new RoundedBoxGeometry(0.05, 0.026, 0.03, 3, 0.012), sk, fist); th.position.set(0.075, -0.03, -sg * 0.022);
-      const open = new THREE.Group(); hand.add(open);
-      const palm = M(new RoundedBoxGeometry(0.10, 0.03, 0.086, 4, 0.013), sk, open); palm.position.set(0.062, 0, 0);
-      const fing = M(new RoundedBoxGeometry(0.09, 0.022, 0.08, 4, 0.01), sk, open); fing.position.set(0.15, 0, 0);
-      const thumb = M(new RoundedBoxGeometry(0.06, 0.02, 0.026, 3, 0.009), sk, open); thumb.position.set(0.085, -0.004, -sg * 0.05); thumb.rotation.y = sg * 0.35;
-      const wrist = sph(0.031, sk, hand);
-      P['fist' + s] = fist; P['open' + s] = open;
+      sph(.031,sk,hand);
+      P['grip'+s] = makeHand(hand,sg,sk,M);
     }
 
     // --- גו: אגן, בטן, חזה ---
@@ -87,8 +167,11 @@ export class Rig {
     const band = M(new THREE.CylinderGeometry(1, 1, 0.044, 28, 1), bl, beltG); band.scale.set(0.156, 1, 0.22);
     const knot = M(new RoundedBoxGeometry(0.035, 0.04, 0.06, 3, 0.012), bl, beltG); knot.position.set(0.16, 0, 0);
     for (const sg of [-1, 1]) {
-      const tail = M(new THREE.BoxGeometry(0.008, 0.2, 0.04), bl, beltG);
-      tail.position.set(0.168, -0.095, sg * 0.04); tail.rotation.x = sg * 0.28;
+      const tail = new THREE.Group(); beltG.add(tail);
+      tail.position.set(.173,-.004,sg*.019);
+      const strip = M(new RoundedBoxGeometry(.009,.205,.039,2,.004),bl,tail);
+      strip.position.y=-.102;
+      this.tails.push({tail,sg});
     }
     if (ribbon !== null) {
       // סרט זיהוי (אקא/שירו) קשור לחגורה מאחור
@@ -116,7 +199,7 @@ export class Rig {
     lap(0.08, -0.05); lap(-0.08, 0.035, 0.64);   // שמאל מעל ימין
     const vneck = sph(1, sk, chest); vneck.scale.set(0.05, 0.085, 0.05); vneck.position.set(0.074, 0.0, 0);
 
-    P.neck = cyl(0.052, 0.062, 0.13, sk);
+    P.neck = cyl(.054,.068,.165,sk);
 
     // --- ראש ---
     const head = P.head = new THREE.Group(); g.add(head);
@@ -133,26 +216,25 @@ export class Rig {
     const mouth = M(new THREE.BoxGeometry(0.006, 0.005, 0.038), dark, head); mouth.position.set(0.094, -0.058, 0);
   }
 
-  update(J) {
+  update(J,dt=0,originX=0) {
     const P = this.p;
     for (const s of ['L', 'R']) {
       const hip = J['hip' + s], kn = J['kn' + s], an = J['an' + s];
-      setBone(P['thigh' + s], hip, kn);
+      setCloth(P['thigh' + s], hip, kn);
       P['knee' + s].position.set(kn[0], kn[1], kn[2]);
       P['hip' + s].position.set(hip[0], hip[1], hip[2]);
       setBone(P['shinSkin' + s], kn, an);
-      setBone(P['shin' + s], kn, an, 0, 0.84);
+      setCloth(P['shin' + s], kn, an);
       setFrame(P['foot' + s], an, J['F' + s]);
 
       const sh = J['sh' + s], el = J['el' + s], wr = J['wr' + s];
       P['shoulder' + s].position.set(sh[0], sh[1], sh[2]);
-      setBone(P['upper' + s], sh, el);
+      setCloth(P['upper' + s], sh, el);
       P['elbow' + s].position.set(el[0], el[1], el[2]);
       setBone(P['foreSkin' + s], el, wr);
-      setBone(P['sleeve' + s], el, wr, 0, 0.72);
+      setCloth(P['sleeve' + s], el, wr);
       setFrame(P['hand' + s], wr, J['G' + s]);
-      P['fist' + s].visible = !J['open' + s];
-      P['open' + s].visible = J['open' + s];
+      P['grip'+s](J['open'+s]);
     }
     setFrame(P.pelvis, J.pel, J.P);
     const up = (M, k) => [M[0][1] * k, M[1][1] * k, M[2][1] * k];
@@ -160,8 +242,36 @@ export class Rig {
     setFrame(P.waist, [J.pel[0] + w[0], J.pel[1] + w[1], J.pel[2] + w[2]], J.B);
     const b = up(J.T, 0.125);
     setFrame(P.belt, [J.pel[0] + b[0], J.pel[1] + b[1], J.pel[2] + b[2]], J.P);
+    this.beltMotion(J, dt, originX);
     setFrame(P.chest, J.chest, J.C);
     setBone(P.neck, J.chest, J.head, 0.25, 0.8);
     setFrame(P.head, J.head, J.H);
+  }
+
+  // Damped follow-through from translation and turn rate. Integrate in
+  // small time steps; a seek or a restart clears the old momentum.
+  beltMotion(J,dt,originX) {
+    const state=this.sway, pos=J.pel.slice(), yaw=Math.atan2(J.P[2][0],J.P[0][0]);
+    pos[0]+=originX;
+    if (dt===0 && state.last && pos.every((x,i)=>x===state.last[i]) && yaw===state.yaw) return;
+    if(!state.last || dt<=0 || Math.abs(pos[0]-state.last[0])>.45 || Math.abs(pos[2]-state.last[2])>.45) {
+      state.x=state.z=state.vx=state.vz=0;
+    } else {
+      const x=(pos[0]-state.last[0])/dt, z=(pos[2]-state.last[2])/dt;
+      const dyaw=yaw-state.yaw;
+      const side=-Math.sin(yaw)*x+Math.cos(yaw)*z+.16*Math.atan2(Math.sin(dyaw),Math.cos(dyaw))/dt;
+      const forward=Math.cos(yaw)*x+Math.sin(yaw)*z;
+      const n=Math.ceil(dt*120), h=dt/n;
+      for(let i=0;i<n;i++) {
+        state.vx+=h*(-92*state.x-11*state.vx-26*Math.tanh(forward*.55));
+        state.vz+=h*(-88*state.z-10*state.vz+39*Math.tanh(side*.60));
+        state.x+=state.vx*h; state.z+=state.vz*h;
+      }
+    }
+    state.last=pos; state.yaw=yaw;
+    for(const {tail,sg} of this.tails) {
+      tail.rotation.x=-sg*.34+state.z;
+      tail.rotation.z=Math.max(.035,.13+state.x+sg*.04+Math.abs(state.z)*.43);
+    }
   }
 }

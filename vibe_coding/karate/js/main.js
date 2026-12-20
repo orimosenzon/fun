@@ -1,9 +1,10 @@
 // main.js: סצנה, דוג'ו, מצלמה, קלט, ממשק וצליל.
 
 import * as THREE from 'three';
-import { solve, clonePose, solidify } from './body.js';
+import { solve, clonePose, solidify, mirrorPose } from './body.js';
+import { smooth, plant } from './motion.js';
 import { TECH, KAMAE, poseAt } from './techniques.js';
-import { Match, ARENA } from './fight.js';
+import { Match, ARENA, displayPair, guardWeight } from './fight.js';
 import { makeAI } from './ai.js';
 import { Rig } from './rig.js';
 import { buildKata, timeline, kataPoseAt, moveLabel, stanceLabel, moveHead } from './kata.js';
@@ -385,7 +386,7 @@ function openKata(id) {
   let x0 = 0, x1 = 0, z0 = 0, z1 = 0;
   for (const s of k.K.steps) { x0 = Math.min(x0, s.pose.pel[0]); x1 = Math.max(x1, s.pose.pel[0]); z0 = Math.min(z0, s.pose.pel[2]); z1 = Math.max(z1, s.pose.pel[2]); }
   k.pos = [(z0 + z1) / 2, -0.6 - (x0 + x1) / 2];
-  k.t = 0; k.playing = false; k.stepIdx = -1; k.shown = -9; k.on = true; started = false; paused = false;
+  k.lastFrame = null; k.t = 0; k.playing = false; k.stepIdx = -1; k.shown = -9; k.on = true; started = false; paused = false;
   k.cam = kataWorld(k.K.open.pel);
   document.body.classList.add('kata');
   for (const o of ['menu', 'end', 'kataMenu']) $(o).classList.remove('show');
@@ -406,6 +407,7 @@ function openKata(id) {
 }
 function closeKata(toKumite) {
   kata.on = false; kata.playing = false;
+  camera.clearViewOffset();
   document.body.classList.remove('kata', 'list');
   rigs[1].group.visible = true; rigs[0].group.rotation.y = 0;
   $(toKumite ? 'menu' : 'kataMenu').classList.add('show');
@@ -490,52 +492,65 @@ function kataFrame(dt) {
     if (hi >= 0 && document.body.classList.contains('list')) L[hi].scrollIntoView({ block: 'nearest' });
   }
   $('kFill').style.width = (k.t / k.TL.total * 100) + '%';
-  // קימה: שקיעה ורעד קצר, כמו בקומיטה
-  const p = clonePose(r.pose), a = r.kimeAge, soft = r.i >= 0 && k.K.steps[r.i].m.soft;
-  if (a < 0.4 && !soft) {
-    const lock = Math.exp(-a / 0.11), ring = Math.exp(-a / 0.05) * Math.cos(a * 70);
-    p.pel[1] -= 0.014 * lock; p.rot[1] += 0.02 * ring; p.hL[1] += 0.006 * ring; p.hR[1] += 0.006 * ring;
-  } else if (!k.playing || a > 0.4) { p.pel[1] += Math.sin(time * 1.9) * 0.004; }
-  rigs[0].update(solve(solidify(p, 4, 0.12)));
+  const p = clonePose(r.pose);
+  const step = k.K.steps[r.i];
+  if (step && !step.m.soft) settle(p, r.kimeAge, step.air ? .034 : .012);
+  // Drive breathing and cloth from the kata playhead, also in slow motion.
+  p.rot[1] += Math.sin(k.t*1.9)*.004;
+  const elapsed = k.lastFrame===null ? 0 : k.t-k.lastFrame;
+  k.lastFrame=k.t;
+  rigs[0].update(solve(solidify(plant(p))), elapsed<0 || elapsed>.09 ? 0 : elapsed);
   rigs[0].group.position.set(k.pos[0], 0, k.pos[1]);
   const w = kataWorld(r.pose.pel), f = Math.min(1, dt * 3.5);
   k.cam[0] += (w[0] - k.cam[0]) * f; k.cam[1] += (w[1] - k.cam[1]) * f;
   let want = VIEWS[k.view][1] + userAz; kAz += (want - kAz) * Math.min(1, dt * 6);
-  const narrow = camera.aspect < 1 ? Math.min(1 / camera.aspect, 2.2) : 1;
-  const d = 5.0 * zoom * (0.55 + 0.45 * narrow);
+  // Frame the feet above the captions. Reserve the actual height of the
+  // controls rather than aiming at the centre of the whole canvas.
+  const h=innerHeight, wScreen=innerWidth;
+  const top=$('kTop').offsetHeight, bottom=$('kBot').offsetHeight;
+  const available=Math.max(h*.49,h-top-bottom);
+  const d=zoom*Math.max(4.45,3.48*h/available,3.5/camera.aspect);
+  camera.setViewOffset(wScreen,h,0,(bottom-top)*.5,wScreen,h);
   camera.position.set(k.cam[0] + Math.sin(kAz) * d, 1.5, k.cam[1] + Math.cos(kAz) * d);
-  camera.lookAt(k.cam[0], camera.aspect < 1 ? 0.78 : 0.95, k.cam[1]);
+  camera.lookAt(k.cam[0], .95, k.cam[1]);
   renderer.render(scene, camera);
 }
 window.__kata = kata;
 
 // שכבת חיים מעל התנוחה המחושבת. לא משפיעה על הפגיעות, רק על מה שרואים.
 // בקמאה: נשימה מהבטן, לחץ קל קדימה ואחורה. ברגע הקימה: כל הגוף ננעל ושוקע, עם רעד קצר שדועך.
-const tmpPose = [null, null];
-function alive(f, i, time) {
-  const p = tmpPose[i] = clonePose(f.cur);
+// No instantaneous pop at the kime frame. A short compression after
+// contact decays before the next technique. Keep the eyes on the target.
+function settle(p,age,depth) {
+  if (age>=.38) return;
+  const weight=smooth(age/.043)*Math.exp(-age/.105)*smooth((.38-age)/.1);
+  const recoil=Math.exp(-age/.063)*Math.sin(age*52);
+  p.pel[1]-=depth*weight;
+  p.rot[1]+=.012*recoil;
+  p.head[1]-=.012*weight;
+  p.hL[1]+=.004*recoil; p.hR[1]+=.004*recoil;
+}
+
+function alive(f,i,time) {
+  const p=clonePose(f.cur);
   if (f.down) return p;
-  const ph = i * 2.1;
-  if (!f.tech) {
-    const br = Math.sin(time * 1.9 + ph);              // נשימה
-    const sw = Math.sin(time * 0.83 + ph * 1.7);        // העברת משקל איטית
-    p.pel[1] += br * 0.006 - 0.004;
-    p.pel[0] += sw * 0.012;
-    p.rot[1] += br * 0.006;
-    p.hL[1] += br * 0.007; p.hR[1] += br * 0.009;
-    p.hL[0] += Math.sin(time * 1.3 + ph) * 0.008;
+  const guard=guardWeight(f);
+  const phase=time*(i?1.81:1.94)+i*2.1;
+  const br=Math.sin(phase), sw=Math.sin(phase*.48+.45);
+  p.pel[1]+=guard*(br*.005-.004);
+  p.pel[0]+=guard*sw*.018;
+  p.pel[2]+=guard*sw*(f.mir?-.006:.006);
+  p.rot[1]+=guard*br*.007;
+  p.tw+=guard*sw*.017;
+  p.head[1]+=guard*(.005*Math.sin(phase-.5)-.005*sw);
+  for(const s of ['L','R']){
+    const lead=(s==='L')!==f.mir;
+    p['h'+s][1]+=guard*.008*Math.sin(phase-(lead ? .38 : .17));
+    p['h'+s][0]+=guard*(lead ? .014 : .007)*Math.sin(phase*.72+(lead ? .32 : 1.1));
+    p['g'+s][1]-=guard*(.062+.038*Math.sin(phase+.7));
   }
-  const a = f.kimeAge;
-  if (a < 0.4) {
-    const lock = Math.exp(-a / 0.11);                   // שקיעה אל תוך העמידה
-    const ring = Math.exp(-a / 0.05) * Math.cos(a * 70); // רעד הגי והשרירים
-    p.pel[1] -= 0.016 * lock;
-    p.rot[1] += 0.022 * ring;
-    p.tw += 0.03 * ring * (f.mir ? -1 : 1);
-    p.head[1] -= 0.03 * lock;                            // הסנטר נאסף
-    p.hL[1] += 0.006 * ring; p.hR[1] += 0.006 * ring;
-  }
-  return p;
+  settle(p,f.kimeAge,.016);
+  return plant(p);
 }
 
 // ---------- לולאה ----------
@@ -553,11 +568,25 @@ function frame(now) {
     const f = match.f[0], tk = TECH[debugPose];
     const mir = Q.get('mir') === '1';
     const t = Q.has('t') ? +Q.get('t') : (time * (+Q.get('speed') || 0.5)) % (tk.dur + 0.4);
-    const from = tk.kind === 'cine' ? tk.keys[0].pose : KAMAE;
+    const base = tk.kind === 'cine' ? tk.keys[0].pose : KAMAE;
+    const from = mir ? mirrorPose(base) : base;
     f.cur = poseAt(tk, Math.min(t, tk.dur), from, mir);
-    rigs[0].update(solve(f.cur)); rigs[0].group.position.set(f.x, 0, 0);
-    rigs[1].group.visible = Q.get('opp') === '1'; match.f[1].x = f.x + 0.8;
-    if (rigs[1].group.visible) { const o = match.f[1]; o.x = f.x + (+Q.get('d') || 1.2); o.cur = KAMAE; rigs[1].update(solve(KAMAE)); rigs[1].group.position.set(o.x, 0, 0); }
+    const elapsed=Q.has('t') ? 0 : dt*(+Q.get('speed')||.5);
+    const other=match.f[1];
+    other.x=f.x+.8;
+    rigs[1].group.visible=Q.get('opp')==='1';
+    if (rigs[1].group.visible) {
+      match.phase='fight';
+      f.tech=tk; f.t=t; f.mir=mir;
+      other.cur=clonePose(KAMAE);
+      other.x=f.x+Math.max(+Q.get('d')||1.2,f.cur.pel[0]+.76);
+      match.positionArms();
+      const pair=displayPair(match,[clonePose(f.cur),clonePose(other.cur)]);
+      rigs[0].update(pair[0],elapsed);
+      rigs[1].update(pair[1],elapsed);
+      rigs[1].group.position.set(other.x,0,0);
+    } else rigs[0].update(solve(f.cur),elapsed);
+    rigs[0].group.position.set(f.x,0,0);
     userAz = Q.has('az') ? +Q.get('az') : userAz; zoom = +Q.get('zoom') || 0.75;
     updateCamera(dt, 0);
     renderer.render(scene, camera);
@@ -575,8 +604,13 @@ function frame(now) {
       acc -= DT;
     }
   }
+  // Breath and impact settling are applied after simulation. Check
+  // this final pose too, using both fighters at the same instant.
+  const poses=match.f.map((f,i)=>alive(f,i,match.time));
+  const bodies=displayPair(match,poses);
   match.f.forEach((f, i) => {
-    rigs[i].update(solve(alive(f, i, time))); rigs[i].group.position.set(f.x, 0, 0);
+    rigs[i].update(bodies[i], paused ? 0 : dt, f.dir*f.x);
+    rigs[i].group.position.set(f.x, 0, 0);
   });
   for (let i = sparks.length - 1; i >= 0; i--) {
     const s = sparks[i]; s.t += dt;
@@ -599,6 +633,6 @@ if (Q.get('kata')) {
   if (Q.has('zoom')) zoom = +Q.get('zoom');
   if (Q.has('step')) { const m = kata.TL.marks[+Q.get('step') - 1]; kata.t = Q.get('ph') === 'prep' ? m.tp : m.tk + 0.6 * (m.t1 - m.tk) * 0 + 0.001; kAz = VIEWS[kata.view][1] + userAz; kata.cam = kataWorld(kataPoseAt(kata.K, kata.TL, kata.t, {}).pose.pel); }
   if (Q.get('ui') === '0') document.body.classList.add('debug');
-  if (Q.get('play')) kata.playing = true;
+  if (Q.get('play')) { kata.playing = true; kataUI(); }
 }
 requestAnimationFrame(frame);

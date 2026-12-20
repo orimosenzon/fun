@@ -1,8 +1,9 @@
 // בדיקות ליבה: node tools/test_core.mjs
-import { solve, mirrorPose, shiftPose, sub, len, DIM } from '../js/body.js';
+import { solve, clonePose, mv, add, segSeg, mirrorPose, shiftPose, sub, len, DIM } from '../js/body.js';
 import { TECH, KAMAE, REACH, poseAt } from '../js/techniques.js';
-import { Match } from '../js/fight.js';
+import { Match, displayPair } from '../js/fight.js';
 import { makeAI } from '../js/ai.js';
+import { armContact } from './arm_clearance.mjs';
 
 let fails = 0;
 const ok = (c, msg) => { if (!c) { fails++; console.log('  ✗ ' + msg); } };
@@ -70,6 +71,68 @@ const act = (a, level = 'mid', hold = false) => ({ move: 0, level, actions: a ? 
 
 console.log('קרב');
 ok(new Match().phase === 'rei', 'מתחילים בריי');
+{
+  const m = setup(1.02);
+  run(m, .85, (w,t,i) => i===0 ? act('gyaku') : null);
+  ok(m.f.every(f=>f.hp===85 && !f.tech), 'שתי פגיעות בו זמנית ויציאה תקינה מתגובת הפגיעה');
+  ok(m.events.filter(e=>e.type==='hit' && e.counter).length===2, 'שני אירועי דה־אי');
+}
+{
+  // Move the two open guards through arm's reach. Even in a mirrored
+  // stance the fingers must not run through the opposite forearm.
+  const m=setup(1), [a,b]=m.f;
+  for (const mir of [false,true]) {
+    b.mir=mir;
+    b.cur=clonePose(b.kamae);
+    let nearest=Infinity;
+    for (let i=0; i<=90; i++) {
+      b.x=a.x+.74+i*.01;
+      const J=displayPair(m,m.f.map(f=>clonePose(f.cur)));
+      const guards=J.map((j,n)=>{
+        const s=m.f[n].mir?'R':'L';
+        const tip=add(j['wr'+s],mv(j['G'+s],[.10+.07*j['open'+s],0,0]));
+        return [m.f[n].world(j['el'+s]),m.f[n].world(tip)];
+      });
+      const [l,r]=segSeg(...guards[0],...guards[1]);
+      nearest=Math.min(nearest,len(sub(l,r)));
+    }
+    ok(nearest>.067,'מרווח בשמירה פתוחה '+nearest.toFixed(3));
+  }
+}
+{
+  // Check both fighters after contact, including the follow-through,
+  // active blocking and a high knee near the other fighter's guard.
+  for (const [move,level,d,block] of [
+    ['gyaku','mid',.95,false],['oi','mid',1.28,true],
+    ['kizami','up',1.02,true],['yoko','mid',1.14,false],
+    ['mawashi','up',1.04,false],['mae','mid',1.16,true]
+  ]) {
+    const m=setup(d);
+    let first;
+    for (let i=0;i<112;i++) {
+      m.step(DT,[i?idle():act(move,level),act(block&&!i?'block':null,level,block)]);
+      const J=displayPair(m,m.f.map(f=>clonePose(f.cur)));
+      for (const side of [0,1]) {
+        const hit=armContact(J[side]) || armContact(J[side],J[1-side],m.dist);
+        if (hit && !first) first=hit+' at '+i+' fighter '+side;
+      }
+    }
+    ok(!first,move+' '+first);
+  }
+}
+{
+  // A lunge at a close blocking opponent should shorten without putting
+  // the attacker's fist through the defender or sliding the original support.
+  const m=setup(1.28), [a,b]=m.f;
+  const planted=a.world(a.J.anL);
+  let closest=Infinity;
+  for(let i=0;i<85;i++) {
+    m.step(DT,[i===0 ? act('oi') : idle(),act(i===0 ? 'block' : null,'mid',true)]);
+    if (a.t<=.5) ok(len(sub(a.world(a.J.anL),planted))<.001,'אוי־צוקי קצר עם רגל אחורית נעוצה');
+    closest=Math.min(closest,b.world(b.J.chest)[0]-a.world(a.J.handR)[0]);
+  }
+  ok(a.shorten>0 && closest>.145 && b.hp===100,'בלימה לפני גו היריב');
+}
 {
   const m = setup(0.95);
   run(m, 0.8, (w, t, i) => (w === 0 && i === 0 ? act('gyaku') : null));

@@ -1,12 +1,13 @@
 // fight.js: לוגיקת הקרב. קוד טהור.
 // הפגיעה נקבעת גיאומטרית: נקודת הפגיעה של האגרוף או הרגל מול ראש וגו היריב.
 
-import { DIM, solve, clonePose, mirrorPose, shiftPose, lerpPose, sub, len, distToSeg } from './body.js';
-import { TECH, KAMAE, STAND, poseAt, techFor } from './techniques.js';
+import { DIM, add, mul, norm, segSeg, solve, solidify, pushTorso, chestOf, clonePose, mirrorPose, shiftPose, lerpPose, sub, len, distToSeg } from './body.js';
+import { TECH, REACH, KAMAE, STAND, poseAt, techFor, strikingPoint } from './techniques.js';
+import { smooth, mix, plant } from './motion.js';
 
 const KAMAE_M = mirrorPose(KAMAE);
 export const ARENA = 4.2;       // חצי אורך הזירה
-const MIN_GAP = 0.44;           // מרחק מינימלי בין האגנים
+const MIN_GAP = 0.74;           // מרחק מינימלי בין האגנים
 const BUFFER = 0.22;            // כמה זמן פקודה מחכה לסוף הטכניקה הנוכחית
 
 export class Fighter {
@@ -34,6 +35,9 @@ export class Fighter {
   start(tech, scale = 1) {
     this.tech = tech; this.t = 0; this.scale = scale;
     this.from = clonePose(this.cur);
+    this.stepX = 0;
+    this.shorten = 0;
+    this.startX = this.x;
     this.hitDone = false; this.hold = false; this.techSeq++;
     if (tech.name && tech.kind !== 'cine') { this.last = tech; this.lastAge = 0; }
   }
@@ -74,6 +78,23 @@ export class Fighter {
         else this.finish();
       } else {
         this.cur = poseAt(tk, this.t, this.from, this.mir, this.cur);
+        if (tk.kind==='react') this.catchBalance();
+        if (this.shorten) {
+          // Shorten the lunge instead of shoving the opponent with the
+          // hips. Keep the original front foot down until the follow-up.
+          const progress=smooth(this.t/.35), follow=smooth((this.t-.62)/.30);
+          this.cur.pel[0]-=this.shorten*progress;
+          this.cur[this.mir?'fL':'fR'][0]-=this.shorten*progress;
+          this.cur[this.mir?'fR':'fL'][0]-=this.shorten*follow;
+        }
+        // Update the ground position continuously during yori-ashi. The
+        // guard, AI range and arena edge now follow the same hip position.
+        if (tk.kind==='move') {
+          const dx=this.cur.pel[0];
+          this.x+=this.dir*(dx-this.stepX);
+          this.stepX=dx;
+          this.cur=shiftPose(this.cur,-dx);
+        }
       }
     }
     if (!this.tech && canAct) {
@@ -90,7 +111,7 @@ export class Fighter {
 
   finish() {
     const tk = this.tech;
-    this.x += this.dir * tk.advance;
+    this.x += this.dir * (tk.advance - this.stepX - this.shorten);
     if (tk.sw) this.mir = !this.mir;
     this.tech = null;
     this.cur = clonePose(this.kamae);
@@ -102,9 +123,65 @@ export class Fighter {
     if (Math.abs(dx) < 0.05) return;
     this.x += this.dir * dx;
     this.cur = shiftPose(this.cur, -dx);
+    this.solve();
   }
 
   solve() { this.J = solve(this.cur); return this.J; }
+
+  // A struck fighter first catches the body on the rear leg, then
+  // retrieves the lead foot. Work from actual displacement (also at a
+  // wall) and leave an interrupted kick to complete its landing.
+  catchBalance() {
+    const travel=(this.startX-this.x)*this.dir;
+    if (travel<=0 || this.t>=.32) return;
+    for (const s of ['L','R']) {
+      const f='f'+s;
+      if (this.from[f][1]>.045) continue;
+      const lead=(s==='L')!==this.mir;
+      const u=smooth((this.t-(lead ? .14 : 0))/(lead ? .18 : .14));
+      const lift=4*u*(1-u);
+      const foot=this.cur[f];
+      const delta=this.from[f][0]+travel-foot[0];
+      const load=lead ? .155 : .09;
+      foot[0]+=load*Math.tanh(delta/load)*(1-u);
+      foot[1]+=(lead ? .022 : .036)*lift;
+      this.cur[f+'r'][1]+=.11*lift;
+    }
+    plant(this.cur);
+  }
+
+  // A reach is a target, not permission to pass through the opponent.
+  // Feed the adjusted wrist/ankle back to IK before testing for a hit.
+  fitReach(other) {
+    const tk=this.tech;
+    if (this.down || other.down || tk?.kind==='cine') return;
+    const d=(other.x-this.x)*this.dir;
+    const body=other.J;
+    if (d-body.pel[0]-this.cur.pel[0]>1.38) return;
+    const limit=pt=>{
+      const height=smooth((pt[1]-body.pel[1])/.5);
+      const high=smooth((pt[1]-body.chest[1]+.015)/.16);
+      const surface=mix(body.pel[0], body.chest[0], height)+.176;
+      const front=mix(surface,body.head[0]+.137,high);
+      const side=smooth((.39-Math.abs(pt[2]+body.pel[2]))/.2);
+      return Math.max(0,pt[0]+front-d)*side;
+    };
+    let changed=false;
+    for (const s of ['L','R']) {
+      const hand=this.J['hand'+s], extra=this.J['open'+s]*.085;
+      const depth=limit([hand[0]+extra,hand[1],hand[2]]);
+      if (depth>0) {
+        this.cur['h'+s][0]-=depth;
+        changed=true;
+      }
+    }
+    if(tk?.hit?.limb.startsWith('foot')) {
+      const foot=this.cur['f'+this.hitLimb.at(-1)];
+      const depth=limit(strikingPoint(tk,this.J,this.hitLimb))*smooth((foot[1]-.15)/.30);
+      if(depth>0) { foot[0]-=depth; changed=true; }
+    }
+    if(changed) this.solve();
+  }
 
   // האם חוסם כרגע התקפה מהסוג הזה
   blocks(cls) {
@@ -147,13 +224,17 @@ export class Match {
       this.phase = 'fight';
       this.events.push({ type: 'hajime' });
     }
-    a.solve(); b.solve();
+    this.separate();
+    this.positionArms();
     for (const f of this.f) if (f.kimeNow) { f.kimeNow = false; this.events.push({ type: 'kime', who: f.idx, kind: f.tech ? f.tech.kind : '', id: f.tech ? f.tech.id : '' }); }
 
     if (fight) {
       const ha = this.contact(a, b), hb = this.contact(b, a);
-      if (ha) this.resolve(a, b, ha);
-      if (hb) this.resolve(b, a, hb);
+      // A simultaneous hit can replace both attacks with reactions.
+      // Snapshot each strike before resolving either one.
+      const ta=a.tech, tb=b.tech, ca=b.attacking, cb=a.attacking;
+      if (ha) this.resolve(a, b, ha, ta, ca);
+      if (hb) this.resolve(b, a, hb, tb, cb);
       if (this.phase === 'fight' && (a.hp <= 0 || b.hp <= 0)) {
         this.winner = a.hp <= 0 && b.hp <= 0 ? -1 : a.hp <= 0 ? 1 : 0;
         this.phase = 'ko'; this.endT = this.time;
@@ -165,7 +246,28 @@ export class Match {
       for (const f of this.f) if (f.hp > 0) { f.rebase(); f.start(TECH.yame); }
       this.events.push({ type: 'yame', winner: this.winner });
     }
-    this.separate();
+  }
+
+  // The technique viewer and a match share the same reach limits.
+  positionArms() {
+    const [a,b]=this.f;
+    const fight=this.phase==='fight';
+    a.solve(); b.solve();
+    if (fight) for (const f of this.f) {
+      const other=this.f[1-f.idx];
+      if (f.tech?.name==='oi-zuki' && f.t===0) {
+        const space=this.dist-other.cur.pel[0];
+        f.shorten=Math.min(.39,Math.max(0,REACH[f.tech.id].x+.145-space));
+      }
+      f.fitReach(other);
+    }
+    // Both kick targets must be resolved before moving a guard out of
+    // the way of a raised knee. Otherwise player order affects contact.
+    if (fight && this.dist-a.cur.pel[0]-b.cur.pel[0]<1.44) {
+      solidify(a.cur, 4, b.J, this.dist);
+      solidify(b.cur, 4, a.J, this.dist);
+      a.solve(); b.solve();
+    }
   }
 
   // האם נקודת הפגיעה של התוקף נגעה בגוף היריב
@@ -173,16 +275,22 @@ export class Match {
     const tk = att.tech;
     if (!tk || !tk.hit || att.hitDone || def.down) return null;
     if (att.t < tk.hit.from || att.t > tk.hit.to) return null;
-    const s = att.world(att.J[att.hitLimb]);
+    const s = att.world(strikingPoint(tk,att.J,att.hitLimb));
     const head = def.world(def.J.head);
     if (len(sub(s, head)) < DIM.headR + 0.07) return { at: s, zone: 'J' };
+    // A rising kick must not freeze at belt height for a jodan impact.
+    if (tk.hit.cls==='J' && s[1]<head[1]-.18) return null;
     const p0 = def.world(def.J.pel), p1 = def.world(def.J.chest);
-    if (distToSeg(s, p0, p1) < DIM.torsoR + 0.05) return { at: s, zone: s[1] > p1[1] + 0.06 ? 'J' : s[1] > p0[1] + 0.22 ? 'C' : 'G' };
+    // A turned shoulder can arrest a fist outside the old circular
+    // hit zone. Test its knuckles against the same gi that stopped it.
+    const local=[def.dir*(s[0]-def.x),s[1],def.dir*s[2]];
+    const touches=tk.hit.limb.startsWith('hand') && pushTorso(local,def.J,.055);
+    if (touches || distToSeg(s, p0, p1) < DIM.torsoR + 0.05) return { at: s, zone: s[1] > p1[1] + 0.06 ? 'J' : s[1] > p0[1] + 0.22 ? 'C' : 'G' };
     return null;
   }
 
-  resolve(att, def, c) {
-    const tk = att.tech, h = tk.hit;
+  resolve(att, def, c, tk, counter) {
+    const h = tk.hit;
     if (h.cls === 'J') c.zone = 'J';   // התקפת ג'ודאן שנגעה בדרך למעלה נחשבת לפי היעד
     att.hitDone = true;
     if (def.blocks(h.cls)) {
@@ -191,12 +299,12 @@ export class Match {
       this.events.push({ type: 'block', who: def.idx, at: c.at, tech: def.tech.id });
       return;
     }
-    const counter = def.attacking;           // דה-אי: פגיעה ביריב בזמן שהוא תוקף
     const dmg = Math.round(h.dmg * (counter ? 1.5 : 1));
     def.hp = Math.max(0, def.hp - dmg);
-    att.hitstop = 0.09;
+    if (att.tech===tk) att.hitstop = .035;
     def.rebase();
     def.kb += 0.10 + dmg * 0.012;
+    def.hitstop = 0;
     def.buf = null;
     if (def.hp <= 0) def.start(TECH.ko);
     else def.start(c.zone === 'J' ? TECH.hitJ : TECH.hitC, Math.max(0.8, Math.min(1.5, dmg / 12)));
@@ -206,18 +314,93 @@ export class Match {
   // גופים לא עוברים זה דרך זה, ואין יציאה מהזירה
   separate() {
     const [a, b] = this.f;
+    // Two simultaneous lunges can put the elbows through the opposite
+    // shoulder even when there is ample space between the belts.
+    const lean=f=>chestOf(f.cur)[0]-f.cur.pel[0];
+    const clearance=Math.max(MIN_GAP,.65+lean(a)+lean(b));
     if (!a.down && !b.down) {
       const pa = a.x + a.cur.pel[0], pb = b.x - b.cur.pel[0];
-      const over = MIN_GAP - (pb - pa);
+      const over = clearance - (pb - pa);
       if (over > 0) {
         const am = a.tech && a.tech.advance > 0, bm = b.tech && b.tech.advance > 0;
         const wa = am && !bm ? 0 : bm && !am ? 1 : 0.5;
         a.x -= over * wa; b.x += over * (1 - wa);
       }
     }
-    for (const f of this.f) {
-      if (f.x < -ARENA) { const o = -ARENA - f.x; f.x += o; if (f === a && b.x - a.x < 0.5) b.x += o; }
-      if (f.x > ARENA) { const o = f.x - ARENA; f.x -= o; if (f === b && b.x - a.x < 0.5) a.x -= o; }
+    // At a wall transfer only the blocked displacement to the other
+    // fighter, preserving the space between them.
+    if (a.x < -ARENA) {
+      a.x=-ARENA;
+      if (!a.down && !b.down) b.x=Math.max(b.x,a.x+a.cur.pel[0]+clearance+b.cur.pel[0]);
+    }
+    if (b.x > ARENA) {
+      b.x=ARENA;
+      if (!a.down && !b.down) a.x=Math.min(a.x,b.x-b.cur.pel[0]-clearance-a.cur.pel[0]);
     }
   }
+}
+
+// Use the same blend for breathing and folding the guard at short range.
+export function guardWeight(f) {
+  const t=f.tech;
+  if (!t || t.kind==='move') return 1;
+  const start=t.kind==='attack' || t.kind==='block' ? 1-smooth(f.t/.09) : 0;
+  return Math.max(start,t.stay ? 0 : smooth(1-(t.dur-f.t)/.13));
+}
+
+// Let the guard yield to an incoming strike. Work on the displayed
+// poses only: the score and the input window are simulation decisions.
+function partArms(poses,J,gap,weights) {
+  const intoLeft=p=>[gap-p[0],p[1],-p[2]];
+  const arms=J.map((j,i)=>['L','R'].map(s=>{
+    const a=j['el'+s], wr=j['wr'+s];
+    const tip=add(wr,mul(norm(sub(wr,a)),.10+.07*j['open'+s]));
+    return {s,a:i?intoLeft(a):a,b:i?intoLeft(tip):tip};
+  }));
+  let moved=false;
+  for(const l of arms[0]) for(const r of arms[1]) {
+    const [a,b,u,v]=segSeg(l.a,l.b,r.a,r.b);
+    const d=sub(a,b), distance=len(d);
+    const room=.13-.025*(u+v);
+    if (distance>=room) continue;
+    // Near a crossing the closest-points normal can flip in one frame.
+    // Bias separation toward the outside of the leading arm.
+    const outside=l.s===r.s ? (l.s==='L' ? -1 : 1) : (l.a[2]<r.a[2] ? -1 : 1);
+    d[2]+=outside*.055*(1-smooth(distance/.085));
+    const delta=mul(norm(d),Math.min(.072,room-distance));
+    const share=weights[0]/(weights[0]+weights[1]);
+    const x='h'+l.s, y='h'+r.s;
+    poses[0][x]=add(poses[0][x],mul(delta,share));
+    poses[1][y]=add(poses[1][y],mul([delta[0],-delta[1],delta[2]],1-share));
+    moved=true;
+  }
+  return moved;
+}
+
+// Poses are disposable copies with the breathing and settling already
+// applied. Always sample both sides before applying a pair of corrections.
+export function displayPair(match,poses) {
+  const gap=match.dist;
+  const space=gap-poses[0].pel[0]-poses[1].pel[0];
+  if (match.phase!=='fight' || space>1.65)
+    return poses.map(p=>solve(solidify(p,2)));
+  const weights=match.f.map((f,i)=>{
+    const amount=guardWeight(f)*smooth((1.44-space)/.63);
+    const p=poses[i], s=f.mir ? 'R':'L';
+    const h=p['h'+s];
+    h[0]-=.136*amount;
+    h[1]+=.037*amount;
+    h[2]+=(f.mir ? 1 : -1)*.074*amount;
+    p['g'+s][1]-=.32*amount;
+    const incoming=match.f[1-i].tech?.hit;
+    if (incoming && f.blocks(incoming.cls)) return .16;
+    return f.tech?.hit?.limb.startsWith('hand') ? .32 : 1;
+  });
+  let J=poses.map(solve);
+  for(let pass=0;pass<3;pass++) {
+    const moved=partArms(poses,J,gap,weights);
+    if (!moved && pass>0) break;
+    J=poses.map((p,i)=>solve(solidify(p,2,J[1-i],gap)));
+  }
+  return J;
 }

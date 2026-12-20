@@ -37,7 +37,7 @@ export const mv = (M, v) => [
   M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2],
 ];
 
-const wrap = (a) => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
+export const wrap = (a) => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 // ---------- תנוחות ----------
@@ -109,11 +109,21 @@ export function ik2(root, target, l1, l2, pole) {
   };
 }
 
-function handFrame(el, wr, roll, side) {
+// Shortest rotation from one unit direction to another. Swing the bend plane
+// with the limb instead of projecting a fixed world axis (singular at vertical).
+export function swing(v, from, to) {
+  const c = dot(from, to), axis = cross(from, to);
+  if (c < -0.99995) {
+    const n = norm(cross(from, Math.abs(from[2]) < .8 ? [0,0,1] : [0,1,0]));
+    return sub(mul(n, 2 * dot(n, v)), v);
+  }
+  const t = cross(axis, v);
+  return add(add(v, t), mul(cross(axis, t), 1 / (1 + c)));
+}
+
+function handFrame(el, wr, roll, side, chest) {
   const d = norm(sub(wr, el));
-  let u = sub([0, 1, 0], mul(d, d[1]));
-  if (len(u) < 0.05) u = sub([-1, 0, 0], mul(d, -d[0]));
-  u = norm(u);
+  const u = swing(mv(chest, [0,1,0]), mv(chest, [1,0,0]), d);
   const w = cross(d, u);
   // גב כף היד: roll=0 גב היד למעלה (אגרוף גמור), roll=180 כף היד למעלה (היקיטה)
   const b = norm(add(mul(u, Math.cos(roll)), mul(w, Math.sin(roll) * side)));
@@ -123,7 +133,7 @@ function handFrame(el, wr, roll, side) {
 }
 
 // ---------- פתרון תנוחה: מספרים -> מפרקים ----------
-export function solve(p) {
+export function trunk(p) {
   const yaw = p.rot[0], pitch = p.rot[1], roll = p.rot[2];
   const T = torsoFrame(p);
   const P = mmul(mmul(Ry(yaw), Rz(pitch * 0.45)), Rx(roll * 0.45)); // האגן נוטה פחות מהגב
@@ -136,36 +146,60 @@ export function solve(p) {
 
   J.hipL = add(pel, mv(P, [0, 0, -DIM.hipW]));
   J.hipR = add(pel, mv(P, [0, 0, DIM.hipW]));
-  J.shL = add(chest, mv(C, [0, -0.03, -DIM.shW]));
-  J.shR = add(chest, mv(C, [0, -0.03, DIM.shW]));
+  // The clavicle glides forward when reaching. Keep the neck free of a
+  // shrug, and let the shoulder blade retract with the returning elbow.
+  for (const s of ['L','R']) {
+    const sg = s === 'L' ? -1 : 1;
+    const hand = tr(C, p['h'+s]);
+    const reach = clamp((hand[0] - .26) / .34, 0, 1);
+    const slide = .042 * reach * reach * (3 - 2 * reach) + .10 * Math.min(0, hand[0]);
+    const lift = .012 * reach + .055 * Math.max(0, hand[1]);
+    J['sh'+s] = add(chest, mv(C, [slide, -.03 + lift, sg * (DIM.shW - .009 * reach)]));
+  }
+  return J;
+}
+
+// Distance from the ankle to the lowest point of the toe, heel or sole.
+// Use the same dimensions as the meshes, including the rounded toe caps.
+export function soleDepth(F) {
+  const [x,y,z] = F[1];
+  return Math.max(.04 + .045*x + .04*y,
+    -.035*x + .052*y + .061*Math.abs(x) + .021*Math.abs(z) + .024 + .001*Math.abs(y),
+    -.145*x + .060*y + .028*Math.abs(x) + .030*Math.abs(z) + .017 + .001*Math.abs(y));
+}
+
+export function solve(p) {
+  const J = trunk(p);
+  const { chest, C } = J;
+  const [yaw, pitch, roll] = p.rot;
   J.neck = add(chest, mv(C, [0, DIM.neck, 0]));
 
   // הראש מביט אל היריב ככל שהצוואר מאפשר
   const chestYaw = yaw + p.tw;
   const rel = clamp(wrap(p.head[0] - chestYaw), -85 * D2R, 85 * D2R);
   const hy = chestYaw + rel;
-  const hp = p.head[1] + 0.55 * pitch * Math.cos(rel);
-  const H = mmul(Ry(hy), Rz(hp));
+  const hp = p.head[1] + 0.40 * (pitch * Math.cos(rel) + roll * Math.sin(rel));
+  const H = mmul(mmul(Ry(hy), Rz(hp)), Rx(.32 * (roll * Math.cos(rel) - pitch * Math.sin(rel))));
   J.H = H;
   J.head = add(J.neck, mv(H, [0.01, DIM.head, 0]));
 
   let stretch = 0;
   for (const s of ['L', 'R']) {
     const f = p['f' + s];
-    const leg = ik2(J['hip' + s], [f[0], DIM.ankleH + f[1], f[2]], DIM.thigh, DIM.shin, p['k' + s]);
+    const fr = p['f' + s + 'r'];
+    const F = J['F' + s] = mmul(mmul(Ry(fr[0]), Rz(fr[1])), Rx(fr[2]));
+    const leg = ik2(J['hip' + s], [f[0], Math.max(soleDepth(F), DIM.ankleH + f[1]), f[2]], DIM.thigh, DIM.shin, p['k' + s]);
     J['kn' + s] = leg.mid; J['an' + s] = leg.end;
     const shinDir = norm(sub(leg.end, leg.mid));
     J['foot' + s] = add(leg.end, mul(shinDir, 0.09)); // נקודת הפגיעה של הרגל
-    const fr = p['f' + s + 'r'];
-    J['F' + s] = mmul(mmul(Ry(fr[0]), Rz(fr[1])), Rx(fr[2]));
     stretch = Math.max(stretch, leg.stretch);
 
     const arm = ik2(J['sh' + s], add(chest, p['h' + s]), DIM.upper, DIM.fore, p['e' + s]);
     J['el' + s] = arm.mid; J['wr' + s] = arm.end;
     const foreDir = norm(sub(arm.end, arm.mid));
     J['hand' + s] = add(arm.end, mul(foreDir, DIM.fist)); // נקודת הפגיעה של היד
-    J['G' + s] = handFrame(arm.mid, arm.end, p['g' + s][0], s === 'L' ? -1 : 1);
-    J['open' + s] = p['g' + s][1] > 0.5;
+    J['G' + s] = handFrame(arm.mid, arm.end, p['g' + s][0], s === 'L' ? -1 : 1, C);
+    J['open' + s] = clamp(p['g' + s][1], 0, 1);
     J['armStretch' + s] = arm.stretch;
   }
   J.legStretch = stretch;
@@ -183,21 +217,30 @@ export function distToSeg(p, a, b) {
 // מתקן תנוחה כך שהידיים לא חודרות לגו, לראש, לירכיים או זו לזו. הגו הוא גליל אליפטי סביב עמוד השדרה,
 // הראש כדור, הירכיים והאמות קפסולות. נקודה שחדרה נדחפת החוצה אל פני השטח, והיד כולה זזה איתה.
 const tr = (M, v) => [M[0][0] * v[0] + M[1][0] * v[1] + M[2][0] * v[2], M[0][1] * v[0] + M[1][1] * v[1] + M[2][1] * v[2], M[0][2] * v[0] + M[1][2] * v[1] + M[2][2] * v[2]];
-const TORSO = { a: 0.150, b: 0.222, y0: -0.16, y1: 0.50 };
-function pushTorso(pt, J, r) {
-  const l = tr(J.B, sub(pt, J.pel));
-  if (l[1] < TORSO.y0 - r || l[1] > TORSO.y1 + r * 0.3) return null;
-  // הגו צר מעט במותן ורחב בחזה
-  const u = clamp(l[1] / TORSO.y1, 0, 1);
-  const a = TORSO.a - 0.012 * (1 - u) + r, b = TORSO.b - 0.03 * (1 - u) + r;
-  const q = (l[0] * l[0]) / (a * a) + (l[2] * l[2]) / (b * b);
-  if (q >= 1) return null;
-  let x = l[0], z = l[2];
-  if (q < 1e-6) { x = 1e-3; z = 0; }
-  // דוחפים אל פני האליפסה. נקודה שנמצאת בחצי הקדמי נדחפת קדימה ולא דרך הגוף אל הגב
-  const k = 1 / Math.sqrt((x * x) / (a * a) + (z * z) / (b * b));
-  const nl = [x * k, l[1], z * k];
-  return sub(add(J.pel, mv(J.B, nl)), pt);
+// The belt follows the hips, the ribs follow the chest. Blend their
+// local frames vertically so a turn cannot open a gap between the two.
+export function pushTorso(pt, J, r) {
+  const v=sub(pt,J.pel);
+  let [x,y,z]=tr(J.B,v);
+  if (y<-.12-r || y>.56+r) return null;
+  const lower = y<.23;
+  const mix = clamp((lower ? .23-y : y-.23)/.13,0,1);
+  const local = lower ? J.P : J.C;
+  const v2=tr(local,v);
+  x+=mix*(v2[0]-x);
+  z+=mix*(v2[2]-z);
+  const hip = clamp((.24-y)/.11,0,1), hem=clamp((.13-y)/.25,0,1);
+  const ribs = clamp((y-.22)/.14,0,1);
+  const taper = clamp((y-.415)/.15,0,1)**2;
+  const a=.146+.012*hip+.015*hem+.010*ribs-.091*taper+r;
+  const b=.207+.017*hip+.023*hem+.026*ribs-.116*taper+r;
+  const q=x*x/(a*a)+z*z/(b*b);
+  if (q>=1) return null;
+  const fade = clamp(Math.min(y+.12+r,.56+r-y)/r,0,1);
+  if (q<1e-10) return mv(J.B,[a*fade,0,0]);
+  const k=(1/Math.sqrt(q)-1)*fade;
+  const d=[x*k,0,z*k];
+  return add(mul(mv(J.B,d),1-mix),mul(mv(local,d),mix));
 }
 function pushSphere(pt, c, R) {
   const d = sub(pt, c), L = len(d);
@@ -209,7 +252,7 @@ function pushCapsule(pt, a, b, R) {
   return pushSphere(pt, add(a, mul(ab, t)), R);
 }
 // הנקודות הקרובות ביותר בין שני קטעים
-function segSeg(p1, q1, p2, q2) {
+export function segSeg(p1, q1, p2, q2) {
   const d1 = sub(q1, p1), d2 = sub(q2, p2), r = sub(p1, p2);
   const a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r);
   let s, t;
@@ -219,31 +262,120 @@ function segSeg(p1, q1, p2, q2) {
   if (t < 0) { t = 0; s = clamp(-c / (a || 1), 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / (a || 1), 0, 1); }
   return [add(p1, mul(d1, s)), add(p2, mul(d2, t)), s, t];
 }
-const ARM_R = 0.047, ARM_GAP = 0.094;
-export function solidify(p, iters = 4, cap = 0) {
-  const h0 = cap ? [p.hL.slice(), p.hR.slice()] : null;
+// A hand reaching across the centreline must go around the front of the
+// jacket. Pull an impossible target in towards the sternum before IK:
+// pushing a wrist out radially after IK can put the entire arm on the
+// opposite side of the rib cage.
+function across(p) {
+  const C = mmul(torsoFrame(p), Ry(p.tw));
+  for (const s of ['L','R']) {
+    const sign = s === 'L' ? -1 : 1;
+    const h = tr(C,p['h'+s]), side = sign*h[2];
+    if (side >= .2) continue;
+    const f = clamp((.2-side)/.12,0,1);
+    const w = f*f*(3-2*f);
+    const height = clamp((.46-h[1])/.24,0,1);
+    const front = .217*height;
+    h[0] = Math.max(h[0], w*front - (1-w)*.40);
+    h[2] = sign * Math.max(-.17,side);
+    p['h'+s] = mv(C,h);
+  }
+}
+
+// The elbow moves on a sphere about the shoulder. Its useful part is
+// bounded by the side of the ribs when drawing back, and the front of
+// the chest when blocking across the body. Move along that sphere, then
+// bring the wrist within forearm reach instead of stretching a bone.
+function clearShoulder(J,s) {
+  const sign=s==='L' ? -1 : 1;
+  const sh=J['sh'+s], el=J['el'+s], wr=J['wr'+s];
+  const e=tr(J.C,sub(el,J.chest)), h=tr(J.C,sub(wr,J.chest));
+  const f=clamp((e[0]+.09+.3*(h[0]-.08))/.19,0,1);
+  const slope=-.38+1.03*f*f*(3-2*f);
+  const gap=.326-sign*e[2]-slope*e[0];
+  if (gap < .0001) return false;
+  const n=norm(mv(J.C,[slope,0,sign]));
+  const v=sub(el,sh), along=dot(v,n);
+  const to=along+gap/Math.hypot(1,slope);
+  const tangent=norm(sub(v,mul(n,along)));
+  const upper=add(mul(n,to),mul(tangent,Math.sqrt(Math.max(0,DIM.upper**2-to*to))));
+  const target=add(sh,upper);
+  const fore=norm(sub(wr,target));
+  const wrist=add(target,mul(fore,DIM.fore));
+  const axis=norm(sub(wrist,sh));
+  J['el'+s]=target;
+  J['wr'+s]=wrist;
+  return {h:sub(wrist,J.chest),e:norm(sub(upper,mul(axis,dot(upper,axis))))};
+}
+
+const ARM_GAP = .10;
+
+function pushBody(pt,J,r) {
+  let best=pushTorso(pt,J,r);
+  for (const d of [pushCapsule(pt, J.neck, J.head, .068+r),
+    pushSphere(pt,J.head,.12+r), pushCapsule(pt,J.hipL,J.knL,.104+r),
+    pushCapsule(pt,J.hipR,J.knR,.104+r)]) {
+    if (d && (!best || dot(d,d)>dot(best,best))) best=d;
+  }
+  return best;
+}
+
+// Both fighters face local +X. Rotate a probe by half a turn into the
+// other fighter's frame, then rotate the separation vector back. A
+// crowded attack yields towards its owner, never through the far side.
+function contactPush(pt,J,r,other,gap) {
+  const self=pushBody(pt,J,r);
+  if (!other || pt[0]+other.pel[0]+.76<gap) return self;
+  const point=[gap-pt[0],pt[1],-pt[2]];
+  let d=pushBody(point,other,r);
+  for (const sh of [other.shL,other.shR]) {
+    const shoulder=pushSphere(point,sh,.085+r);
+    if (shoulder && (!d || dot(shoulder,shoulder)>dot(d,d))) d=shoulder;
+  }
+  if (!d) return self;
+  const back=[-Math.max(Math.abs(d[0]),.62*len(d)),d[1],-d[2]];
+  return self ? add(self,back) : back;
+}
+
+export function solidify(p, iters = 4, other = null, gap = 0) {
+  across(p);
   for (let it = 0; it < iters; it++) {
     const J = solve(p);
     let moved = false;
     for (const s of ['L', 'R']) {
-      const el = J['el' + s], wr = J['wr' + s], dir = norm(sub(wr, el));
-      const pts = [[wr, 1], [add(wr, mul(dir, 0.10)), 1], [add(el, mul(sub(wr, el), 0.5)), 2]];
-      let c = [0, 0, 0];
-      for (const [pt, w] of pts) {
-        for (const d of [
-          pushTorso(pt, J, ARM_R), pushSphere(pt, J.head, 0.118 + ARM_R),
-          pushCapsule(pt, J.hipL, J.knL, 0.092 + ARM_R), pushCapsule(pt, J.hipR, J.knR, 0.092 + ARM_R),
-        ]) if (d) c = add(c, mul(d, w));
+      const fix = clearShoulder(J,s);
+      if (fix) {
+        p['h'+s]=fix.h;
+        p['e'+s]=fix.e;
+        moved=true;
       }
-      if (len(c) > 1e-4) { p['h' + s] = add(p['h' + s], c); moved = true; }
-      // מרפק שנכנס לגו: מסובבים את כיוון המרפק החוצה
-      const de = pushTorso(el, J, ARM_R);
-      if (de && len(de) > 1e-3) { p['e' + s] = add(norm(p['e' + s]), mul(de, 14)); moved = true; }
+      const el=J['el'+s], wr=J['wr'+s], dir=norm(sub(wr,el));
+      // Distances from the wrist, positive towards the fingertips. The gi
+      // ends at 70% of the forearm; the exposed wrist is much narrower.
+      let c=[0,0,0], mass=0;
+      for (const [x,r] of [[-.205,.072],[-.14,.072],[-.086,.071],[0,.04],[.061,.048],[.091,.039],[.102+.07*J['open'+s],.027]]) {
+        const d=contactPush(add(wr,mul(dir,x)),J,r,other,gap);
+        if (!d) continue;
+        const w=len(d);
+        c=add(c,mul(d,w));
+        mass+=w;
+      }
+      if (mass>.0001) {
+        p['h'+s]=add(p['h'+s],mul(c,Math.min(1.05/mass,.05/len(c))));
+        moved=true;
+      }
+      const de=contactPush(el,J,.073,other,gap);
+      if (de && len(de)>.0002) {
+        const upper=sub(el,J['sh'+s]), axis=norm(sub(wr,J['sh'+s]));
+        const pole=norm(sub(upper,mul(axis,dot(upper,axis))));
+        p['e'+s]=norm(add(pole,mul(de,Math.min(7,.35/len(de)))));
+        moved=true;
+      }
     }
     // האמות זו מול זו
     {
       const eL = J.elL, eR = J.elR;
-      const tL = add(J.wrL, mul(norm(sub(J.wrL, eL)), 0.12)), tR = add(J.wrR, mul(norm(sub(J.wrR, eR)), 0.12));
+      const tL = add(J.wrL, mul(norm(sub(J.wrL, eL)), .103+.068*J.openL)), tR = add(J.wrR, mul(norm(sub(J.wrR, eR)), .103+.068*J.openR));
       const [a, b, sa, sb] = segSeg(eL, tL, eR, tR);
       const d = sub(a, b), L = len(d);
       if (L < ARM_GAP) {
@@ -259,7 +391,5 @@ export function solidify(p, iters = 4, cap = 0) {
     }
     if (!moved) break;
   }
-  // תיקון גדול בפריים בודד נראה כקפיצה. בתנועה מהירה מגבילים אותו; תנוחות המפתח כבר מתוקנות במלואן.
-  if (cap) ['hL', 'hR'].forEach((k, i) => { const d = sub(p[k], h0[i]), L = len(d); if (L > cap) p[k] = add(h0[i], mul(d, cap / L)); });
   return p;
 }

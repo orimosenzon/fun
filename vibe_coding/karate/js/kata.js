@@ -3,7 +3,9 @@
 // המנוע מחשב ממנה תנוחה מלאה (בפורמט של body.js) במערכת הצירים של הדוג'ו:
 // x אל החזית (שומן), z ימינה, y למעלה. הכיוון F הוא הכיוון שאליו עומדים בתחילת הקאטה.
 
-import { D2R, Ry, mv, add, sub, chestOf, clonePose, solidify } from './body.js';
+import { D2R, Ry, mv, add, sub, dot, norm, mul, chestOf, clonePose, solidify, solve } from './body.js';
+
+import { interpolate, smooth, snap, mix, plant, punchTarget } from './motion.js';
 
 const PI = Math.PI;
 export const DIR = { F: 0, FR: 45, R: 90, BR: 135, B: 180, BL: -135, L: -90, FL: -45 };
@@ -14,9 +16,9 @@ export const DIR = { F: 0, FR: 45, R: 90, BR: 135, B: 180, BL: -135, L: -90, FL:
 // h גובה האגן, px הסטת האגן קדימה, hip סיבוב האגן ברירת מחדל, kn כיווני הברכיים [קדימה, הצידה כלפי חוץ].
 // he/en/ja: שמות.
 export const STANCE = {
-  zen: { he: 'זנקוטסו־דאצ׳י', ja: 'zenkutsu-dachi', fr: [0.46, -0.14], bk: [-0.46, 0.14], frYaw: 0, bkYaw: 40, h: 0.745, px: 0.07, lean: 4, kf: [1, -0.1], kb: [0.5, 0.8], hipH: 45, hipG: -12 },
-  kok: { he: 'קוקוטסו־דאצ׳י', ja: 'kokutsu-dachi', fr: [0.36, -0.03], bk: [-0.35, 0.05], frYaw: 0, bkYaw: 88, h: 0.735, px: -0.25, lean: 0, kf: [1, -0.05], kb: [-0.1, 1], hipH: 65, hipG: 20, hip0: 65 },
-  kiba: { he: 'קיבה־דאצ׳י', ja: 'kiba-dachi', fr: [0, -0.40], bk: [0, 0.40], frYaw: 4, bkYaw: -4, h: 0.725, px: 0, lean: 0, kf: [0.55, 0.85], kb: [0.55, 0.85], side: true },
+  zen: { he: 'זנקוטסו־דאצ׳י', ja: 'zenkutsu-dachi', fr: [0.46, -0.14], bk: [-0.46, 0.14], frYaw: 0, bkYaw: 40, h: 0.745, px: 0.07, lean: 4, kf: [1, -0.1], kb: [1, 0.045], hipH: 45, hipG: -12 },
+  kok: { he: 'קוקוטסו־דאצ׳י', ja: 'kokutsu-dachi', fr: [0.36, -0.03], bk: [-0.35, 0.05], frYaw: 0, bkYaw: 88, h: 0.735, px: -0.25, lean: 0, kf: [1, -0.05], kb: [1, 0.02], hipH: 65, hipG: 20, hip0: 65 },
+  kiba: { he: 'קיבה־דאצ׳י', ja: 'kiba-dachi', fr: [0, -0.40], bk: [0, 0.40], frYaw: 4, bkYaw: -4, h: 0.725, px: 0, lean: 0, kf: [1, .38], kb: [1, .38], side: true },
   shiko: { he: 'שיקו־דאצ׳י', ja: 'shiko-dachi', fr: [0, -0.42], bk: [0, 0.42], frYaw: -40, bkYaw: 40, h: 0.69, px: 0, lean: 0, kf: [0.4, 0.95], kb: [0.4, 0.95], side: true },
   neko: { he: 'נקו־אשי־דאצ׳י', ja: 'nekoashi-dachi', fr: [0.30, -0.05], bk: [-0.04, 0.07], frYaw: 0, bkYaw: 35, frPt: 32, frLift: 0.045, h: 0.735, px: -0.05, lean: 0, kf: [1, 0], kb: [0.6, 0.7], hipH: 45, hipG: 10, hip0: 45 },
   fudo: { he: 'פודו־דאצ׳י', ja: 'fudo-dachi', fr: [0.42, -0.17], bk: [-0.42, 0.17], frYaw: -12, bkYaw: 45, h: 0.705, px: 0, lean: 0, kf: [1, 0.35], kb: [0.4, 0.9], hipH: 40, hipG: 0, hip0: 30 },
@@ -251,14 +253,14 @@ const aimYaw = (aim, fallback) => {
 function hikite(p, s, hipYaw) {
   const sg = s === 'L' ? -1 : 1;
   const R = Ry(hipYaw);
-  const abs = add(p.pel, mv(R, [-0.03, 0.20, sg * 0.20]));
+  const abs = add(p.pel, mv(R, [0.0, 0.22, sg * 0.234]));
   return { h: sub(abs, chestOf(p)), e: mv(R, [-1, -0.15, sg * 0.25]), g: [PI, 0] };
 }
 
 // ---------- בעיטות ----------
 // מוגדרות יחסית לאגן, במערכת כיוון הבעיטה (x אל המטרה). foot: מיקום הקרסול, kn: כיוון הברך.
 export const KICK = {
-  mae: { he: 'מאה־גרי', ja: 'mae-geri', lv: { c: [0.86, 0.06], j: [0.74, 0.46], g: [0.80, -0.30] }, ch: [0.32, -0.30], kn: [1, 0.6, 0], fp: 50 },
+  mae: { he: 'מאה־גרי', ja: 'mae-geri', lv: { c: [0.86, 0.06], j: [0.74, 0.46], g: [0.80, -0.30] }, ch: [0.32, -0.30], kn: [1, 0.6, 0], fp: -51 },
   yoko: { he: 'יוקו־גרי קאגה', ja: 'yoko-geri keage', lv: { c: [0.93, 0.16], j: [0.84, 0.44], g: [0.90, -0.25] }, ch: [0.22, -0.30], kn: [0.2, 1, 0], fp: 0, sideways: true },
   yokoK: { he: 'יוקו־גרי קקומי', ja: 'yoko-geri kekomi', lv: { c: [0.88, 0.04], j: [0.80, 0.36], g: [0.88, -0.25] }, ch: [0.25, -0.25], kn: [0.2, 1, 0], fp: 0, sideways: true },
   fumi: { he: 'גדאן־קקומי', ja: 'gedan kekomi', lv: { c: [0.62, -0.50], j: [0.62, -0.50], g: [0.62, -0.50] }, ch: [0.26, -0.22], kn: [1, 0.5, 0], fp: -10 },
@@ -386,6 +388,26 @@ export function composeMove(prev, m) {
   for (const a of ['L', 'R']) {
     if (!armOut[a] || armOut[a].hiki) armOut[a] = hikite(p, a, hip);
     p['h' + a] = armOut[a].h; p['e' + a] = armOut[a].e; p['g' + a] = armOut[a].g;
+    if (['tsuki','tate'].includes(res[a].t)) punchTarget(p, a, aimYaw(res[a].aim,lookYaw));
+  }
+
+  // For assisted blocks, bring the blocking elbow within reach of
+  // the other hand. Turn the rib cage towards the target without
+  // moving either foot. Define both arms in the same chest frame.
+  for (const support of ['L','R']) {
+    const main=support==='L' ? 'R' : 'L', sign=main==='R' ? 1 : -1;
+    const low=res[support].t==='soeteLow' && res[main].t==='gedan';
+    if (!low && !(res[main].t==='uchi' && ['morote2','soete'].includes(res[support].t))) continue;
+    const turn=unwrapNear(aimYaw(res[main].aim,lookYaw),hip)-hip;
+    p.tw=Math.min(rad(36),Math.max(-rad(36),turn*.60));
+    const chest=(x,y,z)=>toRel(hip+p.tw,[x,y,z*sign]);
+    const elbow=chest(.228,-.22,.205);
+    const direction=low ? chest(.44,-.78,.63) : chest(.41,.91,.35);
+    p['h'+main]=add(elbow,mul(norm(direction),.27));
+    p['e'+main]=sub(elbow,chest(0,-.03,.20));
+    const open=res[support].t!=='morote2';
+    p['h'+support]=chest(.247,-.25,open ? -.014 : .034);
+    p['e'+support]=chest(.25,-1,-.30);
   }
 
   // בעיטה: הרגל שאינה תומכת נשלחת. התנוחה "pose" היא שיא הבעיטה, ו-post היא האיסוף.
@@ -410,16 +432,22 @@ export function composeMove(prev, m) {
     const zOff = K.inward ? -sgn * 0.12 : (K.sideways ? 0 : sgn * 0.04);
     const tgt = add([p.pel[0], p.pel[1], p.pel[2]], toRel(kd, [rx, ry, zOff]));
     p['f' + leg] = [tgt[0], Math.max(0.05, tgt[1] - 0.08), tgt[2]];
-    p['f' + leg + 'r'] = [unwrapNear(kd + (K.sideways ? -sgn * PI / 2 : 0), fy[leg]), rad(K.fp), 0];
+    p['f' + leg + 'r'] = [unwrapNear(kd + (K.sideways ? -sgn * PI / 2 : 0), fy[leg]), rad(K.fp), K.sideways ? -sgn * rad(46) : 0];
     p['k' + leg] = toRel(kd, K.kn);
-    p['k' + sup] = toRel(th, [1, 0, 0]);
+
     p['f' + sup + 'r'] = [unwrapNear(th + (K.sideways ? rad(-sgn * 60) : rad(sgn * 15)), prev.fy[sup]), 0, 0];
+    p['k' + sup] = toRel(p['f' + sup + 'r'][0], [1,0,0]);
     if (m.keep && prev.pose) { p['k' + sup] = prev.pose['k' + sup].slice(); p['f' + sup + 'r'] = prev.pose['f' + sup + 'r'].slice(); }
     const chm = add([p.pel[0], p.pel[1], p.pel[2]], toRel(kd, [K.ch[0], K.ch[1], zOff * 0.5]));
     post = clonePose(p);
+    if (m.jumpH) {
+      post.pel[1] -= m.jumpH;
+      post['f'+sup][1] = 0;
+      chm[1] -= m.jumpH;
+    }
     post['f' + leg] = [chm[0], Math.max(0.05, chm[1] - 0.04), chm[2]];
     post['k' + leg] = toRel(kd, [1, 0.8, 0]);
-    post['f' + leg + 'r'] = [p['f' + leg + 'r'][0], rad(30), 0];
+    post['f' + leg + 'r'] = [p['f' + leg + 'r'][0], rad(46), 0];
     // אחרי האיסוף: הרגל חוזרת אל מקומה הקודם, או נוחתת לפי שדה land בתנועה הבאה
     kickInfo = { leg, sup };
     feet[leg] = [pf[leg][0], pf[leg][1]]; feet[sup] = [pf[sup][0], pf[sup][1]];
@@ -430,37 +458,84 @@ export function composeMove(prev, m) {
   const prep = clonePose(p);
   if (prevPose) {
     const mid = (k, t = 0.5) => prevPose[k].map((v, i) => v + (p[k][i] - v) * t);
-    prep.pel = mid('pel'); prep.pel[1] = Math.min(prevPose.pel[1], p.pel[1]) + (m.air ? -0.12 : 0);
+    prep.pel = mid('pel');
+    prep.pel[1] = mix(Math.min(prevPose.pel[1], p.pel[1]),prep.pel[1],.57) + (m.air ? -.115 : .008);
     prep.rot = mid('rot', m.prepTurn ?? 0.55);
     prep.rot[2] = 0;
+    prep.tw = mix(prevPose.tw,p.tw,.42);
     if (mvf === 'L' || mvf === 'R') {
       const anc = mvf === 'L' ? 'R' : 'L', s = mvf === 'L' ? -1 : 1;
       const a = prevPose['f' + anc], hy = prep.rot[0];
-      const side = rot2(hy, 0, s * 0.17);
-      prep['f' + mvf] = [a[0] + side[0], 0.035, a[2] + side[1]];
+      const across = m.st === 'kosaY';
+      const side = rot2(hy, across ? .242 : .015, across ? 0 : s * .165);
+      // The moving foot passes the support. Transfer the centre of mass
+      // over that leg instead of balancing between two distant stances.
+      for (const ax of [0,2]) prep.pel[ax] = mix(prep.pel[ax], a[ax]+side[ax/2]*.36, .72);
+      prep['f' + mvf] = [a[0] + side[0], across ? .085 : .035, a[2] + side[1]];
       prep['f' + anc] = a.slice();
       prep['f' + mvf + 'r'] = mid('f' + mvf + 'r');
       prep['f' + anc + 'r'] = mid('f' + anc + 'r', 0.6);
       prep['k' + mvf] = toRel(hy, [1, 0, 0]);
       if (m.knee) { prep['f' + mvf][1] = 0.40; prep['k' + mvf] = toRel(hy, [1, 0.6, s * 0.3]); prep['f' + mvf + 'r'][1] = rad(25); prep.pel[1] = Math.max(prep.pel[1], 0.84); }
-      prep['k' + anc] = mid('k' + anc);
+      prep['k' + anc] = toRel(prep['f'+anc+'r'][0],[1,0,0]);
     } else {
       for (const f of ['L', 'R']) { prep['f' + f] = mid('f' + f); prep['f' + f + 'r'] = mid('f' + f + 'r'); prep['k' + f] = mid('k' + f); }
     }
     if (m.kick) {
       // הכנה לבעיטה: ברך מורמת
       const leg = kickInfo.leg;
-      prep.pel = p.pel.slice(); prep.rot = p.rot.slice();
+      prep.pel = post.pel.slice(); prep.rot = p.rot.slice();
       prep['f' + leg] = post['f' + leg].slice(); prep['k' + leg] = post['k' + leg].slice(); prep['f' + leg + 'r'] = post['f' + leg + 'r'].slice();
-      for (const f of ['L', 'R']) if (f !== leg) { prep['f' + f] = p['f' + f].slice(); prep['f' + f + 'r'] = p['f' + f + 'r'].slice(); prep['k' + f] = p['k' + f].slice(); }
+      for (const f of ['L', 'R']) if (f !== leg) { prep['f' + f] = post['f' + f].slice(); prep['f' + f + 'r'] = p['f' + f + 'r'].slice(); prep['k' + f] = p['k' + f].slice(); }
     }
     prep.head = p.head.slice();
+    prep.head[0] = prep.rot[0] + Math.max(-1.30,Math.min(1.30,lookYaw-prep.rot[0]));
+    if (!m.kick) {
+      for (const f of ['L','R']) {
+        // The foot follows the direction of the turn instead of winding
+        // the knee the opposite way through a half turn.
+        const r='f'+f+'r';
+        p[r][0]=unwrapNear(p[r][0],prevPose[r][0]+hip-prev.hip);
+        if (!p['f'+f][1]) fy[f]=p[r][0];
+        prep[r][0]=mix(prevPose[r][0],p[r][0],f===mvf ? .5 : .56);
+        prep['k'+f]=toRel(prep[r][0],[1,0,0]);
+      }
+    }
     // ידיים בהכנה: מה שהטכניקה מגדירה, אחרת היד נשארת איפה שהייתה (אגרוף יוצא מההיקיטה)
     for (const a of ['L', 'R']) {
       const q = armPrep[a];
-      if (q) { prep['h' + a] = q.h; prep['e' + a] = q.e; prep['g' + a] = q.g; }
-      else if (res[a].t === 'hiki' || res[a].t === 'hold') { prep['h' + a] = mid('h' + a, 0.3); prep['e' + a] = mid('e' + a, 0.3); prep['g' + a] = mid('g' + a, 0.3); }
-      else { prep['h' + a] = mid('h' + a, 0.15); prep['e' + a] = mid('e' + a, 0.15); prep['g' + a] = prevPose['g' + a].slice(); }
+      const lastToPrep=Ry(prep.rot[0]+prep.tw-prevPose.rot[0]-prevPose.tw);
+      const endToPrep=Ry(prep.rot[0]+prep.tw-p.rot[0]-p.tw);
+      // In the supported low block (Tekki), keep the assisting palm
+      // back until the striking elbow has cleared the centre of the chest.
+      if (res[a].t==='soeteLow') {
+        const sign=a==='L' ? -1 : 1;
+        prep['h'+a]=toRel(prep.rot[0],[.265,-.17,sign*.118]);
+        prep['e'+a]=toRel(prep.rot[0],[-.34,-1,sign*.6]);
+        prep['g'+a]=[PI/2,1];
+        continue;
+      }
+      for (const key of ['h','e']) {
+        const prevLocal=mv(lastToPrep,prevPose[key+a]);
+        // Keep the hand in its own half of the chest frame through a turn.
+        // A blocking arm starts chambering while the other hand withdraws.
+        let goal=mv(endToPrep,q ? q[key] : p[key+a]);
+        if (q && key==='h') {
+          const local=toRel(-prep.rot[0]-prep.tw,goal);
+          // Guide hand stays out in front until the blocking arm clears
+          // the centreline. Do not reach across the opposite elbow.
+          if (res[a].t==='hiki') {
+            const sign=a==='L' ? -1 : 1;
+            local[0]=Math.max(.36,local[0]);
+            local[2]=sign*Math.max(.02,sign*local[2]);
+          }
+          if (Math.abs(local[2])<.23) local[0]=Math.max(.155,local[0]);
+          goal=toRel(prep.rot[0]+prep.tw,local);
+        }
+        const u=q ? 1 : res[a].t==='hold' ? 0 : .095;
+        prep[key+a]=prevLocal.map((v,i)=>mix(v,goal[i],u));
+      }
+      prep['g'+a]=(q ? q.g : prevPose['g'+a]).slice();
     }
   }
 
@@ -471,9 +546,27 @@ export function composeMove(prev, m) {
     const mid = (k) => prevPose[k].map((v, i) => v + (p[k][i] - v) * 0.5);
     air.pel = mid('pel'); air.pel[1] = 1.0 + (m.airH || 0.35);
     air.rot = mid('rot');
+    const prepYaw = prep.rot[0];
+    for (const i of [0,2]) prep.pel[i] = mix(prevPose.pel[i], p.pel[i],.12);
+    prep.rot[0]=mix(prevPose.rot[0],hip,.12);
+    prep.head[0]=prep.rot[0]+.65*Math.sign(hip-prev.hip);
+    air.head[0]=air.rot[0]+.72*Math.sign(hip-prev.hip);
     for (const f of ['L', 'R']) {
-      const fm = mid('f' + f);
-      air['f' + f] = [fm[0], air.pel[1] - 0.62, fm[2]];
+      // Carry the chambered arms with the spin. Copying world-space
+      // targets from the landing pose puts both arms behind the back.
+      for (const part of ['h','e']) {
+        const key=part+f;
+        air[key]=toRel(air.rot[0]-prepYaw,prep[key]);
+        prep[key]=toRel(prep.rot[0]-prepYaw,prep[key]);
+      }
+      air['g'+f]=prep['g'+f].slice();
+      prep['f'+f] = prevPose['f'+f].slice();
+      prep['f'+f+'r'] = prevPose['f'+f+'r'].slice();
+      prep['k'+f] = prevPose['k'+f].slice();
+      air['f'+f+'r']=mid('f'+f+'r');
+      air['f'+f+'r'][1]=rad(32);
+      const offset=toRel(air.rot[0],[.025,0,f==='L'?-.14:.14]);
+      air['f' + f] = [air.pel[0]+offset[0], air.pel[1] - (f===lead ? .48 : .58), air.pel[2]+offset[2]];
       air['k' + f] = toRel(air.rot[0], [1, 0.4, 0]);
     }
   }
@@ -491,13 +584,29 @@ export function initialState(dir = 0) {
 // tempo: n רגיל, s איטי, f מהיר (מחובר לבא), x מהיר במיוחד. kiai: true. sub: true = אותה ספירה כמו הקודמת.
 const TEMPO = { n: [0.95, 0.40], s: [2.6, 0.50], f: [0.55, 0.06], x: [0.38, 0.04], m: [1.5, 0.45] };
 
+// Opening and intermediate poses need the same pole normalisation, so
+// a hold sampled directly and the first instant of motion coincide.
+function prepare(q) {
+  plant(q);
+  solidify(q);
+  const joints = solve(q);
+  for (const a of ['L','R']) {
+    q['h'+a]=sub(joints['wr'+a],joints.chest);
+    // Store the actual bend plane, not a nearly parallel pole hint.
+    const arm = sub(joints['el'+a],joints['sh'+a]);
+    const span = sub(joints['wr'+a],joints['sh'+a]);
+    const k=dot(arm,span)/dot(span,span);
+    q['e'+a]=norm(sub(arm,mul(span,k)));
+  }
+}
+
 export function buildKata(kata) {
   let st = initialState();
   const out = [];
   // תנוחת פתיחה
   const startMove = { st: kata.start || 'hachiji', dir: 'F', L: kata.startArms || 'yoi', R: kata.startArms || 'yoi' };
   const open = composeMove(st, startMove);
-  solidify(open.pose);
+  prepare(open.pose);
   st = open.state;
   let count = 0;
   const lastM = kata.moves[kata.moves.length - 1];
@@ -509,7 +618,7 @@ export function buildKata(kata) {
     cont = !!m.via;
     const [dur, hold] = TEMPO[m.t || 'n'];
     const [vd] = TEMPO.f;
-    for (const q of [c.pose, c.prep, c.air, c.post]) if (q) solidify(q);
+    for (const q of [c.pose, c.prep, c.air, c.post]) if (q) prepare(q);
     out.push({ m, count, dur: m.dur || (m.via && !m.t ? vd : dur), hold: m.via ? (m.hold ?? 0.05) : (m.hold ?? hold) + (m.kiai ? 0.5 : 0), ...c });
     st = c.state;
   }
@@ -553,7 +662,7 @@ export function timeline(K) {
   const marks = [];
   for (const s of K.steps) {
     const t0 = t, d = s.dur;
-    const tp = t0 + d * (s.air ? 0.35 : 0.5);
+    const tp = t0 + d * (s.air ? .32 : s.post ? .63 : .5);
     const ta = s.air ? t0 + d * 0.65 : null;
     const tk = t0 + d;
     const tpost = s.post ? tk + 0.18 : null;
@@ -563,67 +672,124 @@ export function timeline(K) {
   return { marks, total: t + 1.0 };
 }
 
-const sm = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
-const late = (u, s, pw) => Math.pow(Math.max(0, (u - s) / (1 - s)), pw);
-// אינטרפולציה בין שתי תנוחות. הידיים עוברות במערכת הגוף (מסתובבות יחד עם החזה) ולא בקו ישר בחלל,
-// כדי שבסיבוב היד תישאר לפני הגוף ולא תחצה אותו.
-const BA = 0.20, BB = 0.27;   // חצאי הצירים של הגו כולל עובי היד
-const CORE = ['pel', 'rot', 'head', 'tw'], FEET = ['fL', 'fR', 'kL', 'kR', 'fLr', 'fRr'];
-const lerpV = (x, y, t, o) => { for (let i = 0; i < x.length; i++) o[i] = x[i] + (y[i] - x[i]) * t; return o; };
-function lerpChain(a, b, u, chain, out) {
-  const tc = chain.core(u), tf = chain.feet(u), ta = chain.arms(u);
-  for (const k of CORE) { if (k === 'tw') out.tw = a.tw + (b.tw - a.tw) * tc; else out[k] = lerpV(a[k], b[k], tc, out[k] || []); }
-  for (const k of FEET) out[k] = lerpV(a[k], b[k], tf, out[k] || []);
-  const ya = a.rot[0] + a.tw, yb = b.rot[0] + b.tw, yt = out.rot[0] + out.tw;
-  const Ra = Ry(-ya), Rb = Ry(-yb), Rt = Ry(yt);
-  for (const s of ['L', 'R']) {
-    {
-      const k = 'e' + s, la = mv(Ra, a[k]), lb = mv(Rb, b[k]);
-      out[k] = mv(Rt, [la[0] + (lb[0] - la[0]) * ta, la[1] + (lb[1] - la[1]) * ta, la[2] + (lb[2] - la[2]) * ta]);
+// The passing position is a waypoint, not a second stop. Match the
+// incoming/outgoing tangent of the hips and swing foot at that instant.
+function passing(p,from,mid,end,u,first,leg) {
+  const t=first ? u*u*(u-1) : u*(1-u)*(1-u);
+  for (const name of ['pel','rot',...(leg ? ['f'+leg] : [])]) {
+    for(const ax of [0,1,2]) {
+      const a=mid[name][ax]-from[name][ax], b=end[name][ax]-mid[name][ax];
+      if (a*b>0) p[name][ax] += t*2*a*b/(a+b);
     }
-    {
-      // היד: קו ישר כשהוא עובר מחוץ לגוף. כשהקו הישר חוצה את הגו, היד עוקפת אותו מלפנים במסלול מעגלי סביב עמוד השדרה.
-      const k = 'h' + s, la = mv(Ra, a[k]), lb = mv(Rb, b[k]);
-      let x = la[0] + (lb[0] - la[0]) * ta, z = la[2] + (lb[2] - la[2]) * ta;
-      const y = la[1] + (lb[1] - la[1]) * ta;
-      const rl = Math.hypot(x / BA, z / BB);
-      if (rl < 1.3 && y < 0.22) {
-        const pa = Math.atan2(la[2] / BB, la[0] / BA), pb = Math.atan2(lb[2] / BB, lb[0] / BA);
-        let dl = pb - pa; while (dl > PI) dl -= 2 * PI; while (dl < -PI) dl += 2 * PI;
-        if (Math.abs(pa + dl) > PI) dl -= Math.sign(dl) * 2 * PI;      // לא דרך הגב
-        const ph = pa + dl * ta;
-        const ra = Math.max(1.02, Math.hypot(la[0] / BA, la[2] / BB)), rb = Math.max(1.02, Math.hypot(lb[0] / BA, lb[2] / BB));
-        const rc = ra + (rb - ra) * ta;
-        const w = sm((1.3 - rl) / 0.45) * sm((0.22 - y) / 0.16);
-        x += (Math.cos(ph) * rc * BA - x) * w; z += (Math.sin(ph) * rc * BB - z) * w;
-      }
-      out[k] = mv(Rt, [x, y, z]);
-    }
-    out['g' + s] = lerpV(a['g' + s], b['g' + s], ta, out['g' + s] || []);
   }
-  return out;
 }
-const CH_PREP = { core: (u) => sm(u), feet: (u) => sm(u), arms: (u) => sm(u) };
-const CH_KIME = { core: (u) => sm(u / 0.75), feet: (u) => sm(u / 0.65), arms: (u) => late(u, 0.25, 2.0) };
-const CH_SOFT = { core: (u) => sm(u), feet: (u) => sm(u), arms: (u) => sm(u) };
+// If the straight route would cross a planted ankle, take the free
+// foot around it. Pick one side for the whole segment, even when seeking.
+function clearStep(p,a,b,leg,u) {
+  const moving='f'+leg, anchor=leg==='L'?'fR':'fL';
+  const start=sub(a[moving],a[anchor]), finish=sub(b[moving],b[anchor]);
+  const delta=sub(finish,start), length=Math.hypot(delta[0],delta[2]);
+  if (length<.08) return;
+  const along=(start[0]*delta[0]+start[2]*delta[2])/(-length*length);
+  if (along<=0 || along>=1) return;
+  const side=[-delta[2]/length,0,delta[0]/length];
+  const dist=dot(start,side);
+  if (Math.abs(dist)>.165 || Math.abs(mix(start[1],finish[1],along))>.19) return;
+  const sign=Math.abs(dist)>.025 ? Math.sign(dist) : Math.sign(dot(side,toRel(a.rot[0],[1,0,0])))||1;
+  const v=Math.max(.2,Math.min(.8,along));
+  const amount=(sign*.165-dist)*smooth(u<v ? u/v : (1-u)/(1-v));
+  p[moving]=add(p[moving],mul(side,amount));
+}
 
-// תנוחה בזמן t. מחזיר {pose, i (אינדקס הצעד), phase, kimeAge}
+function segment(s,from,phase,u,out) {
+  const mid=s.prep || from, end=s.pose;
+  const first=phase==='load', post=phase==='retract';
+  const a=first ? from : post ? end : phase==='land' ? s.air : mid;
+  const b=first ? mid : post ? s.post : phase==='rise' ? s.air : end;
+  const leg=['L','R'].includes(s.m.mv) ? s.m.mv : null;
+  const kick=s.m.kick && (s.m.leg || 'R');
+  const w={core:smooth(u)};
+  const stacked = ['kLtop','kRtop','kLbot','kRbot'].includes(s.m.L);
+  if (first) {
+    w.look=smooth(u/.71);
+    w.arms=smooth((u-.055)/.945);
+    w.grip=smooth(u/.75);
+    if (kick) w.feet=smooth((u-.15)/.85);
+  } else if (post || kick) {
+    w.kick=kick;
+    w.thigh=post ? smooth((u-.10)/.9) : smooth(u/.86);
+    w.shin=post ? 1-snap(1-u) : snap(u);
+    w.arms=post ? smooth(u) : snap(u);
+  } else if (!s.m.soft && phase!=='rise') {
+    w.twist=smooth((u-.09)/.91);
+    w.arms=snap((u-.105)/.895);
+    w.roll=smooth((u-.38)/.62);
+    w.grip=smooth(u/.68);
+    for(const side of ['L','R']) {
+      if(s.state.armSpec[side].t==='soeteLow') w['h'+side]=smooth((u-.54)/.46);
+      // An overhead hand has farther to travel to the hip. Start its
+      // descent early so the other fist can come to rest above it.
+      if (stacked && s.m[side]?.endsWith('bot') && a['h'+side][1]>.3)
+        w['h'+side]=smooth(u);
+    }
+    if (leg && !s.air) w['f'+leg]=smooth(u/.91);
+  }
+  w.shape=p=>{
+    if (stacked && !first) {
+      const lift=.065*Math.sin(PI*w.arms);
+      const upper=s.m.L.endsWith('top')?'L':'R';
+      p['h'+upper][1]+=lift;
+      p['h'+(upper==='L'?'R':'L')][1]-=lift;
+    }
+    if (!kick && !s.air) {
+      passing(p,from,mid,end,u,first,leg);
+      if (leg && !s.m.knee && from['f'+leg][1]<.1 && end['f'+leg][1]<.1) {
+        const v = (first ? u : 1+u)*.5;
+        // Unweight the heel, skim the mat, then lay down the sole.
+        p['f'+leg+'r'][1] += .10*Math.sin(2*PI*v)*Math.sin(PI*v);
+      }
+    }
+    if (s.air && !first) {
+      // A single ballistic arc across both halves of flight. Carry
+      // horizontal velocity and angular momentum through the apex.
+      const rise=phase==='rise', v=rise ? 1-(1-u)**2 : u*u;
+      p.pel[1]=mix(a.pel[1],b.pel[1],v);
+      for (const ax of [0,2]) p.pel[ax]=mix(a.pel[ax],b.pel[ax],u);
+      p.rot[0]=mix(a.rot[0],b.rot[0],u);
+      for (const f of ['fL','fR']) {
+        p[f][1]+=p.pel[1]-mix(a.pel[1],b.pel[1],w.core);
+        p[f][1]=Math.max(0,p[f][1]);
+      }
+    }
+    if (s.m.jumpH && !first) {
+      const v=post ? 1-u*u : 1-(1-u)**2;
+      p.pel[1]=mid.pel[1]+s.m.jumpH*v;
+      p['f'+(kick==='L'?'R':'L')][1]=(s.m.jumpH+.12)*v;
+    }
+    if (leg && !s.air && !kick) clearStep(p,a,b,leg,w['f'+leg]??w.core);
+    if (s.m.jumpH && first) {
+      // Change support between the two kicks with the feet on separate tracks.
+      const arc=.095*Math.sin(PI*w.feet);
+      p.fL[2]-=arc; p.fR[2]+=arc;
+    }
+  };
+  return interpolate(a,b,w,out);
+}
+
+// The same path is used when playing, scrubbing and stepping between moves.
 export function kataPoseAt(K, TL, t, out = {}) {
   const { marks } = TL;
-  const n = K.steps.length;
-  if (t <= marks[0].t0) return { pose: lerpChain(K.open, K.open, 0, CH_SOFT, out), i: -1, kimeAge: 9 };
-  for (let i = 0; i < n; i++) {
-    const s = K.steps[i], k = marks[i];
-    if (t > k.t1 && i < n - 1) continue;
-    const from = i === 0 ? K.open : (K.steps[i - 1].post || K.steps[i - 1].pose);
-    const prep = s.prep || from;
-    if (t <= k.tp) return { pose: lerpChain(from, prep, (t - k.t0) / (k.tp - k.t0), CH_PREP, out), i, kimeAge: 9 };
-    if (s.air && t <= k.ta) return { pose: lerpChain(prep, s.air, (t - k.tp) / (k.ta - k.tp), CH_SOFT, out), i, kimeAge: 9 };
-    const a = s.air || prep, ts = s.air ? k.ta : k.tp;
-    if (t <= k.tk) return { pose: lerpChain(a, s.pose, (t - ts) / (k.tk - ts), s.m.soft ? CH_SOFT : CH_KIME, out), i, kimeAge: 9 };
-    if (s.post && t <= k.tpost) return { pose: lerpChain(s.pose, s.post, (t - k.tk) / (k.tpost - k.tk), CH_SOFT, out), i, kimeAge: t - k.tk };
-    const fin = s.post || s.pose;
-    return { pose: lerpChain(fin, fin, 0, CH_SOFT, out), i, kimeAge: t - k.tk };
-  }
-  return { pose: K.steps[n - 1].pose, i: n - 1, kimeAge: 9 };
+  if (t <= marks[0].t0) return { pose: clonePose(K.open), i: -1, kimeAge: 9 };
+  let i=0;
+  while (i<marks.length-1 && t>marks[i].t1) i++;
+  const s=K.steps[i], k=marks[i];
+  const from=i===0 ? K.open : (K.steps[i-1].post || K.steps[i-1].pose);
+  const sample=(phase,t0,t1)=>segment(s,from,phase,(t-t0)/(t1-t0),out);
+  let pose;
+  if (t<=k.tp) pose=sample('load',k.t0,k.tp);
+  else if (s.air && t<=k.ta) pose=sample('rise',k.tp,k.ta);
+  else if (t<=k.tk) pose=sample(s.air?'land':'drive',k.ta||k.tp,k.tk);
+  else if (s.post && t<=k.tpost) pose=sample('retract',k.tk,k.tpost);
+  else pose=clonePose(s.post || s.pose);
+  return {pose,i,kimeAge:t>k.tk ? t-k.tk : 9};
 }
