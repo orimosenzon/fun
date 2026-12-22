@@ -723,12 +723,16 @@ function later(c, work) {
 // unless they silenced this kind, silenced the person it comes from (from), or asked for quiet
 // until later. The example push that the member asks for themselves goes out even in a quiet
 // time. A device that has unsubscribed is forgotten. Returns how many devices took it.
+// A device whose session was not used for two weeks is not pushed to: Ori's phone kept an old
+// registration beside the new one after the app's data was cleared (8/12/2026), so every push
+// reached it twice (22/12/2026). The row stays; the device comes back the moment it is used.
 async function pushTo(c, userId, group, message, from = null) {
   if (!pushReady(c.env)) return 0;
   const db = c.env.DB;
   const { results: devices } = await db
     .prepare(`SELECT d.endpoint, d.p256dh, d.auth FROM push_devices d
       JOIN sessions s ON s.token_hash = d.session_hash AND s.user_id = d.user_id AND s.expires_at > ?2
+        AND IFNULL(s.seen_at, s.created_at) > ?2 - 1209600000
       JOIN users u ON u.id = d.user_id
       WHERE d.user_id = ?1 AND INSTR(',' || u.push_muted || ',', ',' || ?3 || ',') = 0
         AND (?3 = 'test' OR IFNULL(u.push_quiet_until, 0) <= ?2)
