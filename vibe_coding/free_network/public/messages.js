@@ -322,6 +322,9 @@ export async function messenger({ me, withId, ui }) {
     // Tells the server how far the reader has seen, so the count is right on every device.
     async function seen() {
       if (stopped || document.hidden) return;
+      // The conversation is on the screen, so its notification on this device has nothing to say,
+      // also when it was already marked read elsewhere and nothing below needs sending.
+      closeNotifications?.((path) => path === `/messages/${other.id}`);
       const incoming = list.findLast((item) => !item.mine && !item.removed)?.id ?? 0;
       if (incoming <= markedUpTo) return;
       const before = markedUpTo;
@@ -329,8 +332,6 @@ export async function messenger({ me, withId, ui }) {
       try {
         await api(`/messages/${other.id}/read`, { method: 'PUT', body: { upTo: markedUpTo } });
         touchList();
-        // The conversation was read here, so its notification on this device has nothing to say.
-        closeNotifications?.((path) => path === `/messages/${other.id}`);
         if (unread()) pulse();
       } catch {
         markedUpTo = before;

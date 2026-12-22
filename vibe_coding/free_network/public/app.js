@@ -3200,6 +3200,14 @@ async function pulse() {
   const moved = user?.unreadMessages !== before.unreadMessages;
   const told = user?.notices !== before.notices;
   if (!user || moved || told || user.friendRequests !== before.friendRequests) renderNav();
+  // Notifications this device still shows about things already read, here or on another device,
+  // are taken down on every pulse: Ori's phone kept a message notification after he had read the
+  // message (22/12/2026), because the conversation was marked read before the page tried.
+  if (user) {
+    if (!user.unreadMessages && !user.notices) closeShownNotifications();
+    else if (!user.unreadMessages) closeShownNotifications((path) => path.startsWith('/messages/'));
+    else if (!user.notices) closeShownNotifications((path) => !path.startsWith('/messages/'));
+  }
   // A session that ended shows the page again the way a visitor sees it.
   if (!user) route();
   else {
