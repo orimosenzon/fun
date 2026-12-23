@@ -28,11 +28,30 @@ const COMP = /* glsl */`
 precision highp float;
 uniform sampler2D tScene, tDepth, tBloom, tBloomLo;
 uniform mat4 uInvVP, uPrevVP; uniform vec3 uSunUV; uniform vec3 uSunCol; uniform vec2 uRes;
-uniform float uBlur, uSpeed, uTime, uExposure, uFlash, uRays;
+uniform float uBlur, uSpeed, uTime, uExposure, uFlash, uRays, uTone; uniform vec4 uJet; uniform vec3 uJetS;
 varying vec2 vUv;
 vec3 aces(vec3 x) { x *= 0.6; return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+// AgX (Troy Sobotka; the polynomial fit of Benjamin Wrensch): bright colours pale towards white the way
+// film does it, where the older curve pushed the greens of the meadows and the lake to neon
+vec3 agx(vec3 v) {
+  v = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104) * v;
+  v = clamp((log2(max(v, 1e-6)) + 12.47393) / 16.5, 0.0, 1.0);
+  vec3 a = v * v, b = a * a;
+  v = 15.5 * b * a - 40.14 * b * v + 31.96 * b - 6.868 * a * v + 0.4298 * a + 0.1191 * v - 0.00232;
+  float l = dot(v, vec3(0.2126, 0.7152, 0.0722)); v = pow(max(v, 0.0), vec3(1.34)); l = pow(max(l, 0.0), 1.34); v = l + (v - l) * 1.42;      // a little more bite
+  v = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116) * v;
+  return clamp(v, 0.0, 1.0);
+}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
+  // hot air behind the nozzle: the picture swims along the jet (uJet: from, to on the screen; uJetS: width at both ends, strength)
+  vec2 at = vUv;
+  if (uJetS.z > 0.0) {
+    vec2 k = vec2(uRes.x / uRes.y, 1.0), ab = (uJet.zw - uJet.xy) * k, ap = (vUv - uJet.xy) * k;
+    float t = clamp(dot(ap, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0), w = mix(uJetS.x, uJetS.y, t), d = length(ap - ab * t) / w;
+    float s = uJetS.z * exp(-d * d) * smoothstep(0.0, 0.08, t) * (1.0 - t);
+    if (s > 0.002) { vec2 q = ap / w; at += s * w * 0.16 * vec2(sin(q.y * 5.0 + uTime * 37.0) + sin(q.x * 7.0 - uTime * 53.0), sin(q.x * 6.0 + uTime * 41.0) + sin(q.y * 8.0 - uTime * 47.0)) / k; }
+  }
   float z = texture2D(tDepth, vUv).x;
   // camera motion blur: where was this point on screen a frame ago?
   vec4 wp = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); wp /= wp.w;
@@ -46,7 +65,7 @@ void main() {
   vel += c * dot(c, c) * uSpeed * 0.022 * nearMask;
   float j = hash(vUv * uRes + uTime) - 0.5;
   vec3 col = vec3(0.0);
-  for (int i = 0; i < 7; i++) col += texture2D(tScene, vUv - vel * (float(i) + 0.5 * j) / 6.0).rgb;
+  for (int i = 0; i < 7; i++) col += texture2D(tScene, at - vel * (float(i) + 0.5 * j) / 6.0).rgb;
   col /= 7.0;
   // bloom
   vec3 bloom = texture2D(tBloom, vUv).rgb;
@@ -60,15 +79,14 @@ void main() {
     col += rays * 0.0045 * fall * uRays;
   }
   col = mix(col, vec3(4.0, 3.0, 2.0), uFlash);
-  col *= uExposure;
-  col = aces(col);
-  // grade: a touch of contrast and warmth, slightly lifted blue shadows
-  col = pow(col, vec3(1.0 / 2.2));
-  col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
+  col *= uExposure * (uTone > 0.5 ? 1.34 : 1.0);
+  col = uTone > 0.5 ? agx(col) : pow(aces(col), vec3(1.0 / 2.2));
+  // grade: a touch of contrast, slightly lifted blue shadows
+  col = mix(col, col * col * (3.0 - 2.0 * col), uTone > 0.5 ? 0.12 : 0.22);
   float l = dot(col, vec3(0.3, 0.59, 0.11));
   col = mix(vec3(l), col, 1.10);
   col += vec3(0.0, 0.004, 0.012) * (1.0 - l);
-  col *= 1.0 - 0.36 * pow(dot(c, c) * 2.0, 1.6);
+  col *= 1.0 - 0.24 * pow(dot(c, c) * 2.0, 1.6);
   col += (hash(vUv * uRes + uTime * 7.0) - 0.5) * 0.012;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -83,7 +101,7 @@ export class Post {
     this.mComp = mk(COMP, {
       tScene: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tBloomLo: { value: null },
       uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() }, uSunUV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() },
-      uRes: { value: new THREE.Vector2() }, uBlur: { value: 1 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uExposure: { value: 1 }, uFlash: { value: 0 }, uRays: { value: 1 },
+      uRes: { value: new THREE.Vector2() }, uBlur: { value: 1 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uExposure: { value: 1 }, uFlash: { value: 0 }, uRays: { value: 1 }, uTone: { value: 1 }, uJet: { value: new THREE.Vector4() }, uJetS: { value: new THREE.Vector3() },
     });
     this.vp = new THREE.Matrix4(); this.prevVP = new THREE.Matrix4(); this.first = true;
     this.msaa = 4;
@@ -128,6 +146,13 @@ export class Post {
     u.uSunUV.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, facing > 0.05 ? 1 : 0);
     u.tScene.value = this.main.texture; u.tDepth.value = this.main.depthTexture; u.tBloom.value = this.up[0].texture; u.tBloomLo.value = this.up[2].texture;
     u.uBlur.value = o.blur; u.uSpeed.value = o.speed; u.uTime.value = o.time % 100; u.uExposure.value = o.exposure; u.uFlash.value = o.flash || 0; u.uRays.value = o.rays;
+    // the hot jet, from the nozzle (o.jet: from, to in the world, strength) to the screen
+    const J = o.jet; u.uJetS.value.z = 0;
+    if (J && J.s > 0.01) {
+      const a = new THREE.Vector3(...J.a), b = new THREE.Vector3(...J.b), da = a.clone().applyMatrix4(cam.matrixWorldInverse).z, f = cam.projectionMatrix.elements[5] * 0.5;
+      let db = b.clone().applyMatrix4(cam.matrixWorldInverse).z;
+      if (da < -0.6) { if (db > -0.6) { b.lerpVectors(a, b, (da + 0.6) / (da - db)); db = -0.6; } a.project(cam); b.project(cam); u.uJet.value.set(a.x * 0.5 + 0.5, a.y * 0.5 + 0.5, b.x * 0.5 + 0.5, b.y * 0.5 + 0.5); u.uJetS.value.set(0.16 * f / -da, Math.min(0.5, J.w * f / -db), J.s); }
+    }
     this.pass(this.mComp, null);
     this.prevVP.copy(this.vp);
   }

@@ -4,6 +4,7 @@
 // shadow map near the camera, cloud shadows and aerial perspective.
 import * as THREE from '../../lib/three.module.min.js';
 import { U, GLSL_COMMON } from './env.js';
+import { SITES, SITE_GLSL, siteTex } from './siteMap.js';
 import { T } from '../sim/terrain.js';
 import { S } from '../sim/scenery.js';
 
@@ -14,10 +15,9 @@ export const terrain = { group: null, chunks: [], aux: null, auxData: null, mat:
 function buildTextures() {
   const n = T.n, H = T.H, c = T.cell;
   // heights (for water depth, grass, etc.)
-  const hh = new Uint16Array(n * n);
-  for (let i = 0; i < n * n; i++) hh[i] = THREE.DataUtils.toHalfFloat(H[i]);
-  const ht = new THREE.DataTexture(hh, n, n, THREE.RedFormat, THREE.HalfFloatType);
-  ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true;
+  // (whole floats: half ones step by half a metre at this altitude. They are read texel by texel, HEIGHT_GLSL, so no filtering is asked of the card)
+  const ht = new THREE.DataTexture(new Float32Array(H), n, n, THREE.RedFormat, THREE.FloatType);
+  ht.minFilter = ht.magFilter = THREE.NearestFilter; ht.needsUpdate = true;
   U.uHeight.value = ht;
   // normals
   const nd = new Uint8Array(n * n * 4);
@@ -41,7 +41,7 @@ function buildTextures() {
   };
   const b1 = blur(H, 3), b2 = blur(H, 14);
   for (let k = 0; k < n * n; k++) {
-    const ao = 1 - Math.min(0.55, Math.max(0, (b1[k] - H[k]) * 0.05 + (b2[k] - H[k]) * 0.008));
+    const ao = 1 - Math.min(0.68, Math.max(0, (b1[k] - H[k]) * 0.07 + (b2[k] - H[k]) * 0.013));
     ad[k * 4 + 1] = ao * 255;
     ad[k * 4 + 2] = 0;
   }
@@ -92,6 +92,37 @@ export function bakeSunShadow(sun) {
   terrain.aux.needsUpdate = true;
 }
 
+// the height of the ground exactly as it is drawn and flown over: the same two triangles in every cell
+export const HEIGHT_GLSL = /* glsl */`
+float groundH(vec2 xz) {
+  vec2 g = clamp((xz + uWorld.x) / uWorld.y, vec2(0.0), vec2(uWorld.z - 1.001)); ivec2 i = ivec2(g); vec2 f = g - vec2(i);
+  float a = texelFetch(uHeight, i, 0).r, b = texelFetch(uHeight, i + ivec2(1, 0), 0).r, c = texelFetch(uHeight, i + ivec2(0, 1), 0).r, d = texelFetch(uHeight, i + ivec2(1, 1), 0).r;
+  return f.x + f.y <= 1.0 ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y);
+}`;
+// the shadow map around the bike
+export const SHADOW_GLSL = /* glsl */`
+float shadowTap(vec2 uv, float z) { return step(z, unpackRGBAToDepth(texture2D(uShadowMap, uv))); }
+float realShadow(vec3 wp) {
+  if (uShadowOn < 0.5) return 1.0;
+  vec4 sc = uShadowMat * vec4(wp, 1.0); sc.xyz /= sc.w;
+  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return 1.0;
+  float z = sc.z - 0.0012; vec2 px = vec2(uShadowPx);
+  float s = shadowTap(sc.xy, z) * 2.0 + shadowTap(sc.xy + px * vec2(1.3, 0.4), z) + shadowTap(sc.xy + px * vec2(-0.4, 1.3), z) + shadowTap(sc.xy + px * vec2(-1.3, -0.4), z) + shadowTap(sc.xy + px * vec2(0.4, -1.3), z);
+  vec2 e = min(sc.xy, 1.0 - sc.xy);
+  return mix(1.0, s / 6.0, smoothstep(0.0, 0.12, min(e.x, e.y)));
+}`;
+export const SHADOW_REACH_GLSL = /* glsl */`
+float shadowReach(vec3 wp) { if (uShadowOn < 0.5) return 0.0; vec4 sc = uShadowMat * vec4(wp, 1.0); vec2 e = min(sc.xy, 1.0 - sc.xy); return smoothstep(0.0, 0.12, min(e.x, e.y)); }`;
+// the colour of the turf (the blades of render/grass.js grow out of the same colour)
+export const TURF_GLSL = /* glsl */`
+vec3 turfColor(float nA, float nB, float nE, float alp) {
+  vec3 g = mix(vec3(0.078, 0.150, 0.030), vec3(0.165, 0.215, 0.044), nA);
+  g = mix(g, vec3(0.200, 0.182, 0.070), smoothstep(0.45, 0.75, nE) * 0.65);         // drier pasture
+  g = mix(g, vec3(0.055, 0.098, 0.034), smoothstep(0.55, 0.8, 1.0 - nE) * 0.5);     // lush hollows
+  g = mix(g, vec3(0.225, 0.208, 0.092), alp * 0.85);                                // alpine turf
+  return g * (0.78 + 0.44 * nB);
+}`;
+
 const VERT = /* glsl */`
 varying vec3 vW;
 void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }
@@ -100,7 +131,7 @@ const FRAG = /* glsl */`
 precision highp float;
 #include <packing>
 ${GLSL_COMMON}
-uniform sampler2D uHeight, uNormal, uAux, uShadowMap; uniform mat4 uShadowMat; uniform float uShadowOn; uniform vec4 uWorld;
+uniform sampler2D uHeight, uNormal, uAux, uShadowMap; uniform mat4 uShadowMat; uniform float uShadowOn, uShadowPx; uniform vec4 uWorld;
 uniform vec4 uLake; uniform vec4 uLakeBox, uLakeOut; uniform float uFar;
 // Photographs of real ground (assets/ground, from Poly Haven, CC0). Each one is divided by its own
 // mean colour, so it adds only what the painted ground lacks (blades, pebbles, cracks) and the
@@ -109,17 +140,19 @@ uniform sampler2D uTRock, uTGrass, uTGravel, uTRockN, uTGrassN; uniform float uD
 const vec3 ROCK_MEAN = vec3(0.2323, 0.1455, 0.0838), GRASS_MEAN = vec3(0.2918, 0.2482, 0.1198), GRAVEL_MEAN = vec3(0.2980, 0.2361, 0.1510);
 // (half of the photograph's own colour is kept: all of it would tint the pale limestone with the brown of another rock)
 vec3 photo(sampler2D t, vec2 uv, vec3 mean) { vec3 r = min(texture2D(t, uv).rgb / mean, vec3(2.6)); return mix(vec3(dot(r, vec3(0.3, 0.55, 0.15))), r, 0.5); }
-varying vec3 vW;
-float shadowTap(vec2 uv, float z) { return step(z, unpackRGBAToDepth(texture2D(uShadowMap, uv))); }
-float realShadow(vec3 wp) {
-  if (uShadowOn < 0.5) return 1.0;
-  vec4 sc = uShadowMat * vec4(wp, 1.0); sc.xyz /= sc.w;
-  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return 1.0;
-  float z = sc.z - 0.0012; vec2 px = vec2(1.0 / 2048.0);
-  float s = shadowTap(sc.xy, z) * 2.0 + shadowTap(sc.xy + px * vec2(1.3, 0.4), z) + shadowTap(sc.xy + px * vec2(-0.4, 1.3), z) + shadowTap(sc.xy + px * vec2(-1.3, -0.4), z) + shadowTap(sc.xy + px * vec2(0.4, -1.3), z);
-  vec2 e = min(sc.xy, 1.0 - sc.xy);
-  return mix(1.0, s / 6.0, smoothstep(0.0, 0.08, min(e.x, e.y)));
+// The same photograph without its period: from afar the eye finds the repeated tile at once, like the
+// weave of a cloth. Two copies, each moved to another place from patch to patch, melt into each other.
+vec3 photoFar(sampler2D t, vec2 uv, vec3 mean) {
+  float k = vsmooth(uv * 0.9) * 7.0 + vsmooth(uv * 0.31 + 50.0) * 3.0, i = floor(k), f = k - i;
+  vec2 a = sin(vec2(3.0, 7.0) * i) * 0.5, b = sin(vec2(3.0, 7.0) * (i + 1.0)) * 0.5, dx = dFdx(uv), dy = dFdy(uv);
+  vec3 c = mix(textureGrad(t, uv + a, dx, dy).rgb, textureGrad(t, uv + b, dx, dy).rgb, smoothstep(0.25, 0.75, f));
+  c = min(c / mean, vec3(2.6)); return mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.5);
 }
+varying vec3 vW;
+${SHADOW_GLSL}
+${SHADOW_REACH_GLSL}
+${TURF_GLSL}
+${SITE_GLSL}
 void main() {
   if (vW.y < uClipY) discard;
   if (uHole.z > 0.0 && distance(vW.xz, uHole.xy) < uHole.z) discard;
@@ -136,25 +169,39 @@ void main() {
   float rockW = smoothstep(0.17, 0.26, slopeL * 0.8 + (1.0 - n.y) * 0.2 + (nB - 0.5) * 0.07 + (nC - 0.5) * 0.04 * nearK);
   // bedding planes: strata dip gently across the range and catch the light as ledges
   float strataH = h + vW.x * 0.11 + vW.z * 0.05 + (nA - 0.5) * 120.0;
-  float st1 = vnoise(vec2(strataH * 0.55, nB * 5.0 + nA * 3.0)), st2 = vnoise(vec2(strataH * 0.09, 7.0 + nA * 2.0));
-  float ledge = (vnoise(vec2((strataH + 0.8) * 0.55, nB * 5.0 + nA * 3.0)) - st1);
+  // (from here on only what shows is worked out: no rock under a meadow, no blades of grass a kilometre away)
+  bool rocky = rockW > 0.004, grassy = rockW < 0.996, close = dist < 420.0;
+  float st1 = 0.5, st2 = 0.5, ledge = 0.0;
+  if (rocky) {
+    st1 = vnoise(vec2(strataH * 0.55, nB * 5.0 + nA * 3.0)); st2 = vnoise(vec2(strataH * 0.09, 7.0 + nA * 2.0));
+    ledge = vnoise(vec2((strataH + 0.8) * 0.55, nB * 5.0 + nA * 3.0)) - st1;
+  }
   // on steep faces project the detail from the side, or it smears down the wall
   float steep = smoothstep(0.22, 0.45, slopeL);
   float wX = abs(nL.x) + 1e-3, wZ = abs(nL.z) + 1e-3;
-  float sC = (vnoise(vW.zy / 4.1) * wX + vnoise(vW.xy / 4.1) * wZ) / (wX + wZ);
-  float sD = (fbm3(vW.zy / 17.0 + 3.0) * wX + fbm3(vW.xy / 17.0 + 3.0) * wZ) / (wX + wZ);
-  float sE = (vnoise(vW.zy / 0.8) * wX + vnoise(vW.xy / 0.8) * wZ) / (wX + wZ);
+  float sC = 0.5, sD = 0.5, sE = 0.5;
+  if (steep > 0.0) {
+  sC = (vnoise(vW.zy / 4.1) * wX + vnoise(vW.xy / 4.1) * wZ) / (wX + wZ);
+  sD = fbmF((wX > wZ ? vW.zy : vW.xy) / 17.0 + 3.0);
+  if (close) sE = (vnoise(vW.zy / 0.8) * wX + vnoise(vW.xy / 0.8) * wZ) / (wX + wZ);
+  }
   nC = mix(nC, sC, steep);
   // detail normals at three scales
-  vec2 dn = vec2(vnoise(vW.xz / 2.3 + 7.0) - vnoise(vW.xz / 2.3 - 7.0), vnoise(vW.zx / 2.3 + 3.0) - vnoise(vW.zx / 2.3 - 3.0));
-  vec2 dm = vec2(fbm3(vW.xz / 19.0 + 5.0) - fbm3(vW.xz / 19.0 - 5.0), fbm3(vW.zx / 19.0 + 9.0) - fbm3(vW.zx / 19.0 - 9.0));
-  vec2 df = vec2(vnoise(vW.xz / 0.37 + 3.0) - vnoise(vW.xz / 0.37 - 3.0), vnoise(vW.zx / 0.37 + 5.0) - vnoise(vW.zx / 0.37 - 5.0));
+  vec2 dn = vec2(0.0), dm = vec2(0.0), df = vec2(0.0);
+  if (close) dn = vec2(vnoise(vW.xz / 2.3 + 7.0) - vnoise(vW.xz / 2.3 - 7.0), vnoise(vW.zx / 2.3 + 3.0) - vnoise(vW.zx / 2.3 - 3.0));
+  // (on a wall the relief is laid on from the side too: seen from above it would run down it in stripes)
+  vec2 wp = steep > 0.5 ? (wX > wZ ? vW.zy : vW.xy) : vW.xz;
+  if (dist < 3500.0) dm = vec2(fbmF(wp / 19.0 + 5.0) - 0.5, fbmF(wp.yx / 19.0 + 9.0) - 0.5) * 1.5;
+  if (dist < 110.0) df = vec2(vnoise(vW.xz / 0.37 + 3.0) - vnoise(vW.xz / 0.37 - 3.0), vnoise(vW.zx / 0.37 + 5.0) - vnoise(vW.zx / 0.37 - 5.0));
   vec3 tang = normalize(vec3(n.x, 0.0, n.z) + 1e-4);
   // the relief of the photographs: turf seen from above, rock from the side on the walls
   float photoN = uDetail * (1.0 - smoothstep(40.0, 260.0, dist));
-  vec2 gn = texture2D(uTGrassN, vW.xz / 3.1).xy * 2.0 - 1.0;
+  vec2 gn = vec2(0.0); vec3 rockN = vec3(0.0);
+  if (photoN > 0.0 && grassy) gn = texture2D(uTGrassN, vW.xz / 3.1).xy * 2.0 - 1.0;
+  if (photoN > 0.0 && rocky) {
   vec2 rT = texture2D(uTRockN, vW.xz / 9.0).xy * 2.0 - 1.0, rX = texture2D(uTRockN, vW.zy / 9.0).xy * 2.0 - 1.0, rZ = texture2D(uTRockN, vW.xy / 9.0).xy * 2.0 - 1.0;
-  vec3 rockN = mix(vec3(rT.x, 0.0, rT.y), (vec3(0.0, rX.y, rX.x) * wX + vec3(rZ.x, rZ.y, 0.0) * wZ) / (wX + wZ), steep);
+  rockN = mix(vec3(rT.x, 0.0, rT.y), (vec3(0.0, rX.y, rX.x) * wX + vec3(rZ.x, rZ.y, 0.0) * wZ) / (wX + wZ), steep);
+  }
   n = normalize(n + (vec3(gn.x, 0.0, gn.y) * 0.45 * (1.0 - rockW) + rockN * 0.9 * rockW) * photoN);
   n = normalize(n + vec3(dm.x, 0.0, dm.y) * (1.5 * rockW + 0.10) * midK + vec3(dn.x, 0.0, dn.y) * (1.0 * rockW + 0.22) * nearK
       + vec3(df.x, 0.0, df.y) * (0.5 * rockW + 0.25) * (1.0 - smoothstep(20.0, 110.0, dist))
@@ -162,30 +209,46 @@ void main() {
   float slope = 1.0 - n.y;
   // --- materials ---
   float alp = smoothstep(1500.0, 2150.0, h + (nA - 0.5) * 300.0);
-  vec3 grass = mix(vec3(0.075, 0.135, 0.030), vec3(0.150, 0.185, 0.045), nA);
-  grass = mix(grass, vec3(0.205, 0.195, 0.060), smoothstep(0.45, 0.75, nE) * 0.65);         // drier pasture
-  grass = mix(grass, vec3(0.055, 0.105, 0.030), smoothstep(0.55, 0.8, 1.0 - nE) * 0.5);     // lush hollows
-  grass = mix(grass, vec3(0.235, 0.225, 0.085), alp * 0.85);                                // alpine turf
-  grass *= 0.78 + 0.44 * nB; grass *= 0.86 + 0.28 * nC * nearK; grass *= 0.9 + 0.2 * nD * (1.0 - smoothstep(15.0, 80.0, dist));
+  vec3 grass = turfColor(nA, nB, nE, alp);
+  grass *= 0.86 + 0.28 * nC * nearK; grass *= 0.9 + 0.2 * nD * (1.0 - smoothstep(15.0, 80.0, dist));
   // flowers in the meadows, seen close
   float fl = smoothstep(0.80, 0.95, vnoise(vW.xz / 0.22)) * smoothstep(0.5, 0.8, nD) * (1.0 - smoothstep(25.0, 140.0, dist)) * smoothstep(0.52, 0.66, nB) * (1.0 - alp);
   grass = mix(grass, mix(vec3(0.75, 0.62, 0.10), vec3(0.72, 0.68, 0.78), step(0.5, nC)), fl * 0.55);
   vec3 forest = vec3(0.028, 0.058, 0.024) * (0.8 + 0.5 * nB);
-  vec3 col = mix(grass, forest, smoothstep(0.1, 0.7, aux.b) * 0.92);
+  // the forest from afar: crowns side by side, each with its lit side and the dark between them
+  float wood = smoothstep(0.08, 0.5, aux.b + (nB - 0.5) * 0.25), farK = smoothstep(250.0, 1100.0, dist);
+  if (wood > 0.0 && farK > 0.0) {
+    vec2 q = vW.xz / 8.5; vec2 e = uSunDir.xz * 0.35; float c0 = vsmooth(q), c1 = vsmooth(q + e), fade = 1.0 - smoothstep(2200.0, 5200.0, dist);
+    forest *= mix(1.0, clamp(0.55 + 0.9 * c0 + (c0 - c1) * 2.2, 0.2, 2.2), farK * fade); forest = mix(forest, forest * vec3(1.25, 1.12, 0.8), smoothstep(0.5, 0.8, nE));
+  }
+  vec3 col = mix(grass, forest, wood * 0.94);
   // two sizes of every photograph, multiplied: the small one is the ground under the bike, the
   // large one breaks the repetition that the eye finds from the air
   float photoK = uDetail * (1.0 - smoothstep(1200.0, 3200.0, dist));
+  vec3 turf = vec3(1.0), gravelP = vec3(1.0), rockP = vec3(1.0);
+  if (photoK > 0.0 && uClipY < -1e8) {                                 // (not far off, and not in the mirror of the lake: nobody sees it there)
   // (the photograph of the turf is flat, lit from straight above: its contrast is raised to read at all)
-  vec3 turf = photo(uTGrass, vW.xz / 3.1, GRASS_MEAN) * mix(vec3(1.0), photo(uTGrass, vW.xz / 23.0, GRASS_MEAN), 0.8);
+  if (grassy) {
+  turf = photo(uTGrass, vW.xz / 3.1, GRASS_MEAN) * mix(vec3(1.0), photoFar(uTGrass, vW.xz / 23.0, GRASS_MEAN), 0.8);
   col *= mix(vec3(1.0), pow(turf, vec3(1.45)), photoK);
-  vec3 gravelP = mix(vec3(1.0), photo(uTGravel, vW.xz / 4.3, GRAVEL_MEAN) * mix(vec3(1.0), photo(uTGravel, vW.xz / 31.0, GRAVEL_MEAN), 0.6), 0.9 * photoK);
-  vec3 rockNear = mix(photo(uTRock, vW.xz / 9.0, ROCK_MEAN), (photo(uTRock, vW.zy / 9.0, ROCK_MEAN) * wX + photo(uTRock, vW.xy / 9.0, ROCK_MEAN) * wZ) / (wX + wZ), steep);
-  vec3 rockFar = mix(photo(uTRock, vW.xz / 67.0, ROCK_MEAN), (photo(uTRock, vW.zy / 67.0, ROCK_MEAN) * wX + photo(uTRock, vW.xy / 67.0, ROCK_MEAN) * wZ) / (wX + wZ), steep);
-  vec3 rockP = mix(vec3(1.0), rockNear * mix(vec3(1.0), rockFar, 0.7), 0.9 * photoK);
+  }
+  gravelP = mix(vec3(1.0), photo(uTGravel, vW.xz / 4.3, GRAVEL_MEAN) * mix(vec3(1.0), photo(uTGravel, vW.xz / 31.0, GRAVEL_MEAN), 0.6), 0.9 * photoK);
+  if (rocky) {
+  vec3 rockNear = vec3(1.0);
+  if (dist < 650.0) rockNear = mix(photo(uTRock, vW.xz / 9.0, ROCK_MEAN), (photo(uTRock, vW.zy / 9.0, ROCK_MEAN) * wX + photo(uTRock, vW.xy / 9.0, ROCK_MEAN) * wZ) / (wX + wZ), steep);
+  vec3 rockFar = photoFar(uTRock, wp / 67.0, ROCK_MEAN);
+  rockNear = mix(rockNear, vec3(1.0), smoothstep(160.0, 650.0, dist));                      // (its tile is 9 m: beyond this it is only a pattern)
+  rockP = mix(vec3(1.0), rockNear * mix(vec3(1.0), rockFar, 0.8), 0.9 * photoK);
+  }
+  }
+  // lanes, the square, trodden yards (render/siteMap.js)
+  vec3 site = siteAt(vW.xz, clamp(log2(dist / 260.0), 0.0, 5.0));
+  { float lane = smoothstep(0.34, 0.60, site.r + (nC - 0.5) * 0.34 * nearK + (nD - 0.5) * 0.16 * nearK), earth = smoothstep(0.25, 0.75, site.b + (nC - 0.5) * 0.4);
+    col = mix(col, vec3(0.205, 0.150, 0.090) * (0.7 + 0.5 * nC) * (0.8 + 0.4 * nD), earth * 0.80); col = mix(col, vec3(0.34, 0.295, 0.23) * (0.78 + 0.3 * nC) * (0.86 + 0.28 * nD) * gravelP, lane * 0.94); }
   // rock: banded limestone, weathered streaks, lichen
-  vec3 rock = mix(vec3(0.27, 0.25, 0.225), vec3(0.47, 0.44, 0.40), st1 * 0.35 + st2 * 0.65);
+  vec3 rock = mix(vec3(0.20, 0.185, 0.17), vec3(0.50, 0.465, 0.41), st1 * 0.35 + st2 * 0.65);
   rock = mix(rock, vec3(0.42, 0.33, 0.24), smoothstep(0.5, 0.85, nA) * 0.45);               // iron-stained bands
-  float streak = (vnoise(vec2(vW.z, h * 0.2) / 3.0) * wX + vnoise(vec2(vW.x, h * 0.2) / 3.0) * wZ) / (wX + wZ);
+  float streak = vfine(vec2(wX > wZ ? vW.z : vW.x, h * 0.16) / 4.0);
   rock *= mix(1.0, 0.62 + 0.7 * streak, steep);                                             // water streaks down the walls
   rock *= 0.72 + 0.56 * mix(fbm3(vW.xz / 6.0), sD, steep);
   rock *= 0.88 + 0.24 * mix(nD, sE, steep) * nearK;
@@ -207,11 +270,11 @@ void main() {
   snow = max(snow, smoothstep(snowLine - 300.0, snowLine - 80.0, h) * smoothstep(0.5, 0.75, nA * 0.6 + nB * 0.4) * (1.0 - rockW) * 0.85);
   col = mix(col, vec3(0.86, 0.89, 0.93), snow);
   // --- light ---
-  float sunVis = aux.r * realShadow(vW) * cloudShadow(vW);
+  float sunVis = aux.r * realShadow(vW) * cloudShadow(vW) * mix(site.g, 1.0, shadowReach(vW));
   float ndl = max(dot(n, uSunDir), 0.0);
   float ao = aux.g * (1.0 - 0.35 * smoothstep(0.2, 0.8, aux.b) * (1.0 - rockW));
   // sky light with direction: slopes facing the bright part of the sky get more of it
-  vec3 amb = (mix(uAmbGnd, uAmbSky, n.y * 0.5 + 0.5) * 0.45 + skyLUT(normalize(n + vec3(0.0, 0.55, 0.0))) * 0.75) * ao * (0.55 + 0.9 * cav) * 1.25;
+  vec3 amb = (mix(uAmbGnd, uAmbSky, n.y * 0.5 + 0.5) * 0.45 + skyLUT(normalize(n + vec3(0.0, 0.55, 0.0))) * 0.75) * ao * (0.55 + 0.9 * cav) * 0.92 * vec3(0.88, 0.98, 1.16);
   amb += uSunCol * 0.085 * (1.0 - aux.r) * ao * (0.6 + 0.4 * n.y);                                             // light bounced off the sunlit side
   vec3 light = uSunCol * ndl * sunVis + amb;
   // snow glows a little in shade and sparkles in the sun
@@ -266,7 +329,7 @@ export async function buildTerrain(scene, yieldFn) {
   const lake = T.meta.lakes[0];
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
-    uniforms: { ...U, uLake: { value: new THREE.Vector4(lake.level, 0, 0, 0) }, uLakeBox: { value: new THREE.Vector4(lake.x0, lake.z0, lake.x1 + 300, lake.z1) }, uLakeOut: { value: new THREE.Vector4(...(lake.out || [0, 0, 0, 0])) }, uFar: { value: 0 } },
+    uniforms: { ...U, uLake: { value: new THREE.Vector4(lake.level, 0, 0, 0) }, uLakeBox: { value: new THREE.Vector4(lake.x0, lake.z0, lake.x1 + 300, lake.z1) }, uLakeOut: { value: new THREE.Vector4(...(lake.out || [0, 0, 0, 0])) }, uFar: { value: 0 }, uSite: siteTex, uSites: { value: SITES } },
   });
   terrain.mat = mat;
   // the photographs arrive when they arrive: until then the ground is the painted one
@@ -302,6 +365,8 @@ export function updateTerrain(cam, bias = 1) {
     const dx = Math.max(0, Math.abs(p.x - ch.cx) - CH * T.cell / 2), dz = Math.max(0, Math.abs(p.z - ch.cz) - CH * T.cell / 2);
     const dy = Math.max(0, p.y - ch.y1, ch.y0 - p.y);
     const d = Math.hypot(dx, dz, dy) * bias;
+    // nearest first: what stands behind a ridge is then thrown away before its (costly) shading
+    ch.lods.forEach((m) => { m.renderOrder = 1 + d / bias / 64; });
     const lod = d < 520 ? 0 : d < 1500 ? 1 : d < 3600 ? 2 : 3;
     if (lod !== ch.cur) { if (ch.cur >= 0) ch.lods[ch.cur].visible = false; ch.lods[lod].visible = true; ch.cur = lod; }
   }
@@ -351,6 +416,6 @@ async function buildBackdrop(scene, mat) {
         gl_FragColor = vec4(applyFog(col * light, vW), 1.0);
       }`,
   });
-  const mesh = new THREE.Mesh(g, bm); mesh.matrixAutoUpdate = false;
+  const mesh = new THREE.Mesh(g, bm); mesh.matrixAutoUpdate = false; mesh.renderOrder = 400;
   scene.add(mesh); terrain.backdrop = mesh;
 }

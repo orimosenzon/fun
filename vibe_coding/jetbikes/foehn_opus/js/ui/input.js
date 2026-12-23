@@ -1,4 +1,5 @@
 // Keyboard, gamepad and touch -> one control state.
+import { easeKey } from '../sim/chase.js';
 export class Input {
   constructor() {
     this.keys = new Set(); this.pressed = [];        // key-down edges, drained by the game
@@ -11,9 +12,10 @@ export class Input {
     });
     addEventListener('keyup', (e) => { if (!typing(e)) this.keys.delete(e.code); });
     addEventListener('blur', () => this.keys.clear());
-    this.padPrev = [];
+    this.padPrev = []; this.k = { turn: 0, pitch: 0, strafe: 0 };
   }
-  read() {
+  // ease: how long a key takes to full travel (FEEL.ease), dt: since the last frame
+  read(dt = 0, ease = 0) {
     const k = (c) => this.keys.has(c);
     const c = {
       turn: (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0),
@@ -22,6 +24,7 @@ export class Input {
       throttle: (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0),
       boost: k('Space'), brake: k('ShiftLeft') || k('ShiftRight') || k('KeyB'), fire: k('KeyF') || k('KeyX'),
     };
+    for (const a of ['turn', 'pitch', 'strafe']) c[a] = this.k[a] = easeKey(this.k[a], c[a], ease, dt);
     // gamepad: left stick turn / pitch, right stick x side-step, triggers throttle, A boost, B brake
     const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
     if (gp) {
@@ -39,6 +42,13 @@ export class Input {
     const t = this.touch;
     if (t.on) { if (t.turn) c.turn = t.turn; if (t.pitch) c.pitch = t.pitch; if (t.throttle) c.throttle = t.throttle; if (t.strafe) c.strafe = t.strafe; c.boost = c.boost || t.boost; c.brake = c.brake || t.brake; c.fire = c.fire || !!t.fire; }
     return c;
+  }
+  // what the hands feel, on a gamepad that can: strong = the slow heavy motor, weak = the fast light one (0..1)
+  rumble(strong, weak, ms = 90) {
+    const now = performance.now(); if (now < (this.rumT || 0) && strong < 0.9) return; this.rumT = now + ms * 0.8;
+    if (strong < 0.03 && weak < 0.03) return;
+    const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected && g.vibrationActuator) : null;
+    if (gp) try { const r = gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) }); if (r && r.catch) r.catch(() => {}); } catch { /* not this one */ }
   }
   // on-screen stick and buttons for phones
   enableTouch(root) {

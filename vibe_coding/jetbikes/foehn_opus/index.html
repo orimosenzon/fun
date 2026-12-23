@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>FÖHN · אופנוע סילון בעמק אלפיני</title>
+<title>FÖHN · גרסת אופוס</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -165,6 +165,15 @@ body.clean #hud, body.clean #mute, body.clean #tune, body.clean #rtag, body.clea
 #touch button { position: absolute; pointer-events: auto; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.14); color: #fff; font: 700 13px sans-serif; }
 #touch button.act { background: rgba(255,122,42,.6); }
 @media (max-width: 760px) { #evt, #map { display: none; } #kmh { font-size: 40px; } #spd { min-width: 150px; padding: 8px 10px; bottom: 300px; } #eng { transform: translateX(-50%) scale(.8); bottom: 6px; } #timer { font-size: 28px; } #hint { display: none; } }
+/* a phone held sideways: the thumbs get the two lower corners, the dials move up out of their way */
+@media (pointer: coarse) and (max-height: 520px) and (min-width: 560px) {
+  #touch .stick { bottom: 24px; } #touch [data-k="sl"], #touch [data-k="sr"] { bottom: 166px !important; }
+  #touch [data-k="up"] { bottom: 104px !important; } #touch [data-k="down"], #touch [data-k="brake"] { bottom: 24px !important; } #touch [data-k="boost"] { bottom: 64px !important; } #touch #tFire { bottom: 144px !important; }
+  #evt { display: none; } #timer { font-size: 26px; } #kmh { font-size: 34px; }
+  #spd { top: 12px; bottom: auto; left: 62px; min-width: 150px; padding: 6px 10px; }
+  #map { display: block; top: 68px; bottom: auto; right: 14px; padding: 4px; } #map canvas { width: 96px; height: 96px; }
+  #eng { transform: translateX(-50%) scale(.68); transform-origin: 50% 100%; bottom: 6px; } #hint { bottom: 92px; left: 170px; right: 250px; font-size: 13px; }
+}
 </style>
 </head>
 <body>
@@ -258,7 +267,7 @@ body.clean #hud, body.clean #mute, body.clean #tune, body.clean #rtag, body.clea
   <h3 data-i18n="c.ideas">הצעות של רוכבים</h3>
   <div class="cr"><b data-i18n="c.reshef.who">רשף מאיר</b><span data-i18n="c.reshef.what">צלילה עם הגה גובה: כשדוחפים את האף למטה הוא יורד מיד, והנחיר האחורי דוחף את האופנוע כלפי מטה. קודם הדחיפה רק כיבתה את הדחף, וקשה היה לרדת מהר כשצריך.</span> <small data-i18n="c.reshef.when">נובמבר 2026</small></div>
   <h3 data-i18n="c.assets">ציורים ומודלים</h3>
-  <p class="cr" data-i18n="c.assets.text">החיות, הבתים, הסלעים והצמחים: <bdi><a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0)</bdi><br>צילומי הקרקע: <bdi><a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0)</bdi></p>
+  <p class="cr" data-i18n="c.assets.text">חיות הבר והמשק, הסלעים והצמחים: <bdi><a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0)</bdi><br>צילומי הקרקע: <bdi><a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0)</bdi></p>
   <div class="rowbtn"><button class="b pri" id="cClose" data-i18n="hi.close">סגירה</button></div>
 </div></div>
 

@@ -33,6 +33,8 @@ export class Audio {
     this.rain = chain(noise(), 'highpass', 2200, 0.5);
     this.gale = chain(noise(), 'bandpass', 320, 2.2);         // the wind itself, heard when it gusts
     this.whine = [0, 1].map((i) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.start(); const r = chain(o, 'bandpass', 2000, 6); r.o = o; r.det = 1 + i * 0.013; return r; });
+    this.rush = chain(noise(), 'bandpass', 900, 0.9);         // the ground tearing past close underneath
+    this.buffet = chain(noise(), 'lowpass', 90, 2.0);         // the air shaking the rider in a hard turn
     this.sub = c.createOscillator(); this.sub.type = 'sine'; this.sub.frequency.value = 55; this.sub.start();
     this.subG = c.createGain(); this.subG.gain.value = 0; this.sub.connect(this.subG); this.subG.connect(this.master);
   }
@@ -54,6 +56,25 @@ export class Audio {
     const sj = alive ? Math.min(1, sd / 3000) : 0;
     set(this.sidej.g.gain, sj * (0.16 + 0.3 * kick) * att, 0.02); set(this.sidej.f.frequency, 3000 + 1500 * kick);
     set(this.wind.g.gain, alive ? Math.min(0.5, V * V / 22000) * (cockpit ? 1.3 : 0.8) : 0, 0.2); set(this.wind.f.frequency, 300 + V * 14);
+  }
+  // what is close and what weighs: rush 0..1 (the ground close by at speed), load: the g the rider feels, V: airspeed
+  near(rush, load, V, on) {
+    this.note('near', [rush, load, V, on]);
+    if (!this.ctx) return;
+    const t = this.now(), g = Math.max(0, load - 1.4);
+    this.rush.g.gain.setTargetAtTime(on ? 0.34 * rush : 0, t, 0.05); this.rush.f.frequency.setTargetAtTime(500 + 9 * V, t, 0.1);
+    this.buffet.g.gain.setTargetAtTime(on ? Math.min(0.8, g * 0.30) * Math.min(1, V / 45) : 0, t, 0.08); this.buffet.f.frequency.setTargetAtTime(70 + 26 * g, t, 0.1);
+  }
+  // something solid went by an arm's length away: side -1 (left) .. 1, k 0..1
+  whoosh(side, k) {
+    this.note('whoosh', [side, k]);
+    if (!this.ctx) return;
+    const c = this.ctx, t = this.now(), n = Math.floor(c.sampleRate * 0.34), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) { const u = i / n; d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * Math.pow(u, 0.6)) ** 2; }
+    const s = c.createBufferSource(); s.buffer = buf; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.9; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(380, t + 0.32);      // (falling: it has gone past)
+    const g = c.createGain(); g.gain.value = 0.75 * k; s.connect(f); f.connect(g);
+    if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = side * 0.8; g.connect(p); p.connect(this.master); } else g.connect(this.master);
+    s.start(t);
   }
   // rain on the helmet (0..1) and the wind that is blowing right now (m/s)
   weather(rain, wind, on) {

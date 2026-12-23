@@ -1,8 +1,6 @@
-// Buildings, landing pads, and the check-point rings of the current event.
+// Landing pads (the buildings are in render/swiss.js), and the check-point rings of the current event.
 import * as THREE from '../../lib/three.module.min.js';
 import { T, groundAt } from '../sim/terrain.js';
-import { S } from '../sim/scenery.js';
-import { loadModels, poseGeometry } from './fauna.js';
 
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -10,31 +8,6 @@ function canvasTex(w, h, draw, repeat) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   return t;
-}
-function wallTex(kind) {
-  return canvasTex(256, 256, (g, w, h) => {
-    const wood = kind !== 'church';
-    g.fillStyle = wood ? '#e9e2d3' : '#efece4'; g.fillRect(0, 0, w, h);
-    if (wood) {
-      g.fillStyle = '#5a3a22'; g.fillRect(0, 0, w, h * 0.56);
-      for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${20 + (i * 37) % 40},${10 + (i * 17) % 20},0,0.25)`; g.fillRect(0, i * h * 0.56 / 26, w, 2); }
-      g.fillStyle = '#3d2715'; g.fillRect(0, h * 0.53, w, 6);
-    }
-    // windows with shutters and flower boxes
-    for (const [x, y] of wood ? [[40, 60], [150, 60], [40, 170], [150, 170]] : [[60, 50], [170, 50]]) {
-      const ww = wood ? 44 : 30, wh = wood ? 46 : 110;
-      g.fillStyle = '#1b2530'; g.fillRect(x, y, ww, wh);
-      g.strokeStyle = '#f4f0e6'; g.lineWidth = 3; g.strokeRect(x, y, ww, wh); g.beginPath(); g.moveTo(x + ww / 2, y); g.lineTo(x + ww / 2, y + wh); g.stroke();
-      if (wood) { g.fillStyle = '#2f5d3a'; g.fillRect(x - 12, y, 10, wh); g.fillRect(x + ww + 2, y, 10, wh); g.fillStyle = '#b3262b'; g.fillRect(x - 2, y + wh + 2, ww + 4, 6); }
-    }
-  });
-}
-function litTex() {       // emissive map: only the window panes
-  return canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ffb45a';
-    for (const [x, y] of [[40, 60], [150, 60], [40, 170], [150, 170]]) g.fillRect(x + 3, y + 3, 38, 40);
-  });
 }
 function padTex(label) {
   return canvasTex(512, 512, (g, w) => {
@@ -48,70 +21,9 @@ function padTex(label) {
   });
 }
 
-function gable(w, d, h, over = 0.7) {       // roof prism, ridge along z
-  const x = w / 2 + over, z = d / 2 + over;
-  const v = [-x, 0, -z, x, 0, -z, 0, h, -z, -x, 0, z, x, 0, z, 0, h, z];
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-  g.setIndex([0, 2, 1, 3, 4, 5, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 4, 0, 1, 4, 0, 4, 3]);
-  const ng = g.toNonIndexed(); ng.computeVertexNormals();
-  return ng;
-}
-
 export function buildProps(scene) {
   const group = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ map: wallTex('chalet'), emissiveMap: litTex(), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.9 });
-  const plaster = new THREE.MeshStandardMaterial({ map: wallTex('church'), roughness: 0.85 });
-  const roofs = [0x4a2f22, 0x3a3432, 0x5a2a20].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
-  const stone = new THREE.MeshStandardMaterial({ color: 0x8b8880, roughness: 0.95 });
-  const metal = new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.45, metalness: 0.7 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x223344, roughness: 0.1, metalness: 0.6, emissive: 0x88ccff, emissiveIntensity: 0.3 });
   const mk = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
-  // the buildings that have a model (assets/models): drawn when the file has arrived
-  const house = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), night = { value: 0 };
-  house.onBeforeCompile = (sh) => {                       // the window panes glow at night
-    sh.uniforms.uNight = night;
-    sh.vertexShader = 'attribute float aLit; varying float vLit;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLit = aLit;');
-    sh.fragmentShader = 'uniform float uNight; varying float vLit;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.0, 0.7, 0.34) * vLit * uNight;');
-  };
-  loadModels().then((file) => {
-    const geos = {};
-    for (const p of S.props) {
-      if (!p.model || !file.head.models[p.model]) continue;
-      if (!geos[p.model]) {
-        const g = poseGeometry(file, file.head.models[p.model], 'still'), c = g.attributes.color, n = c.count, col = new Float32Array(n * 3), lit = new Float32Array(n);
-        for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) col[i * 3 + k] = c.getComponent(i, k) ** 2; lit[i] = c.getW(i) < 0.5 ? 1 : 0; }
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aLit', new THREE.BufferAttribute(lit, 1));
-        geos[p.model] = g;
-      }
-      const m = mk(geos[p.model], house, p.x, p.y - 0.12, p.z, group); m.rotation.y = p.yaw; m.scale.setScalar(p.size);
-      if (p.type !== 'well') { const base = mk(new THREE.BoxGeometry(p.w * 0.93, 2.4, p.d * 0.93), stone, p.x, p.y - 1.1, p.z, group); base.rotation.y = p.yaw; }      // a footing, for the side that hangs over the slope
-    }
-  }).catch((e) => console.warn('no building models:', e));
-  for (const p of S.props) {
-    if (p.model) continue;
-    const b = new THREE.Group(); b.position.set(p.x, p.y - 0.4, p.z); b.rotation.y = p.yaw;
-    if (p.type === 'chalet' || p.type === 'hut' || p.type === 'barn' || p.type === 'boathouse') {
-      mk(new THREE.BoxGeometry(p.w, p.h, p.d), p.type === 'barn' || p.type === 'boathouse' ? new THREE.MeshStandardMaterial({ color: 0x4d3120, roughness: 0.95 }) : wood, 0, p.h / 2, 0, b);
-      mk(new THREE.BoxGeometry(p.w + 0.5, 1.0, p.d + 0.5), stone, 0, 0.3, 0, b);
-      mk(gable(p.w, p.d, p.h * 0.5, 0.9), roofs[(p.seed || 0) % 3], 0, p.h, 0, b);
-      if (p.type !== 'barn') mk(new THREE.BoxGeometry(0.7, 1.6, 0.7), stone, p.w * 0.25, p.h * 1.42, p.d * 0.15, b);
-    } else if (p.type === 'church') {
-      mk(new THREE.BoxGeometry(p.w, p.h, p.d), plaster, 0, p.h / 2, 0, b);
-      mk(gable(p.w, p.d, p.h * 0.55, 0.4), roofs[1], 0, p.h, 0, b);
-      mk(new THREE.BoxGeometry(5, p.steeple * 0.7, 5), plaster, 0, p.steeple * 0.35, -p.d / 2 + 2.5, b);
-      const sp = mk(new THREE.ConeGeometry(4.1, p.steeple * 0.42, 4), roofs[0], 0, p.steeple * 0.7 + p.steeple * 0.21, -p.d / 2 + 2.5, b); sp.rotation.y = Math.PI / 4;
-    } else if (p.type === 'hangar') {
-      const hg = new THREE.CylinderGeometry(p.d / 2, p.d / 2, p.w, 20, 1, false, 0, Math.PI); hg.rotateZ(Math.PI / 2); hg.rotateY(Math.PI / 2);
-      const h = mk(hg, metal, 0, 0, 0, b); h.rotation.y = Math.PI / 2; h.scale.y = p.h / (p.d / 2);
-      mk(new THREE.BoxGeometry(p.w, 0.6, p.d), stone, 0, 0.3, 0, b);
-    } else if (p.type === 'tower') {
-      mk(new THREE.BoxGeometry(3.4, p.h, 3.4), plaster, 0, p.h / 2, 0, b);
-      mk(new THREE.CylinderGeometry(4.2, 3.4, 3.2, 8), glass, 0, p.h + 1.6, 0, b);
-      mk(new THREE.CylinderGeometry(4.6, 4.6, 0.4, 8), metal, 0, p.h + 3.4, 0, b);
-    }
-    group.add(b);
-  }
   // pads
   const padGeo = new THREE.CircleGeometry(1, 48); padGeo.rotateX(-Math.PI / 2);
   for (const [name, p] of Object.entries(T.meta.pads)) {
@@ -124,7 +36,7 @@ export function buildProps(scene) {
   const pier = T.meta.pads.pier;
   mk(new THREE.BoxGeometry(34, 0.5, 34), new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.9 }), pier[0], pier[1] - 0.3, pier[2], group);
   scene.add(group);
-  return { group, wood, setNight(k) { wood.emissiveIntensity = k * 2.2; night.value = k * 2.2; } };
+  return { group };
 }
 
 // ---------- check-points ----------

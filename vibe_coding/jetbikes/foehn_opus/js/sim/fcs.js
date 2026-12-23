@@ -20,6 +20,7 @@ const NU = 12, NR = 5, ZERO3 = [0, 0, 0];
 // How the bike feels in the hand. These are the numbers to play with when looking for the ride
 // that is precise, fun and still has to be learnt (the page takes ?tune and shows them as sliders).
 export const FEEL = {
+  ease: 0.13,        // s: how long a key takes to reach full travel (a tap is then a small correction). 0: at once, as in the original
   stick: 0.07,       // s: how fast the computer follows the stick
   rollRate: 3.2,     // rad/s: how fast it may roll into a bank
   rollAcc: 14,       // rad/s^2

@@ -12,7 +12,7 @@ export function buildSky(scene) {
     fragmentShader: /* glsl */`
       precision highp float;
       ${GLSL_COMMON}
-      varying vec3 vDir;
+      varying vec3 vDir; uniform sampler2D uCloudTex; uniform vec3 uCloudRes;
       float cloudN(vec2 p) { return 0.5 * vnoise(p * 16.0) + 0.27 * vnoise(p * 37.0 + 11.0) + 0.15 * vnoise(p * 83.0 + 5.0) + 0.08 * vnoise(p * 190.0); }
       void main() {
         vec3 d = normalize(vDir);
@@ -22,7 +22,20 @@ export function buildSky(scene) {
         // sun disc with limb darkening, and a tight glow
         float disc = smoothstep(0.99985, 0.99996, mu);
         col += uSunCol * (disc * 60.0 + pow(max(mu, 0.0), 900.0) * 3.0 + pow(max(mu, 0.0), 60.0) * 0.12) * (1.0 - uWx.x);   // no sun disc through an overcast
-        if (d.y > 0.004) {
+        if (uCloudRes.z > 0.5) {
+          // the clouds of render/clouds.js, made small: five taps hide the grain of the march
+          vec2 uv = gl_FragCoord.xy / uCloudRes.xy, px = 1.0 / vec2(textureSize(uCloudTex, 0));
+          vec4 c = texture2D(uCloudTex, uv) * 0.28 + 0.18 * (texture2D(uCloudTex, uv + px * vec2(1.0, 0.5)) + texture2D(uCloudTex, uv + px * vec2(-0.5, 1.0)) + texture2D(uCloudTex, uv + px * vec2(-1.0, -0.5)) + texture2D(uCloudTex, uv + px * vec2(0.5, -1.0)));
+          if (d.y > 0.004) {
+            // cirrus, high above them: long threads combed by the wind
+            float t2 = (11000.0 - cameraPosition.y) / d.y;
+            vec2 q = (cameraPosition.xz + d.xz * t2) / 30000.0 + uTime * 0.0006;
+            q += 0.10 * vec2(vsmooth(q * 3.0), vsmooth(q * 3.0 + 40.0)) + 0.012 * vec2(vsmooth(q * 21.0 + 9.0), vsmooth(q * 21.0 + 60.0));
+            float ci = (0.46 * vsmooth(q * vec2(13.0, 4.0)) + 0.32 * vsmooth(q * vec2(41.0, 9.0) + 3.0) + 0.22 * vsmooth(q * vec2(97.0, 19.0) + 9.0)) * (0.55 + 0.75 * vsmooth(q * 5.0 + 77.0));
+            col += smoothstep(0.34, 0.95, ci) * (uSunCol * (0.13 + 0.5 * pow(max(mu, 0.0), 8.0)) + uAmbSky * 0.10) * exp(-t2 / 80000.0);
+          }
+          col = col * c.a + c.rgb;
+        } else if (d.y > 0.004) {
           // cumulus deck
           float t = (uCloud.y - cameraPosition.y) / d.y;
           vec2 xz = cameraPosition.xz + d.xz * t;
@@ -53,7 +66,7 @@ export function buildSky(scene) {
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), mat);
-  mesh.frustumCulled = false; mesh.renderOrder = -10; mesh.matrixAutoUpdate = false;
+  mesh.frustumCulled = false; mesh.renderOrder = 500; mesh.matrixAutoUpdate = false;
   scene.add(mesh);
   return mesh;
 }

@@ -60,6 +60,7 @@ TWEAKS = {
     "hanadiv": {"hash": "#d=30&t=11:30", "wait": 9000},
     "free_network": {"click": ["text=כניסה לדמו"], "wait": 2500},
     "mandelscape": {"gpu": True, "hash": "?fly&nohelp", "wait": 9000},
+    "foehn_opus": {"gpu": True, "hash": "?event=lake&cam=chase&demo&seed=7&q=high&nobrief&nostory", "wait": 17000},
     "phonebot": {"click": ["[data-mode=map]"], "frame": ".simgrid", "wait": 12000},
 }
 

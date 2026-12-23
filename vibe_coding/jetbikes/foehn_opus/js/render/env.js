@@ -39,6 +39,9 @@ export const U = {
   uHole: { value: new THREE.Vector4(0, 0, 0, 0) },                 // the shaft on the island: x, z, radius (nothing of the ground or the water is drawn inside it)
   uSunAz: { value: 0 },
   uWx: { value: new THREE.Vector4(0, 0, 0, 0) },                   // overcast, wet ground, snow cover, -
+  uNoise3: { value: null },                                        // the inside of the clouds (render/clouds.js)
+  uCloudTex: { value: null }, uCloudRes: { value: new THREE.Vector3(1, 1, 0) },     // the clouds as drawn for this view; width, height of the picture being drawn, 1 when there are any
+  uShadowPx: { value: 1 / 2048 },
 };
 
 const RE = 6360e3, RA = 6460e3, HR = 8000, HM = 1200;
@@ -108,6 +111,11 @@ export function setTime(key, renderer, wx = WEATHER.clear) {
       f32[k] = c[0] * SUN_I; f32[k + 1] = c[1] * SUN_I; f32[k + 2] = c[2] * SUN_I; f32[k + 3] = 1;
     }
   }
+  // The last few degrees over the horizon are looked at through a hundred kilometres of air, and in this
+  // simple model they turn mustard. Real ones are filled with the light of the whole sky: take the colour
+  // from a little higher up, all the more when the sun is high.
+  { const j1 = Math.floor(lutV(0.10) * LH), keep = Math.max(0.12, 0.85 - t.el * 2.2);
+    for (let j = 0; j < j1; j++) for (let i = 0; i < LW; i++) { const q = (j * LW + i) * 4, r = (j1 * LW + i) * 4, k = (1 - keep) * Math.min(1, (j1 - j) / 4); for (let c = 0; c < 3; c++) f32[q + c] += (f32[r + c] * 1.02 - f32[q + c]) * k; } }
   if (wx.ov > 0) {
     // overcast: the light of the whole sky, spread evenly, a little brighter overhead
     let M = 0, n = 0;
@@ -128,7 +136,7 @@ export function setTime(key, renderer, wx = WEATHER.clear) {
   // direct sun
   const tr = sunTransmittance(s, 1400, t.haze);
   const k = SUN_I * 0.115 * wx.sun;
-  U.uSunCol.value.setRGB(tr[0] * k, tr[1] * k, tr[2] * k);
+  U.uSunCol.value.setRGB(tr[0] * k * 1.30, tr[1] * k * 1.20, tr[2] * k * 1.08);      // (a stronger, warmer sun against blue shade: the light of a clear mountain day)
   // ambient: mean of the upper sky, a little bounce from below
   const amb = [0, 0, 0]; let n = 0;
   for (let j = Math.floor(LH * 0.35); j < LH; j++) for (let i = 0; i < LW; i += 4) { const q = (j * LW + i) * 4; amb[0] += f32[q]; amb[1] += f32[q + 1]; amb[2] += f32[q + 2]; n++; }
@@ -140,7 +148,8 @@ export function setTime(key, renderer, wx = WEATHER.clear) {
   const sc = U.uSunCol.value, up = Math.max(0.05, s[1]);
   U.uAmbGnd.value.setRGB(0.10 * sc.r * up + amb[0] * ak * 0.25, 0.10 * sc.g * up + amb[1] * ak * 0.25, 0.07 * sc.b * up + amb[2] * ak * 0.2);
   U.uCloud.value.x = Math.max(t.cloud, wx.cloud);
-  U.uFog.value.set(2.0e-5 * t.haze * wx.fog, wx.ov > 0 ? 1 / 5000 : 1 / 1700, 900, 1);
+  // (in fair weather the air is thick enough to read distance by: a ridge 5 km away is clearly bluer than one at 1 km)
+  U.uFog.value.set(wx.ov > 0 ? 2.0e-5 * t.haze * wx.fog : 3.7e-5 * t.haze, wx.ov > 0 ? 1 / 5000 : 1 / 1500, 900, 1);
   U.uWx.value.set(wx.ov, wx.wet, wx.snow, 0);
   return { sun: s, key };
 }
@@ -171,7 +180,8 @@ uniform float uSunAz; uniform float uClipY; uniform vec4 uWx; uniform vec4 uHole
 const float PI = 3.14159265;
 float vnoise(vec2 p) { return texture2D(uNoise, p / 256.0).r; }          // smooth value noise, period 256
 vec4 vnoise4(vec2 p) { return texture2D(uNoise, p / 256.0); }
-float fbm3(vec2 p) { return 0.57 * vnoise(p) + 0.29 * vnoise(p * 2.13 + 31.7) + 0.14 * vnoise(p * 4.37 + 71.3); }
+float vfine(vec2 p) { vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f)) / 256.0).r; }                   // (and with the mip-maps, for a surface seen from any distance)
+float fbm3(vec2 p) { return 0.57 * vfine(p) + 0.29 * vfine(p * 2.13 + 31.7) + 0.14 * vfine(p * 4.37 + 71.3); }
 vec3 skyLUT(vec3 d) {
   float az = atan(d.z, d.x) - uSunAz;
   float u = abs(mod(az + PI, 2.0 * PI) - PI) / PI;
@@ -180,10 +190,14 @@ vec3 skyLUT(vec3 d) {
   return texture2D(uSkyLUT, vec2(u, v)).rgb;
 }
 // cloud cover seen from the ground at world xz (also drives cloud shadows)
+float vsmooth(vec2 p) { vec2 i = floor(p), f = p - i; return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f)) / 256.0, 0.0).r; }      // the same noise without the creases of linear blending
+float fbmF(vec2 p) { return 0.52 * vfine(p) + 0.30 * vfine(mat2(1.7, 1.3, -1.3, 1.7) * p + 31.7) + 0.18 * vfine(mat2(3.1, -3.0, 3.0, 3.1) * p + 71.3); }
+// (the same field gives the clouds their places in render/clouds.js, so every shadow lies under its cloud)
 float cloudDensity(vec2 xz) {
-  vec2 p = xz / 9000.0 + vec2(uTime * 0.0012, uTime * 0.0005);
-  float n = 0.5 * vnoise(p * 16.0) + 0.27 * vnoise(p * 37.0 + 11.0) + 0.15 * vnoise(p * 83.0 + 5.0) + 0.08 * vnoise(p * 190.0);
-  return smoothstep(1.0 - uCloud.x - 0.1, 1.0 - uCloud.x + 0.16, n);
+  vec2 p = xz / 2100.0 + vec2(uTime * 0.0054, uTime * 0.0022);
+  p += 0.35 * vec2(vsmooth(p * 1.7 + 31.0), vsmooth(p * 1.7 + 77.0));
+  float n = 0.52 * vsmooth(p) + 0.30 * vsmooth(mat2(1.56, 1.42, -1.42, 1.56) * p + 11.0) + 0.18 * vsmooth(mat2(1.1, -4.6, 4.6, 1.1) * p + 5.0);      // (each octave turned: no rows, no squares)
+  return smoothstep(1.0 - uCloud.x - 0.07, 1.0 - uCloud.x + 0.17, n);
 }
 float cloudShadow(vec3 wp) {
   vec2 xz = wp.xz + uSunDir.xz / max(uSunDir.y, 0.08) * (uCloud.y - wp.y);
@@ -195,8 +209,10 @@ vec3 applyFog(vec3 col, vec3 wp) {
   vec3 d = wp - cameraPosition; float dist = length(d); vec3 dir = d / max(dist, 1e-3);
   float k = dir.y * uFog.y * dist;
   float od = uFog.x * exp(-(cameraPosition.y - uFog.z) * uFog.y) * dist * (abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0);
-  vec3 T = exp(-od * vec3(0.72, 1.0, 1.42));
+  // (clean air takes the blue out of what is seen through it; a rain cloud takes all colours alike)
+  vec3 T = exp(-od * mix(vec3(0.72, 1.0, 1.42), vec3(1.0), uWx.x));
   vec3 hz = skyLUT(normalize(vec3(dir.x, 0.035 + 0.25 * max(dir.y, 0.0), dir.z)));
+  hz += uSunCol * 0.11 * pow(max(dot(dir, uSunDir), 0.0), 10.0) * (1.0 - uWx.x);        // haze between here and the sun shines
   return mix(hz * uFog.w, col, T);
 }
 `;

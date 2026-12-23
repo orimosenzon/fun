@@ -94,7 +94,7 @@ export class FX {
     this.light = new THREE.PointLight(0xffa050, 0, 60, 1.6); scene.add(this.light);
     this.flash = new THREE.PointLight(0xffc080, 0, 400, 1.2); scene.add(this.flash);
     this.flashT = 0; this.acc = 0; this.shake = 0; this.smokeAcc = 0;
-    this.washStrength = 0; this.washPos = [0, 0];
+    this.washStrength = 0; this.washPos = [0, 0]; this.press = new THREE.Vector4(0, 0, 4, 0);      // press: where the jets lie on the grass (x, z, radius, strength)
     this.debris = [];
     const dg = new THREE.TetrahedronGeometry(0.25), dm = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.6 });
     for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(dg, dm); m.visible = false; scene.add(m); this.debris.push({ m, v: [0, 0, 0], w: [0, 0, 0], t: 0 }); }
@@ -102,7 +102,7 @@ export class FX {
 
   update(dt, b, wind, alive) {
     const r = Math.random;
-    let wash = 0, wx = 0, wz = 0;
+    let wash = 0, wx = 0, wz = 0, gr = 0, gx = 0, gz = 0;
     const ab = alive ? b.abOut : 0, sw = Math.max(b.tilt, Math.PI / 2);
     for (let i = 0; i < 5; i++) {
       // thrust of this nozzle, its exit and the direction its gas leaves in (body frame)
@@ -129,7 +129,7 @@ export class FX {
       }
       if (!hit) continue;
       const k = Math.max(0, T / 1450 - 0.12) * (1 - hit.d / reach);
-      if (isWater) { wash += k; wx += hit[0] * k; wz += hit[2] * k; }
+      if (isWater) { wash += k; wx += hit[0] * k; wz += hit[2] * k; } else { gr += k; gx += hit[0] * k; gz += hit[2] * k; }
       this.acc += k * dt * 70;
       while (this.acc > 1) {
         this.acc -= 1;
@@ -150,6 +150,7 @@ export class FX {
       pl.mesh.visible = pw > 0.04;
     }
     this.washStrength += ((wash > 0 ? Math.min(1, wash * 0.8) : 0) - this.washStrength) * Math.min(1, dt * 4);
+    if (gr > 0) { this.press.x = gx / gr; this.press.y = gz / gr; } this.press.w += (Math.min(1.2, gr * 1.6) - this.press.w) * Math.min(1, dt * 7);
     if (wash > 0) this.washPos = [wx / wash, wz / wash];
     // after-burner light on the surroundings
     const lp = b.toWorld([REAR.p[0] - 1.2, REAR.p[1], 0]);
@@ -158,6 +159,22 @@ export class FX {
     if (alive) {
       const g = len([b.acc[0], b.acc[1] + G, b.acc[2]]) / G;
       if (g > 2.0 && b.airspeed > 45) for (const z of [-1.27, 1.27]) if (r() < dt * 90) this.soft.spawn(b.toWorld([-0.2, 0.86, z]), scale(b.v, 0.05), [0.95, 0.96, 1.0], 0.16 * Math.min(1, g - 1.9), 0.22, 0.55, 0.9, 0.5, 0);
+    }
+    // Low and fast, the bike drags the surface up behind it: two curtains of spray off a lake, dust and
+    // cut grass off a meadow, snow off a slope. The lower and the faster, the higher they stand.
+    const Vg = Math.hypot(b.v[0], b.v[2]);
+    if (alive && Vg > 24 && b.agl < 9) {
+      const px = b.p[0], pz = b.p[2], gy = groundAt(px, pz), wl = waterAt(px, pz), wet = wl > gy, sy = Math.max(gy, wl), pull = (1 - b.agl / 9) * Math.min(1, (Vg - 24) / 50), fx = b.v[0] / Vg, fz = b.v[2] / Vg;
+      this.trail = (this.trail || 0) + dt * (wet ? 190 : 70) * pull;
+      while (this.trail > 1) {
+        this.trail -= 1;
+        const sd = r() < 0.5 ? -1 : 1, j = r() * dt, bk = 1.5 + 2.5 * r(), out = 0.5 + 0.9 * r(), x = px - b.v[0] * j - fx * bk - fz * sd * out, z = pz - b.v[2] * j - fz * bk + fx * sd * out, up = (wet ? 3.5 + 7.5 * r() : 1.2 + 3.2 * r()) * (0.4 + pull), side = (1.5 + 4 * r()) * sd;
+        const v = [b.v[0] * 0.20 - fz * side, up, b.v[2] * 0.20 + fx * side];
+        if (wet) this.soft.spawn([x, sy + 0.1, z], v, [0.80, 0.86, 0.90], 0.34, 0.28 + 0.35 * r(), 0.55 + 0.6 * r(), 2.6, 1.3, 9);
+        else if (sy > 2380) this.soft.spawn([x, sy + 0.1, z], v, [0.93, 0.95, 0.98], 0.36, 0.4 + 0.5 * r(), 0.9 + 0.9 * r(), 2.6, 1.4, 2);
+        else if (r() < 0.45) this.soft.spawn([x, sy + 0.2, z], [v[0], up * 1.5, v[2]], [0.10 + 0.05 * r(), 0.15 + 0.05 * r(), 0.04], 0.8, 0.05 + 0.05 * r(), 0.6 + 0.6 * r(), 0, 1.0, 7);
+        else { const c = 0.30 + 0.12 * r(); this.soft.spawn([x, sy + 0.1, z], v, [c, c * 0.88, c * 0.66], 0.17, 0.5 + 0.6 * r(), 0.9 + 0.9 * r(), 2.8, 1.3, 0.5); }
+      }
     }
     // display smoke (aerobatic mode): a white trail that hangs where the bike has been, so the figure can be read in the sky
     if (alive && b.smoke) {

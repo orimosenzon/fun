@@ -1,13 +1,13 @@
 // Language: Hebrew (default) or English. Chosen by ?lang= in the URL (so a shared link opens in
 // that language), else the last choice saved on this device, else Hebrew.
 // Static text in index.html carries data-i18n="key"; its Hebrew original stays in the HTML.
-const KEY = 'foehn.lang';
+const KEY = 'foehn-opus.lang';
 const q = new URLSearchParams(location.search).get('lang');
 let saved = null; try { saved = localStorage.getItem(KEY); } catch { /* private mode */ }
 export let lang = q === 'en' || q === 'he' ? q : saved === 'en' ? 'en' : 'he';
 
 const HE = {
-  'ui.title': 'FÖHN · אופנוע סילון בעמק אלפיני',
+  'ui.title': 'FÖHN · גרסת אופוס',
   'reason.ground': 'פגעת בקרקע', 'reason.hard': 'נחיתה קשה מדי', 'reason.water': 'נפלת למים', 'reason.tree': 'עץ', 'reason.building': 'בניין',
   'reason.ring': 'פגעת בטבעת', 'reason.wall': 'פגעת בחומה', 'reason.bounds': 'יצאת מגבולות העמק', 'reason.fuel': 'נגמר הדלק',
   'hud.best': 'השיא שלך: ', 'hud.noBest': 'עוד אין לך שיא כאן', 'hud.cp': 'נקודה', 'hud.penalty': 'עונשין', 'hud.pts': "נק'",
@@ -51,7 +51,7 @@ const HE = {
 };
 
 const EN = {
-  'ui.title': 'FÖHN · A jet bike in an Alpine valley',
+  'ui.title': 'FÖHN · Opus version',
   'reason.ground': 'You hit the ground', 'reason.hard': 'Landing too hard', 'reason.water': 'Into the water', 'reason.tree': 'Tree', 'reason.building': 'Building',
   'reason.ring': 'You hit a ring', 'reason.wall': 'You hit the wall', 'reason.bounds': 'You left the valley', 'reason.fuel': 'Out of fuel',
   'hud.best': 'Your best: ', 'hud.noBest': 'No record here yet', 'hud.cp': 'Gate', 'hud.penalty': 'penalty', 'hud.pts': 'pts',
@@ -118,7 +118,7 @@ const EN = {
   'h.pitch': 'Pull to climb, push to descend (can be flipped in the settings). In flight, pushing is an elevator: the nose drops at once and the rear nozzle drives the bike into a dive faster than a fall. The computer still will not let you dive into the ground',
   'b.story': 'The story', 'b.cred': 'Thanks', 'c.title': 'Thanks', 'c.intro': 'FÖHN gets better thanks to the people who fly it and write about how it felt. A suggestion that made it into the game is listed here with the name of whoever made it.',
   'c.ideas': 'Suggestions from riders', 'c.reshef.who': 'Reshef Meir', 'c.reshef.what': 'Diving with an elevator: push the nose down and it drops at once, and the rear nozzle drives the bike downward. Before, pushing only cut the thrust, and it was hard to get down fast when you needed to.', 'c.reshef.when': 'November 2026',
-  'c.assets': 'Art and models', 'c.assets.text': 'Animals, houses, rocks and plants: <a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0)<br>Ground photographs: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0)',
+  'c.assets': 'Art and models', 'c.assets.text': 'Farm and wild animals, rocks and plants: <a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0)<br>Ground photographs: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0)',
   'h.speed': 'Target speed up and down. The computer holds it',
   'h.boost': 'Overdrive: 50% more forward thrust, up to 450 km/h. About 7 seconds until the core overheats; it cools faster in fast flight',
   'h.brake': 'Brake: air brake, and the lift nozzles swing forward, down to a hover',

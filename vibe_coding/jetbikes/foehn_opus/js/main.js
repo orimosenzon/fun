@@ -1,7 +1,8 @@
 // FÖHN: boot, render loop, cameras, menus.
+import { Scaler } from './render/scaler.js';
 import * as THREE from '../lib/three.module.min.js';
 import { initTerrain, groundAt, surfaceAt, T } from './sim/terrain.js';
-import { buildScenery } from './sim/scenery.js';
+import { buildScenery, treeBeside } from './sim/scenery.js';
 import { Game } from './sim/game.js';
 import { Autopilot } from './sim/autopilot.js';
 import { Recorder } from './sim/replay.js';
@@ -10,20 +11,28 @@ import { flights } from './ui/history.js';
 import { StepFilm, LiveFilm, filmCaps, FPS } from './ui/film.js';
 import { EVENTS, FREE, eventById } from './sim/courses.js';
 import { len, yprOf, qrot, clamp, lerp } from './sim/vmath.js';
-import { G } from './sim/bike.js';
+import { G, REAR } from './sim/bike.js';
+import { ChaseRig, tremble, poseBetween } from './sim/chase.js';
 import { U, TIMES, WEATHER, setTime, makeNoiseTexture, skyColor } from './render/env.js';
 import { buildWeather } from './render/weather.js';
 import { FEEL, FEEL_DEFAULT } from './sim/fcs.js';
 import { buildTerrain, updateTerrain, bakeSunShadow } from './render/terrain.js';
 import { buildSky } from './render/sky.js';
+import { Clouds } from './render/clouds.js';
 import { buildWater, renderReflection, water } from './render/water.js';
-import { buildForest, updateForest } from './render/forest.js';
+import { buildForest, updateForest, forest } from './render/forest.js';
+import { buildGrass } from './render/grass.js';
 import { Fauna } from './sim/fauna.js';
 import { buildFauna } from './render/fauna.js';
 import { buildFlora } from './render/flora.js';
 import { buildProps, Gates } from './render/props.js';
+import { buildSwiss } from './render/swiss.js';
+import { buildSiteMap } from './render/siteMap.js';
+import { buildHorn } from './render/matterhorn.js';
+import { buildLife } from './render/life.js';
 import { Targets } from './render/targets.js';
 import { buildCastleMesh } from './render/castle.js';
+import { W as SW } from './sim/swiss.js';
 import { hitCastle, nearCastle, indoor } from './sim/castle.js';
 import { buildTunnel } from './render/tunnel.js';
 import { hitTunnel, syncUnder, RING } from './sim/tunnel.js';
@@ -42,9 +51,9 @@ const Q = new URLSearchParams(location.search);
 const load = (p, text) => { $('lbar').firstElementChild.style.width = Math.round(p * 100) + '%'; if (text) $('ltxt').textContent = text; return new Promise((r) => setTimeout(r, 0)); };
 
 // ---------------- persistent state ----------------
-const KEY = 'foehn.v1';
+const KEY = 'foehn-opus.v1';
 const save = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-save.best = save.best || {}; save.set = Object.assign({ time: 'afternoon', quality: 'high', invert: false, weather: 'clear', wind: 1 }, save.set || {});
+save.best = save.best || {}; save.set = Object.assign({ time: 'afternoon', quality: matchMedia('(pointer: coarse)').matches ? 'medium' : 'high', invert: false, weather: 'clear', wind: 1 }, save.set || {});
 // (while an event runs its own day, the rider's own hour, weather and wind are held here and are what is kept)
 let envHold = null;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(envHold ? { ...save, set: { ...save.set, ...envHold } } : save)); } catch { /* private mode */ } };
@@ -72,24 +81,31 @@ async function boot() {
   renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = true; renderer.info.autoReset = true;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(64, 1, 0.3, 60000);
-  const QUAL = { low: { scale: 0.7, msaa: 0, refl: false, shadow: 1024, forest: 0.6 }, medium: { scale: 0.85, msaa: 2, refl: true, shadow: 2048, forest: 0.8 }, high: { scale: 1, msaa: 4, refl: true, shadow: 2048, forest: 1 } };
+  const QUAL = { low: { scale: 0.7, msaa: 0, refl: false, shadow: 1024, area: 60, forest: 0.6, grass: 0, cloud: [5, 16] }, medium: { scale: 0.85, msaa: 2, refl: true, shadow: 2048, area: 95, forest: 0.8, grass: 0.4, cloud: [4, 24] }, high: { scale: 1, msaa: 4, refl: true, shadow: 3072, area: 140, forest: 1, grass: 1, cloud: [3, 36] } };
   let qual = QUAL[save.set.quality] || QUAL.high;
-  const post = new Post(renderer);
+  makeNoiseTexture();
+  const post = new Post(renderer), clouds = new Clouds(renderer);
+  const scaler = new Scaler();
   let dynScale = 1, viewW = 1, viewH = 1;
   function resize() {
     viewW = innerWidth; viewH = innerHeight;
     const pr = Math.min(devicePixelRatio || 1, 1.5) * qual.scale * dynScale * (+Q.get('scale') || 1);
     renderer.setPixelRatio(1); renderer.setSize(Math.round(viewW * pr), Math.round(viewH * pr), false);
-    post.msaa = qual.msaa; post.setSize(Math.round(viewW * pr), Math.round(viewH * pr));
+    post.msaa = qual.msaa; post.setSize(Math.round(viewW * pr), Math.round(viewH * pr)); clouds.setSize(post.w, post.h, ...qual.cloud);
     camera.aspect = viewW / viewH; camera.updateProjectionMatrix();
   }
   addEventListener('resize', resize);
 
-  makeNoiseTexture();
   let sunInfo = setTime(save.set.time, renderer);
   const sun = new THREE.DirectionalLight(0xffffff, Math.PI); sun.castShadow = true;
   sun.shadow.mapSize.set(qual.shadow, qual.shadow); sun.shadow.camera.near = 1; sun.shadow.camera.far = 900;
-  const SH = 70; Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+  // the square of real shadows, wide enough that the trees one flies towards already have theirs
+  function shadowArea() {
+    const SH = qual.area; Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH }); sun.shadow.camera.updateProjectionMatrix();
+    if (sun.shadow.mapSize.x !== qual.shadow) { sun.shadow.mapSize.set(qual.shadow, qual.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; U.uShadowOn.value = 0; } }
+    U.uShadowPx.value = 1 / qual.shadow;
+  }
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; shadowArea();
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, Math.PI * 0.75); scene.add(hemi);
   scene.fog = new THREE.FogExp2(0x8899aa, 0.00004);
@@ -99,14 +115,17 @@ async function boot() {
   const sky = buildSky(scene);
   buildWater(scene, renderer);
   await load(0.62, t('load.forest'));
-  buildForest(scene);
+  buildForest(scene); forest.soft(qual.msaa > 0);
+  const grass = buildGrass(scene);
   // the animals: placed at once, drawn as soon as their models have arrived
   const fauna = new Fauna(), ZERO3 = [0, 0, 0]; let herds = { update() {}, meshes: [] };
   buildFauna(scene, fauna).then((h) => { herds = h; }).catch((e) => console.warn('no animals:', e));
   let flora = { update() {} };
   buildFlora(scene, fauna).then((f) => { flora = f; }).catch((e) => console.warn('no plants:', e));
   await load(0.7, t('load.village'));
-  const props = buildProps(scene);
+  buildProps(scene); const site = buildSiteMap(); buildHorn(scene); const swiss = buildSwiss(scene), life = buildLife(scene); SW.t = +Q.get('clock') || 9;
+  const lifeOpt = { gun: false, dust: (p) => { for (let i = 0; i < 3; i++) fx.soft.spawn([p[0] + Math.random() - 0.5, p[1], p[2] + Math.random() - 0.5], [0, 1.2, 0], [0.42, 0.36, 0.26], 0.3, 0.6, 1.1, 1.6, 1.2, 0.4); },
+    fire: (p, d) => { const r = Math.random; for (let i = 0; i < 9; i++) { const v = 44 + 20 * r(); fx.fire.spawn([p.x + d.x * i * 0.5, p.y + d.y * i * 0.5, p.z + d.z * i * 0.5], [d.x * v + (r() - 0.5) * 8, d.y * v + (r() - 0.5) * 8, d.z * v + (r() - 0.5) * 8], [3.4, 1.1 + 0.8 * r(), 0.2], 0.85, 0.9 + r(), 0.55 + 0.5 * r(), 7, 1.1, -3); } } };
   const castle = buildCastleMesh(scene);
   const tunnel = buildTunnel(scene);      // the ring under the second lake
   let deep = 0;                           // 0 in the open .. 1 under the earth: where the camera is
@@ -122,12 +141,13 @@ async function boot() {
   function applyTime(key) {
     const wx = WEATHER[save.set.weather];
     sunInfo = setTime(key, renderer, wx);
-    bakeSunShadow(sunInfo.sun);
+    bakeSunShadow(sunInfo.sun); site.shade(sunInfo.sun, wx.ov);
     weather.set(save.set.weather); scene.fog.density = wx.fog2; rays = 1 - wx.ov;
     sun.color.copy(U.uSunCol.value); hemi.color.copy(U.uAmbSky.value); hemi.groundColor.copy(U.uAmbGnd.value);
     const hz = skyColor(U.uSunAz.value + 1.6, 0.03); scene.fog.color.setRGB(hz[0], hz[1], hz[2]);
-    props.setNight(clamp(1 - sunInfo.sun[1] / 0.16, 0, 1)); castle.setNight(clamp(1 - sunInfo.sun[1] / 0.24, 0, 1));
+    swiss.setNight(clamp(1 - sunInfo.sun[1] / 0.16, 0, 1)); castle.setNight(clamp(1 - sunInfo.sun[1] / 0.24, 0, 1));
     // reflections on the bike: the sky itself
+    clouds.off();
     const es = new THREE.Scene(); const s2 = sky.clone(); es.add(s2);
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(es, 0, 1, 70000); scene.environment = envRT.texture; scene.environmentIntensity = 0.55;
@@ -151,7 +171,7 @@ async function boot() {
   const CAMS = ['chase', 'close', 'cockpit', 'cine'];
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), cine = { p: new THREE.Vector3(), t: 0 };
   let camInit = false, fov = 64, lean = 0, lastCtl = { turn: 0, pitch: 0 };
-  const camUp = new THREE.Vector3(0, 1, 0); let acroCam = 0, camInvT = 0, camInv = false, acroSeen = false;      // the chase camera in aerobatic mode
+  const camBike = [0, 0, 0], camUp = new THREE.Vector3(0, 1, 0); let acroCam = 0, camInvT = 0, camInv = false, acroSeen = false;      // the chase camera in aerobatic mode
   const touchUI = Q.has('touch') || matchMedia('(pointer: coarse)').matches;
   if (touchUI) input.enableTouch($('touch'));
   $('touch').classList.remove('on');
@@ -250,7 +270,7 @@ async function boot() {
   $('bTime').onclick = () => { const k = Object.keys(TIMES); save.set.time = k[(k.indexOf(save.set.time) + 1) % k.length]; persist(); applyTime(save.set.time); buildCards(); };
   $('bWx').onclick = () => { const k = Object.keys(WEATHER); save.set.weather = k[(k.indexOf(save.set.weather) + 1) % k.length]; persist(); applyTime(save.set.time); buildCards(); };
   $('bWind').onclick = () => { save.set.wind = (save.set.wind + 1) % 4; persist(); game.setWind(save.set.wind); buildCards(); };
-  $('bQual').onclick = () => { const k = ['low', 'medium', 'high']; save.set.quality = k[(k.indexOf(save.set.quality) + 1) % 3]; qual = QUAL[save.set.quality]; persist(); resize(); buildCards(); };
+  $('bQual').onclick = () => { const k = ['low', 'medium', 'high']; save.set.quality = k[(k.indexOf(save.set.quality) + 1) % 3]; qual = QUAL[save.set.quality]; persist(); shadowArea(); forest.soft(qual.msaa > 0); forest.mat.needsUpdate = true; resize(); buildCards(); };
   $('bInv').onclick = () => { save.set.invert = !save.set.invert; input.invert = save.set.invert; persist(); buildCards(); };
   $('bLang').onclick = () => { setLang(lang === 'he' ? 'en' : 'he'); buildCards(); hud.setEvent(game, racing && { name: racing.name, time: racing.time, mine: myBest }); };
   $('bShare').onclick = async () => {
@@ -271,7 +291,7 @@ async function boot() {
   $('bCred').onclick = () => $('cred').classList.add('on');
   // the opening film: once on the first visit, and again from the menu
   let story = null;
-  const runStory = (from = 0, gate = false, first = true) => { if (story || mode !== 'menu') return; try { localStorage.setItem('foehn.story', '1'); } catch { /* private mode */ } story = playStory({ lang, audio, from, gate, first, draft: !first, wake: () => audio.start(), onEnd: () => { story = null; if (mode === 'menu' && camMode === 'chase') { camMode = 'cine'; cine.t = 0; camInit = false; } }, onScene: (id) => { if (id === 'fly' && mode === 'menu') { startEvent('tour', true); camMode = 'chase'; camInit = false; } } }); };   // (the last scene is the real valley: the bike lifts off the pad as the drawing dissolves)
+  const runStory = (from = 0, gate = false, first = true) => { if (story || mode !== 'menu') return; try { localStorage.setItem('foehn-opus.story', '1'); } catch { /* private mode */ } story = playStory({ lang, audio, from, gate, first, draft: !first, wake: () => audio.start(), onEnd: () => { story = null; if (mode === 'menu' && camMode === 'chase') { camMode = 'cine'; cine.t = 0; camInit = false; } }, onScene: (id) => { if (id === 'fly' && mode === 'menu') { startEvent('tour', true); camMode = 'chase'; camInit = false; } } }); };   // (the last scene is the real valley: the bike lifts off the pad as the drawing dissolves)
   $('bStory').onclick = (e) => { e.currentTarget.blur(); audio.start(); setTimeout(() => runStory(0, true, false), 60); };   // (from the menu: the film, or the draft of the live-action one)
   $('cClose').onclick = () => $('cred').classList.remove('on');
   addEventListener('pagehide', () => saveRun());
@@ -542,7 +562,27 @@ async function boot() {
     fov = o.fov; camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
 
+  // ---------------- between two steps of the physics ----------------
+  // The physics goes in steps of 1/120 s and the screen in its own time. Drawn as it is, the bike at 450 km/h
+  // stands still for one frame and jumps two metres in the next. So every frame is drawn at its own moment
+  // between the last two steps, and the true state is put back when the frame is done.
+  const pose = { p: [0, 0, 0], q: [1, 0, 0, 0], v: [0, 0, 0] }, real = { p: null, q: null, v: null, on: false };
+  function poseIn() { const b = game.bike; if (real.on || rp) return; poseBetween(game.sim, pose); real.p = b.p; real.q = b.q; real.v = b.v; b.p = pose.p; b.q = pose.q; b.v = pose.v; real.on = true; }
+  function poseOut() { if (!real.on) return; const b = game.bike; if (b.p === pose.p) b.p = real.p; if (b.q === pose.q) b.q = real.q; if (b.v === pose.v) b.v = real.v; real.on = false; }
+  // how hard the ground is rushing by underneath, 0..1
+  const rushOf = (b) => clamp((len(b.v) - 30) / 60, 0, 1) * clamp(1 - b.agl / 14, 0, 1) ** 1.5;
+  let passTree = -1, passT = 0;
+  function nearBy(b, dt) {
+    passT -= dt; const V = len(b.v), g = Math.hypot(b.acc[0], b.acc[1] + G, b.acc[2]) / G;
+    if (V > 28 && passT <= 0 && mode === 'play') {
+      const n = treeBeside(b.p, 7);
+      if (n && n[3] !== passTree) { const f = qrot(b.q, [1, 0, 0]), dx = n[1] - b.p[0], dz = n[2] - b.p[2]; if (dx * f[0] + dz * f[2] < V * 0.04) { passTree = n[3]; passT = 0.07; audio.whoosh(Math.sign(-dx * f[2] + dz * f[0]), clamp((1.1 - n[0] / 7) * V / 80, 0.1, 1)); } }
+    }
+    if (mode === 'play') input.rumble(b.abOut * 0.35 + clamp((g - 2) * 0.22, 0, 0.5) + fx.shake, 0.10 * b.abOut + 0.4 * rushOf(b));
+  }
+
   // ---------------- cameras ----------------
+  const rig = new ChaseRig(), trem = [0, 0, 0]; let tremT = 0;
   const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpV2 = new THREE.Vector2();
   camera.worldToScreen = (x, y, z) => { tmpV.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); const behind = tmpV.z > 0; tmpV.applyMatrix4(camera.projectionMatrix); return { x: tmpV.x, y: tmpV.y, behind }; };
   function updateCamera(dt) {
@@ -554,11 +594,12 @@ async function boot() {
     let dir = [lerp(fh[0], b.v[0] / (V || 1), k), lerp(0, b.v[1] / (V || 1), k) * 0.6, lerp(fh[2], b.v[2] / (V || 1), k)];
     const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1; dir = dir.map((v) => v / dl);
     // the camera feels the after-burner, the speed, and the ground rushing by close underneath
-    const rush = clamp((V - 35) / 60, 0, 1) * clamp(1 - b.agl / 14, 0, 1);
-    const shake = fx.shake * 0.5 + b.abOut * 0.045 + Math.max(0, V - 80) * 0.0006 + rush * 0.02;
-    let targetFov = 56 + Math.min(15, V * 0.15) + b.abOut * 7 + rush * 3;
+    const rush = rushOf(b), gl = Math.hypot(b.acc[0], b.acc[1] + G, b.acc[2]) / G;
+    const shake = fx.shake * 0.55 + b.abOut * 0.026 + Math.max(0, V - 70) * 0.0004 + rush * 0.034 + clamp(gl - 2.2, 0, 2) * 0.014;
+    let targetFov = rig.fov(V, b.abOut, rush);
+    model.inside(camMode === 'cockpit');
     if (camMode === 'free') { /* placed by hand (debug, screenshots) */ } else if (camMode === 'cockpit') {
-      const p = b.toWorld([0.16, 1.5, 0]);
+      const p = b.toWorld([0.13, 1.43, 0]);
       camera.position.set(p[0], p[1], p[2]);
       tmpQ.set(b.q[1], b.q[2], b.q[3], b.q[0]);
       camera.quaternion.copy(tmpQ).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.10, -lean * 0.25, 0)));
@@ -580,7 +621,7 @@ async function boot() {
       camera.position.copy(cine.p); camLook.lerp(tmpV, 1 - Math.exp(-dt * 9)); camera.up.set(0, 1, 0); camera.lookAt(camLook);
       targetFov = clamp(2200 / (d + 30), 16, 55);
     } else {
-      const dist = camMode === 'close' ? 3.1 : 4.8 + V * 0.008, h = camMode === 'close' ? 0.95 : 1.5;
+      const h = camMode === 'close' ? 0.95 : 1.5;
       // Aerobatic mode. The camera stays behind the bike on its true line of flight, over the top of
       // a loop as well, and its own "up" is carried along that line: so a loop turns the world over,
       // and a roll does not (the bike rolls in front of a steady horizon). The horizon is then eased
@@ -613,12 +654,11 @@ async function boot() {
         }
         ox = camUp.x * h * acroCam; oy = lerp(h, camUp.y * h, acroCam); oz = camUp.z * h * acroCam;
       }
-      tmpV.set(b.p[0] - dir[0] * dist + ox, b.p[1] - dir[1] * dist + oy, b.p[2] - dir[2] * dist + oz);
-      if (!camInit) { camPos.copy(tmpV); camInit = true; }
-      camPos.lerp(tmpV, 1 - Math.exp(-dt * (5 + V * 0.06)));
-      // stay close enough at speed, and above the ground
-      const dx = camPos.x - b.p[0], dy = camPos.y - b.p[1], dz = camPos.z - b.p[2], dd = Math.hypot(dx, dy, dz), mx = dist + 2.5;
-      if (dd > mx) camPos.set(b.p[0] + dx / dd * mx, b.p[1] + dy / dd * mx, b.p[2] + dz / dd * mx);
+      // (js/sim/chase.js: where the camera hangs behind the bike)
+      const jump = Math.hypot(b.p[0] - camBike[0], b.p[1] - camBike[1], b.p[2] - camBike[2]) > 20 + V * 0.2; camBike[0] = b.p[0]; camBike[1] = b.p[1]; camBike[2] = b.p[2];
+      if (!camInit || jump) { rig.reset(); camInit = true; }                       // (a start, or back from a crash: no swing across the valley)
+      const roll = yprOf(b.q)[2], R = rig.update(dt, b, dir, roll, camMode === 'close', 1 - 0.6 * acroCam);
+      camPos.set(b.p[0] + R.off[0] + ox, b.p[1] + R.off[1] + oy, b.p[2] + R.off[2] + oz);
       camPos.y = Math.max(camPos.y, surfaceAt(camPos.x, camPos.z) + 0.9);
       if (nearCastle(b.p) || T.under !== null || (T.hole && Math.hypot(b.p[0] - T.hole.x, b.p[2] - T.hole.z) < 40)) {
         // between walls: never let masonry come between the camera and the bike
@@ -630,22 +670,25 @@ async function boot() {
         }
       }
       camera.position.copy(camPos);
-      camLook.set(b.p[0] + dir[0] * 9 + ox / h, b.p[1] + dir[1] * 9 + oy / h, b.p[2] + dir[2] * 9 + oz / h);
+      camLook.set(b.p[0] + R.look[0] * 11 + ox / h, b.p[1] + R.look[1] * 11 + oy / h, b.p[2] + R.look[2] * 11 + oz / h);
       // bank a little with the bike
-      const roll = yprOf(b.q)[2];
-      camera.up.set(Math.sin(roll * 0.28) * fh[2] * -1, 1, Math.sin(roll * 0.28) * fh[0]).normalize();
+      camera.up.set(Math.sin(R.roll) * fh[2] * -1, Math.cos(R.roll), Math.sin(R.roll) * fh[0]).normalize();
       if (acroCam > 0) camera.up.lerp(camUp, acroCam).normalize();
       camera.lookAt(camLook);
     }
-    if (shake > 0.001) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; camera.position.z += (Math.random() - 0.5) * shake; }
-    if (camMode !== 'free') fov += (targetFov - fov) * Math.min(1, dt * 3);
+    if (shake > 0.001 && camMode !== 'free' && camMode !== 'cine') {
+      tremT += dt; tremble(tremT, shake, trem); camera.position.x += trem[0]; camera.position.y += trem[1]; camera.position.z += trem[2];
+      camera.rotateZ(trem[0] * 0.10); camera.rotateX(trem[1] * 0.05);
+    }
+    if (camMode !== 'free') fov += (targetFov - fov) * (1 - Math.exp(-dt * (targetFov > fov ? 4.5 : 2.2)));      // (the push comes at once, and lets go slowly)
     camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
 
   // ---------------- frame ----------------
   resize();
   let last = performance.now(), fpsAcc = 0, fpsN = 0;
-  const hideInRefl = [model.root, ghost.root, rival.root, fx.soft.pts, fx.fire.pts, gates.group, gates.beam, ...weather.objects];
+  const shA = new THREE.Vector3(), shB = new THREE.Vector3(), shC = new THREE.Vector3();
+  const hideInRefl = [grass.mesh, model.root, ghost.root, rival.root, fx.soft.pts, fx.fire.pts, gates.group, gates.beam, ...weather.objects];
   function frame(now) {
     requestAnimationFrame(frame);
     let dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -680,11 +723,12 @@ async function boot() {
       let ctl = lastCtl;
       if (rp) dt = replayStep(realDt);
       else {
-        ctl = auto ? auto.update() : input.read();
+        ctl = auto ? auto.update() : input.read(dt, game.acro ? 0 : FEEL.ease);      // (aerobatics: the key as it is, its notches are tuned to that)
         lastCtl = ctl;
         game.update(dt, ctl);
-        if (mode === 'play') rec.push(dt, lean);
         onEvents();
+        poseIn();                                       // from here to the end of the frame the bike is where this frame falls between two steps
+        if (mode === 'play') rec.push(dt, lean);
         lean += ((ctl.turn || 0) - lean) * Math.min(1, dt * 5);
       }
       time += dt; U.uTime.value = time;
@@ -698,10 +742,13 @@ async function boot() {
       ghost.root.visible = !!own; if (own) ghost.setPose(own);
       fx.update(dt, b, game.sim.windW, alive);
       if (T.under === null) fauna.update(dt, b.p, alive ? b.v : ZERO3);      // (nobody grazing above hears a bike in the tunnel)
+      lifeOpt.gun = !!game.ev.gun; life.update(dt, camera, lifeOpt);
       water.wash.set(fx.washPos[0], fx.washPos[1], 6, fx.washStrength);
       targets.update(time, rp ? (k) => !rp.popped.has(k) : (k) => !game.cps0[k].popped, rp || game.state === 'finished' ? null : game.nextCp, rp ? rp.flying : game.gun.shots);
       gates.update(game, time); gates.matDisc.visible = !rp; if (rp || deep > 0.02) gates.beam.visible = false;      // the beacon and the glass of the next ring are for the rider, not for the film
       castle.update(time, game.sim.windW, camera.position, renderer.getDrawingBufferSize(tmpV2).y, camera.fov);
+      if (!rp && alive) nearBy(b, dt);
+      audio.near(alive ? rushOf(b) : 0, Math.hypot(b.acc[0], b.acc[1] + G, b.acc[2]) / G, b.airspeed, alive && mode !== 'menu');
       audio.engine(b, alive && mode !== 'menu', camera.position.distanceTo(model.root.position), rp ? !!rp.o.on : camMode === 'cockpit');
       if (mode === 'play') {
         if (b.abLock && Math.floor(time * 4) % 2 === 0 && ctl.boost) hud.warn(t('warn.heat'));
@@ -719,39 +766,50 @@ async function boot() {
     // ---- render ----
     const b = game.bike;
     const und = T.under; T.under = null;              // what grows and grazes is placed on the real ground, wherever the bike is
-    updateTerrain(camera); updateForest(camera, qual.forest); herds.update(camera, 1500 * qual.forest); flora.update(camera, qual.forest);
+    updateTerrain(camera); updateForest(camera, qual.forest); herds.update(camera, 1500 * qual.forest); flora.update(camera, qual.forest); swiss.update(camera, qual.forest);
+    grass.update(camera, deep > 0 ? 0 : qual.grass, camera.position.y - groundAt(camera.position.x, camera.position.z), game.sim.windW, fx.press);
     T.under = und;
     sky.position.copy(camera.position); sky.updateMatrix();
     // shadow frustum follows the bike
-    const film = !!rp || camMode === 'cine', s = sunInfo.sun, fx0 = b.p[0], fy0 = b.p[1], fz0 = b.p[2];
-    sun.target.position.set(fx0, fy0, fz0); sun.position.set(fx0 + s[0] * 400, fy0 + s[1] * 400, fz0 + s[2] * 400); sun.target.updateMatrixWorld();
+    const film = !!rp || camMode === 'cine', s = sunInfo.sun;
+    // (ahead of the bike, where the eye is, and moved by whole texels of the map: the edges of the shadows stand still)
+    const ah = und !== null ? 0 : qual.area * 0.5, cd = camera.getWorldDirection(tmpV), cl = Math.hypot(cd.x, cd.z) || 1, tx = 2 * qual.area / qual.shadow;
+    const sx = b.p[0] + cd.x / cl * ah, sz = b.p[2] + cd.z / cl * ah, e1 = shA.set(-s[2], 0, s[0]).normalize(), e2 = shB.set(s[0], s[1], s[2]).cross(e1);
+    const cx = shC.set(sx, b.p[1], sz), q1 = cx.dot(e1), q2 = cx.dot(e2); cx.addScaledVector(e1, Math.round(q1 / tx) * tx - q1).addScaledVector(e2, Math.round(q2 / tx) * tx - q2);
+    sun.target.position.copy(cx); sun.position.set(cx.x + s[0] * 450, cx.y + s[1] * 450, cx.z + s[2] * 450); sun.target.updateMatrixWorld();
     // no daylight under the earth: what lights the bike there is the lamp of the tunnel (render/tunnel.js)
     const dk = tunnel.depth(b.p);
     sun.intensity = s[1] > 0.02 ? Math.PI * (1 - dk) : 0; hemi.intensity = Math.PI * 0.75 * (1 - 0.94 * dk); scene.environmentIntensity = 0.55 * (1 - 0.9 * dk);
-    if (qual.refl) renderReflection(renderer, scene, camera, hideInRefl, (v) => { updateTerrain(v, 2.5); });
+    if (qual.refl) renderReflection(renderer, scene, camera, hideInRefl, (v, w, h) => { updateTerrain(v, 2.5); clouds.render(v, w, h, true); });
     else water.lakes[0].material.uniforms.uHasRefl.value = 0;
     updateTerrain(camera);
+    if (deep < 0.98) clouds.render(camera, post.w, post.h); else clouds.off();
     renderer.setRenderTarget(post.main); renderer.clear(); renderer.render(scene, camera);
     if (sun.shadow.map) { U.uShadowMap.value = sun.shadow.map.texture; U.uShadowMat.value.copy(sun.shadow.matrix); U.uShadowOn.value = 1; }
     flash = Math.max(0, flash - dt * 0.5);
-    post.finish(camera, s, { blur: film ? 0.3 : 0.5, speed: clamp((b.airspeed - 35) / 80, 0, 1) * (film ? 0 : 1) + b.abOut * (film ? 0 : 0.3), time, exposure: lerp(exposure, 1.15, deep), flash: Math.min(0.6, flash + Math.max(0, fx.flashT - 0.42) * 6), rays: rays * (1 - deep) });
+    // the hot air of the main nozzle, five metres of it
+    const jr = game.state !== 'crashed' ? clamp(b.R / 6000, 0, 1) * 0.55 + b.abOut * 0.6 : 0, jd = REAR.cant + b.rp, jl = 3.5 + 4 * b.abOut;
+    const jet = { a: b.toWorld([REAR.p[0] - 0.15, REAR.p[1], 0]), b: b.toWorld([REAR.p[0] - jl * Math.cos(jd), REAR.p[1] - jl * Math.sin(jd), 0]), w: 0.75, s: Math.min(1, jr) };
+    // (the shutter is open for a fixed time, 1/120 s, whatever the frame rate: a slow machine does not smear more)
+    post.finish(camera, s, { jet, blur: (film ? 0.3 : 0.5) * clamp((1 / 60) / Math.max(dt, 1e-3), 0.2, 2.5), speed: clamp((b.airspeed - 35) / 80, 0, 1) * (film ? 0 : 1) + b.abOut * (film ? 0 : 0.3), time, exposure: lerp(exposure, 1.15, deep), flash: Math.min(0.6, flash + Math.max(0, fx.flashT - 0.42) * 6), rays: rays * (1 - deep) });
     if (rp && rp.film && !rp.wrap && !(stepping && rp.film.full)) { rp.film.grab(Math.max(1 - (rp.t - rec.t0) / 0.5, 1 - (rec.t1 - rp.t) / 0.6, 0)); if (rp.last) endFilm(); }
     if (!paused && !rp) hud.update(dt, game, camera, viewW, viewH);
+    poseOut();
     // adaptive resolution
     fpsAcc += dt; fpsN++;
     if (fpsAcc > 1.5) {
       const fps = fpsN / fpsAcc; game.fps = fps; fpsAcc = 0; fpsN = 0;
       if (!Q.has('fixed')) {
-        if (fps < 44 && dynScale > 0.6) { dynScale = Math.max(0.6, dynScale - 0.1); resize(); } else if (fps > 58 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.05); resize(); }
+        if (!document.hidden && scaler.step(fps, 1.5)) { dynScale = scaler.k; resize(); }
       }
     }
   }
 
   // ---------------- ?tune: the numbers of the ride, as sliders ----------------
   if (Q.has('tune')) {
-    const TKEY = 'foehn.feel';
+    const TKEY = 'foehn-opus.feel';
     try { Object.assign(FEEL, JSON.parse(localStorage.getItem(TKEY)) || {}); } catch { /* nothing saved */ }
-    const rows = [['stick', 'עיכוב המוט (שנ\')', 0.02, 0.2, 0.01], ['rollRate', 'קצב גלגול', 1.5, 6, 0.1], ['rollAcc', 'תאוצת גלגול', 5, 30, 1], ['yawRate', 'קצב סבסוב', 1, 3.5, 0.1], ['yawAcc', 'תאוצת סבסוב', 2, 14, 0.5],
+    const rows = [['ease', 'ריכוך המקש (שנ\')', 0, 0.4, 0.01], ['stick', 'עיכוב המוט (שנ\')', 0.02, 0.2, 0.01], ['rollRate', 'קצב גלגול', 1.5, 6, 0.1], ['rollAcc', 'תאוצת גלגול', 5, 30, 1], ['yawRate', 'קצב סבסוב', 1, 3.5, 0.1], ['yawAcc', 'תאוצת סבסוב', 2, 14, 0.5],
       ['bank', 'הטיה מרבית (רדיאן)', 1.0, 1.33, 0.01], ['kick', 'בעיטת צד (מ/שנ²)', 0, 20, 1], ['strafe', 'הזזה בריחוף (מ/שנ\')', 5, 14, 1], ['gust', 'בלימת משבים', 0, 1, 0.05], ['hairpin', 'פניית סיכה אוטומטית', 0, 1, 1], ['recoil', 'רתע הירייה (מ/שנ\')', 0, 4, 0.1], ['muzzle', 'מהירות הכדור (מ/שנ\')', 120, 600, 10],
       ['acroRoll', 'אירובטי: קצב גלגול', 2, 7, 0.1], ['acroPitch', 'אירובטי: קצב עלרוד', 0.8, 3, 0.1], ['acroYaw', 'אירובטי: הגה', 0.3, 2, 0.1], ['detent', 'אירובטי: מגרעת (מעלות)', 0, 15, 1], ['net', 'אירובטי: רשת ביטחון', 0, 1, 1], ['dive', 'צלילה: הגה גובה (0 = רק מכבה הרמה)', 0, 1, 0.05]];
     const el = document.createElement('div'); el.id = 'tune'; el.className = 'panel'; document.body.appendChild(el);
@@ -778,10 +836,10 @@ async function boot() {
   frame(performance.now());
   await load(1, '');
   $('load').classList.add('off');
-  { let seen = true; try { seen = !!localStorage.getItem('foehn.story'); } catch { /* private mode */ }
+  { let seen = true; try { seen = !!localStorage.getItem('foehn-opus.story'); } catch { /* private mode */ }
     if (Q.has('story') || (!seen && !navigator.webdriver && !Q.has('event') && !chal && !badLink && !Q.has('nostory') && !Q.has('tune'))) runStory(+Q.get('story') || 0, !Q.has('story') || Q.get('story') === 'first'); }   // (?story=N: from scene N. ?story=first: as on a first visit)
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
-  window.game = game; window.dbg = { get story() { return story; }, fauna, get herds() { return herds; }, get flora() { return flora; }, scene, camera, renderer, post, setCam: (m) => { camMode = m; camInit = false; }, free: (x, y, z, lx, ly, lz, f = 55) => { camMode = 'free'; camera.position.set(x, y, z); camera.up.set(0, 1, 0); camera.lookAt(lx, ly, lz); fov = f; }, hud: (on) => hud.show(on), applyTime, get mode() { return mode; }, startEvent, startReplay, stopReplay, rec, flights, openHistory, get rp() { return rp; }, U, sun };
+  window.game = game; window.dbg = { life, SW, fx, get scale() { return dynScale; }, poseOut, input, get story() { return story; }, fauna, get herds() { return herds; }, get flora() { return flora; }, scene, camera, renderer, post, setCam: (m) => { camMode = m; camInit = false; }, free: (x, y, z, lx, ly, lz, f = 55) => { camMode = 'free'; camera.position.set(x, y, z); camera.up.set(0, 1, 0); camera.lookAt(lx, ly, lz); fov = f; }, hud: (on) => hud.show(on), applyTime, get mode() { return mode; }, startEvent, startReplay, stopReplay, rec, flights, openHistory, get rp() { return rp; }, U, sun };
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 boot().catch((e) => { const el = $('err'); el.style.display = 'block'; el.textContent += (e.stack || e) + '\n'; console.error(e); });

@@ -59,20 +59,41 @@ export function buildWeather(scene) {
       precision highp float; uniform vec3 uLight; varying float vA;
       void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard; gl_FragColor = vec4(uLight, vA * (1.0 - r) * 0.85); }`,
   }));
-  for (const o of [rain, snow]) { o.frustumCulled = false; o.renderOrder = 8; o.visible = false; scene.add(o); }
+  // ----- fair weather: what floats in the air of a summer valley (pollen, seeds, small flies). Standing
+  // still it hardly shows; at speed every speck is drawn out into a thread, and one sees how fast it goes -----
+  const NM = 700, mp = new Float32Array(NM * 6), me = new Float32Array(NM * 2);
+  for (let i = 0; i < NM; i++) { const x = rnd(), y = rnd(), z = rnd(); mp.set([x, y, z, x, y, z], i * 6); me[i * 2 + 1] = 1; }
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('aEnd', new THREE.BufferAttribute(me, 1));
+  const moteU = mkUni([70, 34, 70]);
+  const motes = new THREE.LineSegments(mg, new THREE.ShaderMaterial({
+    uniforms: moteU, transparent: true, depthWrite: false,
+    vertexShader: rain.material.vertexShader,
+    fragmentShader: 'precision highp float; uniform vec3 uLight; uniform float uGain; varying float vA; void main() { gl_FragColor = vec4(uLight, vA * uGain); }',
+  }));
+  moteU.uGain = { value: 0 };
+  for (const o of [rain, snow, motes]) { o.frustumCulled = false; o.renderOrder = 8; o.visible = false; scene.add(o); }
 
   const camPrev = new THREE.Vector3(), camVel = new THREE.Vector3(), d = new THREE.Vector3();
   let type = 'clear', first = true;
   return {
-    objects: [rain, snow],
+    objects: [rain, snow, motes],
     set(t) { type = t; rain.visible = t === 'rain'; snow.visible = t === 'snow'; },
+    amount: 1,
     // wind: what the physics feels at the bike (m/s, world). shelter: 0 in the open .. 1 under a roof
     update(dt, camera, wind, shelter, viewH) {
-      if (type === 'clear' || dt <= 0) { first = true; return; }
+      if (dt <= 0) { first = true; return; }
       d.copy(camera.position).sub(camPrev); camPrev.copy(camera.position);
       if (first || d.length() > 250 * dt + 5) d.set(0, 0, 0);                    // the camera was cut to another place
       first = false;
       camVel.lerp(d.divideScalar(dt), Math.min(1, dt * 12));
+      if (type === 'clear') {
+        const w = wind, sp = Math.hypot(camVel.x - w[0], camVel.y - w[1], camVel.z - w[2]), u = moteU, ms = 0.007, L = U.uSunCol.value, A = U.uAmbSky.value;
+        u.uOff.value.x += w[0] * dt; u.uOff.value.y += (w[1] - 0.2) * dt; u.uOff.value.z += w[2] * dt;
+        u.uStreak.value.set((w[0] - camVel.x) * ms, (w[1] - camVel.y) * ms, (w[2] - camVel.z) * ms);
+        u.uAmt.value = (1 - shelter) * this.amount; u.uGain.value = 0.17 * Math.min(1, Math.max(0, (sp - 16) / 60));
+        u.uLight.value.setRGB(L.r * 0.5 + A.r, L.g * 0.5 + A.g, L.b * 0.5 + A.b); motes.visible = u.uGain.value > 0.01; return;
+      }
+      motes.visible = false;
       const isRain = type === 'rain', u = isRain ? rainU : snowU, fall = isRain ? 9.5 : 1.3, carry = isRain ? 0.75 : 1;
       const vx = wind[0] * carry, vy = -fall + wind[1] * (isRain ? 0.3 : 0.8), vz = wind[2] * carry;
       u.uOff.value.x += vx * dt; u.uOff.value.y += vy * dt; u.uOff.value.z += vz * dt;

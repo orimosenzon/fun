@@ -1,7 +1,7 @@
 // The flights this player has flown, kept in the browser (IndexedDB) so any of them can be
 // watched again or saved as a film later. Two stores: a small card per flight for the list,
 // and the recording itself, which is only read when that flight is opened.
-const DB = 'foehn-flights', KEEP = 60;       // a recording is about a megabyte per minute of flight
+const DB = 'foehn-opus-flights', KEEP = 60;       // a recording is about a megabyte per minute of flight
 
 let dbp = null;
 function open() {
