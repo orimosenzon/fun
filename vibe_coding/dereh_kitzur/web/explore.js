@@ -4781,6 +4781,8 @@ const Explore = (() => {
 
     removeLayers();
     if (restore && restore.hidden) showOverlays(restore.hidden);
+    // The satellite's street names wait out a flight (app.js, applyLabels).
+    if (typeof applyLabels === 'function') applyLabels();
 
     map.dragPan.enable();
     map.scrollZoom.enable();

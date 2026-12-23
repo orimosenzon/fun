@@ -118,6 +118,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: rgba(255, 255, 255, .88);
   box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
 }
+/* The labels switch is off (app.js, applyLabels): the dots stay, their names go. */
+body.no-labels .pin b { display: none; }
 
 .me {
   width: 16px;

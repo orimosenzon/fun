@@ -125,6 +125,32 @@ const Layers = (() => {
   ];
   const OWNERSHIP_FOREST = '#1b5e20';
 
+  /* The buildings (Ori, 23/12/2026): what stands, coloured by its estimated
+   * number of floors, and what the plans mean to build. See
+   * build_buildings.py for where each comes from and what it leaves out.
+   * `f` is the floors estimate in buildings.json; `k` the kind in planned.json. */
+  const BUILDINGS_ID = 'buildings';
+  const PLANNED_ID = 'planned';
+  const BUILDINGS_KEY = [
+    { max: 1, name: 'קומה אחת', color: '#ffe0b2' },
+    { max: 2, name: 'שתי קומות', color: '#ffb74d' },
+    { max: 3, name: 'שלוש קומות', color: '#f57c00' },
+    { max: 5, name: 'ארבע עד חמש קומות', color: '#c62828' },
+    { max: 99, name: 'שש קומות ומעלה', color: '#6a1b9a' }
+  ];
+  const PLANNED_KEY = [
+    { key: 'lot', name: 'מגרש לבנייה שעוד לא נבנה', color: '#00897b', area: true },
+    { key: 'line', name: 'קו בניין בתכנית שבתהליך', color: '#e65100', line: true, dash: true },
+    { key: 'new', name: 'מבנה מוצע בתכנית', color: '#1565c0', area: true },
+    { key: 'gone', name: 'מבנה קיים שתכנית קובעת להרוס', color: '#d32f2f', line: true, dash: true }
+  ];
+
+  /* Labels (Ori, 23/12/2026): a switch that takes every name off the map -
+   * the streets', the basemap's and this app's own. app.js owns the switch
+   * and the basemap's labels; this keeps the app's text layers in step with
+   * it, including the ones a layer adds later. */
+  let labelsOn = true;
+
   /* The circular route around the moshava, imported from off-road.io. Unlike
    * the rest of that file it is not a plan on paper but a marked route people
    * walk, so it belongs in the opening view rather than behind a toggle. */
@@ -1125,6 +1151,81 @@ const Layers = (() => {
       on: isOn(OWNERSHIP_ID, false)
     });
 
+    // The buildings that stand (Ori, 23/12/2026): every footprint in the
+    // moshava, coloured by an estimated number of floors. A grid like the
+    // parcels; a tap makes the house under the finger an item (Buildings in
+    // buildings.js). The same file draws the plain footprints of the street
+    // map, which are on whatever this layer is set to (app.js).
+    add({
+      id: BUILDINGS_ID,
+      kind: 'places',
+      category: 'other',
+      name: 'מבנים קיימים',
+      short: 'מבנים',
+      unit: 'מבנים',
+      color: '#263238',
+      dots: false,
+      labels: false,
+      groups: [],
+      buildingsKey: BUILDINGS_KEY,
+      waypoints: [],
+      grid: 'data/buildings.json',
+      gridStyle: 'buildings',
+      note: 'כל הבניינים שעומדים במושבה, כעשרת אלפים, צבועים לפי מספר הקומות '
+        + 'המשוער: מבית חד-קומתי בצבע בהיר ועד בניין של שש קומות ומעלה בסגול. '
+        + 'הוועדה המקומית לא מפרסמת כרגע את שכבת המבנים שלה: ב-GIS שלה כתוב '
+        + 'ש"חלק מהשכבות לא זמינות בשל המצב הבטחוני". לכן קווי המתאר באים '
+        + 'מ-OpenStreetMap ומ-Microsoft, והגובה הוא הערכה מצילומי לוויין '
+        + '(GHSL ו-GlobalBuildingAtlas), אותם נתונים שבונים את המושבה בתלת-ממד. '
+        + 'מספר הקומות הוא הגובה חלקי 3.2 מטר, ולכן הוא הערכה ולא נתון רשמי. '
+        + 'בניינים שנבנו בשנתיים האחרונות עלולים לחסור. לחיצה על בניין אומרת '
+        + 'את הגובה, את שטח הקרקע שלו ועל איזה ייעוד הוא עומד.',
+      credit: 'OpenStreetMap · Microsoft Building Footprints · GHSL · GlobalBuildingAtlas',
+      sourceName: 'פרדס חנה תלת-ממד',
+      sourceLine: 'קווי המתאר מ-OpenStreetMap ומ-Microsoft, הגבהים מכוילים מ-GHSL ומ-GlobalBuildingAtlas',
+      linkTitle: 'הבניין ב-OpenStreetMap',
+      pinnable: false,
+      on: isOn(BUILDINGS_ID, false)
+    });
+
+    // What the plans mean to build (Ori, 23/12/2026). There is no public list
+    // of buildings to come, so it is put together (build_buildings.py): lots
+    // designated for building with nothing on them, the building lines of
+    // plans still in process, the few buildings a plan draws, and the houses
+    // that stand where an approved plan says they go.
+    add({
+      id: PLANNED_ID,
+      kind: 'places',
+      category: 'other',
+      name: 'מבנים מתוכננים',
+      short: 'מתוכנן',
+      unit: 'פריטים',
+      color: '#004d40',
+      dots: false,
+      labels: false,
+      groups: [],
+      plannedKey: PLANNED_KEY,
+      waypoints: [],
+      grid: 'data/planned.json',
+      gridStyle: 'planned',
+      note: 'איפה עומדים לקום בניינים חדשים. אין מקור ציבורי שמפרט "בניינים '
+        + 'מתוכננים": מאגר בקשות ההיתר של הוועדה המקומית סגור לשליפה, ושכבות '
+        + 'המבנים שלה מושבתות. לכן השכבה מורכבת מארבעה דברים שכן מתפרסמים. '
+        + 'בירוק: מגרש שהתכנית התקפה מייעדת לבנייה (מגורים, מבני ציבור, מסחר, '
+        + 'תעסוקה) ואין עליו היום בניין, לפי הקומפילציה של הוועדה מול קווי המתאר '
+        + 'של הבניינים. שם ייבנו הבתים הבאים, אבל בניין שהושלם לאחרונה יכול להשאיר '
+        + 'מגרש "ריק". בכתום מקווקו: קווי הבניין של תכניות שעוד בתהליך, מהמאגר '
+        + 'של מנהל התכנון. זה התחום שבו מותר יהיה לבנות. בכחול: מבנה שתכנית '
+        + 'משרטטת במפורש. באדום מקווקו: בניין שעומד היום ותכנית מאושרת או בתהליך '
+        + 'קובעת להרוס. לחיצה אומרת מה הייעוד, לפי איזו תכנית, ומקשרת אליה.',
+      credit: 'מינהל התכנון (Xplan) · הוועדה המקומית פרדס חנה-כרכור',
+      sourceName: 'מינהל התכנון',
+      sourceLine: 'קווי בניין ומבנים מהמאגר המקוון של מנהל התכנון; מגרשים מהקומפילציה של הוועדה המקומית',
+      linkTitle: 'התכנית',
+      pinnable: false,
+      on: isOn(PLANNED_ID, false)
+    });
+
     // Which ground is public, which is the question every shortcut eventually
     // runs into: a path across a שצ"פ is a path across land set aside for it,
     // and the same line across somebody's plot lasts as long as they put up
@@ -1295,6 +1396,10 @@ const Layers = (() => {
     // Parcels sit just inside their blocks: the block outline has to stay
     // readable over the finer grid, not under it.
     : l.id === PARCELS_ID ? 0.3
+    // Houses stand on the parcels; what is planned is drawn over what stands,
+    // since a building to be demolished is an outline around one.
+    : l.id === BUILDINGS_ID ? 0.32
+    : l.id === PLANNED_ID ? 0.34
     : l.id === PLANS_ID ? 0.5 : RANK[l.kind]);
 
   /** Rebuild the trail layers after a write, without disturbing the drafts
@@ -2088,6 +2193,8 @@ const Layers = (() => {
     if (layer.gridStyle === 'landuse') { addLandUseGrid(layer, src, above); return; }
     if (layer.gridStyle === 'marked') { addMarkedGrid(layer, src, above); return; }
     if (layer.gridStyle === 'ownership') { addOwnershipGrid(layer, src, above); return; }
+    if (layer.gridStyle === 'buildings') { addBuildingsGrid(layer, src, above); return; }
+    if (layer.gridStyle === 'planned') { addPlannedGrid(layer, src, above); return; }
 
     map.addLayer({
       id: gridFillId(layer.id),
@@ -2355,6 +2462,102 @@ const Layers = (() => {
         'text-color': dark ? '#c8e6c9' : OWNERSHIP_FOREST,
         'text-halo-color': dark ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.9)',
         'text-halo-width': 1.4
+      }
+    }, above);
+  }
+
+  /** Where a layer about houses goes so that the street map's own houses do
+   *  not cover it: the app's layers go under the style's first symbol, which
+   *  on liberty is a one-way arrow below its buildings. Above those, then. */
+  function overHouses(above) {
+    const layers = map.getStyle().layers;
+    const at = (id) => layers.findIndex((gl) => gl.id === id);
+    const houses = at('building');
+    if (houses < 0 || (above !== undefined && at(above) > houses)) return above;
+    return layers[houses + 1] ? layers[houses + 1].id : undefined;
+  }
+
+  /** The buildings that stand: each footprint in the colour of its floors,
+   *  firm enough to read from the whole moshava and outlined once there is
+   *  room. The same strength on both grounds - over the satellite a house
+   *  is a roof, and the colour on it is the only thing this layer adds. */
+  function addBuildingsGrid(layer, src, above) {
+    above = overHouses(above);
+    const colour = ['step', ['get', 'f'],
+      BUILDINGS_KEY[0].color,
+      ...BUILDINGS_KEY.slice(1).flatMap((k, i) => [BUILDINGS_KEY[i].max + 1, k.color])];
+    map.addLayer({
+      id: gridFillId(layer.id),
+      type: 'fill',
+      source: src,
+      paint: {
+        'fill-color': colour,
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0.9, 18, 0.75]
+      }
+    }, above);
+    map.addLayer({
+      id: gridLineId(layer.id),
+      type: 'line',
+      source: src,
+      minzoom: 15,
+      paint: {
+        'line-color': 'rgba(60,40,20,0.55)',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.3, 18, 1]
+      }
+    }, above);
+  }
+
+  /** What is planned: empty building lots washed in green with a firm edge,
+   *  a proposed building in blue, building lines of plans in process as an
+   *  orange dash, and a standing house a plan says goes outlined in red. The
+   *  fill answers taps for the areas; the lines answer through their own
+   *  layer (see the click handler). */
+  function addPlannedGrid(layer, src, above) {
+    above = overHouses(above);
+    const dark = theme === 'dark';
+    const kind = (k) => ['==', ['get', 'k'], k];
+    const col = (k) => PLANNED_KEY.find((x) => x.key === k).color;
+    map.addLayer({
+      id: gridFillId(layer.id),
+      type: 'fill',
+      source: src,
+      filter: ['in', ['get', 'k'], ['literal', ['lot', 'new', 'gone']]],
+      paint: {
+        'fill-color': ['match', ['get', 'k'], 'lot', col('lot'), 'new', col('new'), col('gone')],
+        'fill-opacity': ['match', ['get', 'k'], 'lot', dark ? 0.45 : 0.35, 'new', 0.6, 0.12]
+      }
+    }, above);
+    map.addLayer({
+      id: gridPatId(layer.id),
+      type: 'line',
+      source: src,
+      filter: ['in', ['get', 'k'], ['literal', ['lot', 'new']]],
+      paint: {
+        'line-color': ['match', ['get', 'k'], 'lot', dark ? '#80cbc4' : col('lot'), col('new')],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 17, 1.8]
+      }
+    }, above);
+    map.addLayer({
+      id: gridLineId(layer.id),
+      type: 'line',
+      source: src,
+      filter: kind('line'),
+      layout: { 'line-cap': 'round' },
+      paint: {
+        'line-color': dark ? '#ffb74d' : col('line'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1, 17, 2.4],
+        'line-dasharray': [2, 1.5]
+      }
+    }, above);
+    map.addLayer({
+      id: gridDashId(layer.id),
+      type: 'line',
+      source: src,
+      filter: kind('gone'),
+      paint: {
+        'line-color': dark ? '#ff8a80' : col('gone'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1, 17, 2.2],
+        'line-dasharray': [1.5, 1]
       }
     }, above);
   }
@@ -2881,8 +3084,21 @@ const Layers = (() => {
         Marked.pick(trails.slice().sort((a, b) => d(a) - d(b)).map((f) => f.properties));
         return;
       }
-      const parcel = under.find((f) => f.layer.id === gridFillId(PARCELS_ID));
       const use = under.find((f) => f.layer.id === gridFillId(LANDUSE_ID));
+      // What is planned, then the house: both are more particular than the
+      // ground they stand on. A building line is thin, so it is looked for in
+      // a small box around the finger rather than under it.
+      if (typeof Buildings !== 'undefined') {
+        const planLine = gridLineId(PLANNED_ID);
+        const near = map.getLayer(planLine) && map.getLayoutProperty(planLine, 'visibility') !== 'none'
+          ? map.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]],
+            { layers: [planLine] }) : [];
+        const plan = near[0] || under.find((f) => f.layer.id === gridFillId(PLANNED_ID));
+        if (plan) { Buildings.pick(PLANNED_ID, plan.id, plan.properties, e.lngLat, use ? use.properties : null); return; }
+        const house = under.find((f) => f.layer.id === gridFillId(BUILDINGS_ID));
+        if (house) { Buildings.pick(BUILDINGS_ID, house.id, house.properties, e.lngLat, null); return; }
+      }
+      const parcel = under.find((f) => f.layer.id === gridFillId(PARCELS_ID));
       // Ownership is per parcel, so with the parcels on it is one more line
       // in the parcel's card; on its own it is the parcel, by owner.
       const own = under.find((f) => f.layer.id === gridFillId(OWNERSHIP_ID));
@@ -2958,9 +3174,27 @@ const Layers = (() => {
       const hide = (arranging && layer.pinnable) || hidden(layer);
       const v = layer.on && !hide ? 'visible' : 'none';
       drawnIds(layer).forEach((id) => {
-        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
+        if (!map.getLayer(id)) return;
+        map.setLayoutProperty(id, 'visibility', !labelsOn && isText(id) ? 'none' : v);
       });
     });
+  }
+
+  /** A layer that writes names on the map, as opposed to dots or icons. The
+   *  parcel numbers are not names but the layer itself, turned on to be read,
+   *  and the flight draws them standing up: the switch leaves them be. */
+  function isText(id) {
+    if (id.startsWith('pgn-')) return false;
+    const gl = map.getLayer(id);
+    return !!gl && gl.type === 'symbol' && !!map.getLayoutProperty(id, 'text-field')
+      && !map.getLayoutProperty(id, 'icon-image');
+  }
+
+  /** The labels switch, from app.js: the app's own words go with the
+   *  basemap's. Turning them back on is the ordinary visibility pass. */
+  function setLabels(on) {
+    labelsOn = !!on;
+    if (typeof map !== 'undefined' && map && map.getStyle()) applyVisibility();
   }
 
   /** Take one trail off the map while the shape editor holds it, or put it
@@ -3138,6 +3372,13 @@ const Layers = (() => {
     if (layer.markedKey) {
       return layer.markedKey.map((g) => ({ name: g.name, color: g.color, line: true, dash: g.dash }));
     }
+    if (layer.buildingsKey) {
+      return layer.buildingsKey.map((k) => ({ name: k.name, color: k.color, area: true }));
+    }
+    if (layer.plannedKey) {
+      return layer.plannedKey.map((k) => ({ name: k.name, color: k.color,
+        area: !!k.area, line: !!k.line, dash: !!k.dash }));
+    }
     if (layer.ownershipKey) {
       return layer.ownershipKey.map((k) => ({ name: k.name, color: k.color, area: true, alpha: k.alpha }))
         .concat([{ name: 'יער בניהול קק"ל', color: OWNERSHIP_FOREST, line: true, dash: true }]);
@@ -3255,6 +3496,8 @@ const Layers = (() => {
     if (layer.gridStyle === 'landuse') return 'כל המושבה, לפי התכניות התקפות';
     if (layer.gridStyle === 'marked') return 'כל הארץ, מתעדכן כל לילה';
     if (layer.gridStyle === 'ownership') return 'כל החלקות הרשומות, לפי הטאבו';
+    if (layer.gridStyle === 'buildings') return 'כל הבניינים במושבה, לפי מספר קומות משוער';
+    if (layer.gridStyle === 'planned') return 'מגרשים ריקים, קווי בניין ומבנים מהתכניות';
     if (layer.grid) return `כל ה${layer.unit} במושבה`;
     if (layer.kind === 'places') {
       const n = layer.waypoints.length;
@@ -3544,12 +3787,12 @@ const Layers = (() => {
     list, init, add, byId, item, layerOf, reindex, resetTrails, resetPlaces,
     resetMedia,
     shown, visible, visibleSegments, visibleWaypoints, markerWaypoints, trailLayers, stats,
-    addToMap, applyVisibility, refresh, restyle, highlight, treeCanvas, TREE_FORMS, setArranging, setShaping, setPending, setTheme,
+    addToMap, applyVisibility, refresh, restyle, highlight, treeCanvas, TREE_FORMS, setArranging, setShaping, setPending, setTheme, setLabels, isText,
     legendIsOpen, setLegendOpen,
     openSheet, closeSheet, render, clearAll, setOnly, onIds,
     TRAILS_ID, SPOTS_ID, HAZARDS_ID, HAZARD_RED, PLACES_ID, PENDING_ID, ART_ID, SHIMUR_ID, MAKOM_ID, PLANS_ID,
     BLOCKS_ID, HOODS_ID, PARCELS_ID, PUBLIC_ID, LANDUSE_ID, OWNERSHIP_ID, CANOPY_ID, HANADIV_ID, TREES_ID, MARKED_ID, DOGS_ID, TRIPS_ID, TRIP_GAP_M, DIFFICULTY,
-    SOVEV_ID,
+    SOVEV_ID, BUILDINGS_ID, PLANNED_ID, BUILDINGS_KEY, PLANNED_KEY,
     resolveTrip, toTrip, pathLength, metres, isLoop,
     trailHitLayers, turnOn, tripsUsing, setObjections, objectionsNow,
     set onChange(fn) { onChange = fn; }

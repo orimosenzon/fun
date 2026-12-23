@@ -1894,3 +1894,22 @@ vibe_coding/ כולו), דף כיוונון `tests/car_rig.html`. `rig.alphaAt(x
   עוד לא נבדק כלום**: מסך נעול, הקלטה מלאה עד שמירה, מדריך קולי ברקע, תזכורת על הקלטה שנשכחה, העלאת תמונה.
 - הפצה דורשת חשבון מפתח של אפל (99$ לשנה) וארבעה סודות בריפו. עד אז אין קישור להורדה,
   ו-`setup.html?os=ios` (הוספה למסך הבית) נשאר הדרך היחידה.
+
+## מבנים קיימים ומתוכננים, ותוויות (23/12/2026)
+
+בקשת אורי. פרטים מלאים ב-README, "מבנים קיימים ומתוכננים, ותוויות". `build_buildings.py` → `web/data/buildings.json`
+ו-`web/data/planned.json`; באפליקציה `BUILDINGS_ID`/`PLANNED_ID` ב-layers.js, `web/buildings.js` לכרטיס.
+
+- **שכבת המבנים של הוועדה מושבתת "בשל המצב הבטחוני"** (נבדק בכרום אמיתי, 23/12). איך מדליקים שכבה בסשן
+  של MapExpert: בקשת `GETDYNAMICMAPOVERLAYIMAGE` ל-`mapguide550/mapagent/mapagent.fcgi?USERNAME=Anonymous` עם
+  `showLayers=<uniqueId>` (המזהים משתנים בכל סשן, מ-`FirstLoadingMap`). שכבה מושבתת פשוט לא חוזרת ב-`GetObjectsByGeometry`.
+  כדאי לבדוק שוב מדי פעם: אם תחזור, היא מקור טוב יותר לקווי המתאר.
+- **ב-Xplan יש שכבות ישויות** (0 נקודות, 2 קווים, 3 פוליגונים) עם `mavat_name`: קו בניין, מבנה מוצע, מבנה להריסה,
+  מבנה לשימור, עצים לשימור/לעקירה, זיקות הנאה. לא נוצלו עד היום, ויש בהן עוד חומר לשכבות.
+- **מלכודת: ה-WFS של govmap (`open.govmap.gov.il/geoserver/opendata/ows`, `muni_il`) מחזיר 404** מאז לפחות 23/12.
+  `build_public.py` ו-`build_landuse.py` תלויים בו. build_buildings.py משתמש באיחוד landuse.json כגבול.
+- **מלכודת: liberty מצייר בניינים שטוחים רק עד זום 14**, ושכבות האפליקציה נכנסות מתחת לבניינים שלו
+  (הסמל הראשון שלו נמוך). ראה `streetHouses` ו-`overHouses`.
+- **מלכודת בבדיקות:** הלחיצה הראשונה על המפה בדף חדש נבלעת בסגירת חלונית ההזמנה. בבדיקה ללחוץ פעם אחת בצד קודם.
+- הבדיקות test_modes/test_parcels/test_ownership/test_balloon נכשלות ב-"no page errors" בגלל CORS של Xplan,
+  גם בגרסה שלפני השינוי. לא קשור.

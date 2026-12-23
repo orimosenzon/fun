@@ -172,6 +172,133 @@ function buildViewPop() {
 const isDark = (i) => BASEMAPS[i].id !== 'streets';
 const is3D = (i) => BASEMAPS[i].id === '3d';
 
+/* ---------- labels, and the houses of the street map ----------
+ *
+ * Ori, 23/12/2026: on the street map and on the satellite, a switch for
+ * whether names are written on the map at all - the streets', the places',
+ * the app's own (not the parcel numbers, which are a layer's content). On by
+ * default on both, remembered for each apart. The satellite had only the
+ * app's own names until now; with the switch on it also gets the street
+ * map's, written over the photograph in white.
+ *
+ * Same day: the houses on the street map. liberty draws buildings flat only
+ * up to zoom 14 and as boxes beyond it, and the boxes are off (applyOverlays),
+ * so from walking zoom the street map had no houses on it at all. Its flat
+ * layer now runs to the top, and under it go the moshava's own footprints
+ * (data/buildings.json, the same file as the "מבנים קיימים" layer): OSM has
+ * only part of the town, the footprints have all of it. Loaded the first time
+ * the street map is close enough to show them. */
+const LABELS_PREF = 'dk.labels';
+const LABEL_DEFAULT = { streets: true, sat: true };
+const SAT_LBL = 'lbl-';                     // prefix of the satellite's label layers
+const HOUSES = 'base-houses';
+let libertyLabels = null;                   // promise of liberty's text layers
+
+function labelsWanted(i = baseIndex) {
+  const id = BASEMAPS[i].id;
+  if (id === '3d') return true;
+  try {
+    const all = JSON.parse(localStorage.getItem(LABELS_PREF) || '{}');
+    if (typeof all[id] === 'boolean') return all[id];
+  } catch (_) { /* private mode */ }
+  return LABEL_DEFAULT[id] !== false;
+}
+
+function setLabelsWanted(on) {
+  const id = BASEMAPS[baseIndex].id;
+  try {
+    const all = JSON.parse(localStorage.getItem(LABELS_PREF) || '{}');
+    all[id] = on;
+    localStorage.setItem(LABELS_PREF, JSON.stringify(all));
+  } catch (_) { /* private mode: for this visit only */ }
+  applyLabels();
+}
+
+/** liberty's text layers, for writing its names over the satellite: the same
+ *  layers, white with a dark halo, and without the icons, whose sprite the
+ *  hand-built satellite style does not have. */
+function loadLibertyLabels() {
+  if (!libertyLabels) {
+    libertyLabels = fetch(BASEMAPS[0].style)
+      .then((r) => { if (!r.ok) throw new Error('liberty ' + r.status); return r.json(); })
+      .then((style) => ({
+        source: style.sources.openmaptiles,
+        layers: style.layers
+          .filter((l) => l.type === 'symbol' && l.layout && l.layout['text-field'])
+          .filter((l) => !/shield/.test(l.id))
+          .map((l) => {
+            const layout = { ...l.layout };
+            Object.keys(layout).filter((k) => k.startsWith('icon-')).forEach((k) => delete layout[k]);
+            return { ...l, id: SAT_LBL + l.id, layout,
+              paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.85)',
+                'text-halo-width': 1.4 } };
+          })
+      }))
+      .catch((err) => { libertyLabels = null; throw err; });
+  }
+  return libertyLabels;
+}
+
+async function applyLabels() {
+  if (!map || !map.getStyle()) return;
+  const on = labelsWanted();
+  const id = BASEMAPS[baseIndex].id;
+  const sw = el('labels-sw');
+  if (sw) {
+    sw.hidden = id === '3d';
+    sw.classList.toggle('on', on);
+    sw.setAttribute('aria-checked', on);
+  }
+  document.body.classList.toggle('no-labels', !on);
+  if (typeof Layers !== 'undefined') Layers.setLabels(on);
+  if (id === 'streets') {
+    // The style's own words: everything written off its tiles.
+    for (const gl of map.getStyle().layers) {
+      if (gl.type === 'symbol' && gl.source === 'openmaptiles') {
+        map.setLayoutProperty(gl.id, 'visibility', on ? 'visible' : 'none');
+      }
+    }
+  } else if (id === 'sat') {
+    const have = map.getStyle().layers.filter((gl) => gl.id.startsWith(SAT_LBL));
+    if (!on) { have.forEach((gl) => map.removeLayer(gl.id)); return; }
+    if (have.length) return;
+    let lib;
+    try { lib = await loadLibertyLabels(); } catch (err) {
+      console.info('דרך קיצור: לא הצלחתי לטעון את התוויות', err);
+      return;
+    }
+    // The background may have changed, or the switch, while that loaded; and
+    // the flight keeps the ground bare (explore.js, hideOverlays), so it gets
+    // them on the next style load after it lands.
+    if (BASEMAPS[baseIndex].id !== 'sat' || !labelsWanted() || !map.getStyle()) return;
+    if (typeof Explore !== 'undefined' && Explore.isOn()) return;
+    if (!map.getSource('openmaptiles')) map.addSource('openmaptiles', lib.source);
+    lib.layers.forEach((l) => { if (!map.getLayer(l.id)) map.addLayer(l); });
+  }
+}
+
+function streetHouses() {
+  if (!map || BASEMAPS[baseIndex].id !== 'streets') return;
+  if (map.getLayer('building')) map.setLayerZoomRange('building', 13, 24);
+  if (map.getLayer(HOUSES)) return;
+  if (map.getZoom() < 13.5) { map.once('zoomend', streetHouses); return; }
+  if (!map.getSource(HOUSES)) map.addSource(HOUSES, { type: 'geojson', data: 'data/buildings.json' });
+  // Right under liberty's own buildings, in liberty's colours, so a house in
+  // both is one house, and under everything the app adds - the "מבנים
+  // קיימים" layer goes over liberty's buildings (layers.js, overHouses).
+  const before = map.getLayer('building') ? 'building' : undefined;
+  map.addLayer({
+    id: HOUSES,
+    type: 'fill',
+    source: HOUSES,
+    minzoom: 13,
+    paint: {
+      'fill-color': 'hsl(35,8%,85%)',
+      'fill-outline-color': ['interpolate', ['linear'], ['zoom'], 13, 'hsla(35,6%,72%,0.4)', 15, 'hsl(35,6%,70%)']
+    }
+  }, before);
+}
+
 const el = (id) => document.getElementById(id);
 
 /* ---------- the view, in the address bar ----------
@@ -575,6 +702,8 @@ function applyOverlays() {
     if (nav && here) paintNav();
     Route.repaint();
   }
+  streetHouses();
+  applyLabels();
 }
 
 function drawWaypoints() {
@@ -4788,8 +4917,10 @@ function wireControls() {
       scheduleSync();
     });
     map.on('pitchend', () => el('tilt').classList.toggle('on', map.getPitch() >= 10));
+    el('labels-sw').addEventListener('click', () => setLabelsWanted(!labelsWanted()));
+    applyLabels();
   } else {
-    el('tilt').hidden = el('basemap').hidden = true;
+    el('tilt').hidden = el('basemap').hidden = el('labels-sw').hidden = true;
   }
 
   el('detail-share').addEventListener('click', () => Share.open());
