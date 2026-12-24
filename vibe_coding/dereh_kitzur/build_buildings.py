@@ -76,6 +76,11 @@ OUT_EXISTING = os.path.join(HERE, "web", "data", "buildings.json")
 OUT_PLANNED = os.path.join(HERE, "web", "data", "planned.json")
 OUT_DEMOLISH = os.path.join(HERE, "web", "data", "demolish.json")
 CACHE = os.path.join(HERE, ".cache", "buildings")
+TOWER_FLOORS = 6          # and up: a newer building on the site, see "gone" below
+# Plans whose demolitions all happened, by local knowledge (24/12/2026).
+# Tabori (ש/1327/א): only the factory's office building is left, now a cafe;
+# the plan's small outlines sit on the new complex.
+ALREADY_RAZED = {"353-0078717"}
 
 ENVELOPE = "34.93,32.44,35.02,32.51"        # wider than the town; cut to it below
 TO_ITM = Transformer.from_crs(4326, 2039, always_xy=True).transform
@@ -288,10 +293,21 @@ def build():
         # A building the plan says goes is news only while it stands. Most of
         # the approved ones are long gone, and their outlines over an empty lot
         # would read as houses that are there.
+        #
+        # A tower does not count as the house standing. On 24/12/2026 a new
+        # apartment block showed as marked: the outline was the old Tabori factory
+        # (ש/1327/א), razed long ago, and the 12- and 13-floor blocks built on
+        # its ground covered enough of it to pass. A building a plan marks for
+        # demolition is an old shed, house or hangar, not a new tower, so a
+        # footprint of TOWER_FLOORS or more is somebody's newer building on the
+        # site. Over the moshava this drops that outline and one 1 m² sliver.
+        if kind == "gone" and at.get("pl_number") in ALREADY_RAZED:
+            return
         if kind == "gone":
             standing = sum(transform(TO_ITM, houses[j][0].intersection(geom)).area
                            for j in house_tree.query(geom)
-                           if houses[j][0].intersects(geom))
+                           if houses[j][0].intersects(geom)
+                           and floors(houses[j][1]) < TOWER_FLOORS)
             if standing < 0.3 * transform(TO_ITM, geom).area:
                 return
         number = at.get("pl_number") or ""

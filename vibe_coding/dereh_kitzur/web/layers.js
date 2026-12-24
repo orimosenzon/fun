@@ -132,7 +132,7 @@ const Layers = (() => {
   const BUILDINGS_ID = 'buildings';
   const PLANNED_ID = 'planned';
   /* What the plans say goes (Ori, 24/12/2026): until then one of the four
-   * kinds in "planned", where 289 red outlines were lost among 700 green
+   * kinds in "planned", where some 290 red outlines were lost among 700 green
    * lots, and "what will disappear" is its own question. data/demolish.json,
    * also from build_buildings.py; `ok` is whether the plan is approved. */
   const DEMOLISH_ID = 'demolish';
