@@ -745,6 +745,28 @@ const Store = (() => {
 
   /* ---------- photos ---------- */
 
+  /** A canvas as a small photo file: webp where the browser can write it,
+   *  JPEG where it cannot.
+   *
+   *  Safari, on the iPhone and on the Mac, decodes webp but cannot encode it.
+   *  Asked for one, toBlob does not fail: it quietly hands back a PNG. A PNG of
+   *  a 1600-pixel photo of trees is 4-5 MB, base64 makes it a third bigger,
+   *  and the worker refused the upload as "הבקשה גדולה מדי" - so until
+   *  24/12/2026 no photo from an iPhone ever reached the map. The type of what
+   *  came back is the only honest test; the user agent says nothing useful. */
+  function squeeze(canvas, quality) {
+    return new Promise((done, fail) => {
+      canvas.toBlob((out) => {
+        if (out && out.type === 'image/webp') return done(out);
+        canvas.toBlob((jpg) => (jpg ? done(jpg) : fail(new Error('encode failed'))),
+                      'image/jpeg', quality);
+      }, 'image/webp', quality);
+    });
+  }
+
+  /** The file extension for what squeeze produced. */
+  const extOf = (blob) => (blob.type === 'image/webp' ? 'webp' : 'jpg');
+
   /** Re-encode to the same two renditions build_data.py writes, and name the
    *  file after a hash of its bytes exactly as that script does. Content
    *  addressing means republishing the same photo cannot duplicate it. */
@@ -758,8 +780,7 @@ const Store = (() => {
         canvas.height = Math.round(img.height * scale);
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(img.src);
-        canvas.toBlob((out) => (out ? done(out) : fail(new Error('encode failed'))),
-                      'image/webp', quality);
+        squeeze(canvas, quality).then(done, fail);
       };
       img.onerror = () => fail(new Error('לא הצלחתי לקרוא את התמונה'));
       img.src = URL.createObjectURL(blob);
@@ -774,7 +795,7 @@ const Store = (() => {
     const thumb = await encodeImage(blob, 500, 0.78);
     const thumbBytes = new Uint8Array(await thumb.arrayBuffer());
 
-    const rel = { thumb: `img/${key}_t.webp`, full: `img/${key}.webp` };
+    const rel = { thumb: `img/${key}_t.${extOf(thumb)}`, full: `img/${key}.${extOf(full)}` };
 
     // An identical photo published before already sits there under these names,
     // and its bytes are these bytes - the name is their hash - so there is
@@ -815,7 +836,7 @@ const Store = (() => {
   }
 
   /** The content hash a photo is stored under, from either of its paths. */
-  const photoKey = (p) => ((p && (p.full || p.thumb)) || '').match(/([0-9a-f]{14})(?:_t)?\.webp/)?.[1] || null;
+  const photoKey = (p) => ((p && (p.full || p.thumb)) || '').match(/([0-9a-f]{14})(?:_t)?\.(?:webp|jpg)/)?.[1] || null;
 
   /** Locations for photos already on an item, keyed by photoKey: what
    *  `placeFromOriginals` in app.js found by matching the original files
@@ -1614,7 +1635,7 @@ const Store = (() => {
 
   return {
     RAW, OWNER, REPO, WORKER,
-    load, asset, cleanLinks, stat, statVisit,
+    squeeze, load, asset, cleanLinks, stat, statVisit,
     isEditor, editor, editing, named, setName, enable, disable, resume, writable,
     publish, publishTrip, publishSpot, moveSpot, remove, reshape, splitOut, rename, setLinks, setNote, setColor,
     addPhotos, removePhoto, addVideo, youtubeId, youtubeThumb, photoKey, setPhotoPlaces,

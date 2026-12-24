@@ -33,8 +33,9 @@ const REPO_API = 'https://api.github.com/repos';
 
 /* Exactly what may be written, and nothing else. Image names are the first
  * fourteen hex characters of the SHA-1 of the file's own bytes, which is how
- * the app and build_data.py both name them. */
-const IMAGE = /^img\/[0-9a-f]{14}(_t)?\.webp$/;
+ * the app and build_data.py both name them. JPEG is there for Safari, which
+ * cannot encode webp (see `squeeze` in web/store.js). */
+const IMAGE = /^img\/[0-9a-f]{14}(_t)?\.(webp|jpg)$/;
 
 const ALLOWED = [
   /^data\/trails\.json$/,

@@ -1133,7 +1133,9 @@ const Drafts = (() => {
         canvas.height = Math.round(img.height * scale);
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(img.src);
-        canvas.toBlob((blob) => done(blob || file), 'image/webp', 0.82);
+        // Store.squeeze, not toBlob('image/webp'): Safari answers that with a
+        // PNG several megabytes big. See the note there.
+        Store.squeeze(canvas, 0.82).then(done, () => done(file));
       };
       img.onerror = () => done(file);
       img.src = URL.createObjectURL(file);
