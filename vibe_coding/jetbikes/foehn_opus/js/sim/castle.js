@@ -4,6 +4,7 @@
 // (towards the valley), y up from the courtyard floor.
 import { SITE } from './castleSite.js';
 import { groundAt } from './terrain.js';
+import { fantasy, BEACONS } from './fantasy.js';
 
 export const C = { solids: [], deco: [], rooms: [], y0: 0, ready: false };
 // the roofed spaces, as boxes [x0, x1, y0, y1, z0, z1]: daylight fades inside them and the torches take over
@@ -65,8 +66,7 @@ function plan() {
     cyl(x, z, r, -30, h - 5);
     S.push({ t: 'cyl', x, z, r, r1: r + 1.6, y0: h - 8, y1: h - 5, m: 'stone' });      // corbels
     cyl(x, z, r + 1.6, h - 5, h + 1, { tone: 1.04 });
-    cone(x, z, r + 2.6, h + 1, h + 1 + roof);
-    flag(x, h + 1 + roof - 0.5, z, 0.32 * roof + 4, 0.2 * roof + 3);
+    if (o.open) { for (let k = 0; k < 14; k++) { const a = k / 14 * 6.2832, c = Math.cos(a) * (r + 0.9), s = Math.sin(a) * (r + 0.9); dbox(x + c - 0.9, x + c + 0.9, h + 1, h + 2.6, z + s - 0.9, z + s + 0.9); } } else { cone(x, z, r + 2.6, h + 1, h + 1 + roof); flag(x, h + 1 + roof - 0.5, z, 0.32 * roof + 4, 0.2 * roof + 3); }
     const rows = o.rows || [h - 2, h * 0.55];
     for (const y of rows) for (let k = 0; k < 6; k++) { const a = (k + 0.5) / 6 * 6.2832, rr = (y > h - 5 ? r + 1.6 : r) + 0.06; glow(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr, Math.cos(a), Math.sin(a), 1.2, 2.6); }
   };
@@ -242,7 +242,7 @@ function plan() {
   barrel(54.6, 17.0); barrel(55.9, 17.1); barrel(55.2, 18.1, 0.8); crate(66.6, 17.2, 1.5); crate(68.4, 17.0, 1.0); barrel(54.5, 39.0); crate(66.8, 38.9, 1.3); crate(43.5, 39.0, 1.6); barrel(45.2, 39.1);
 
   // ----- the watch tower -----
-  tower(126, 86, 9, 98, 36, { rows: [96, 70, 44] });
+  tower(126, 86, 9, 98, 36, { rows: [96, 70, 44], open: true });
 
   // ----- outer ward -----
   // the chapel: one can fly in through the south door. Coloured glass, an altar, pews
@@ -293,11 +293,15 @@ function plan() {
   statue(36, -46, -Math.PI / 2, 3.4, 'knight', { y: 6, ped: 0.5 });
   brazier(-12, 88); brazier(2, 88);
 
+  // ----- and what the old tales left here -----
+  fantasy({ S, D, box, cyl, arch, gable, dbox, hide, hbox, torch });
+
   // ----- paving (render only; the ground itself is the baked plateau) -----
   D.push({ t: 'pave', x0: -138, x1: 140, z0: -95, z1: 95 }, { t: 'pave', x0: -162, x1: -138, z0: -7, z1: 7 }, { t: 'pave', x0: -14, x1: 4, z0: 95, z1: 105 });
   return [S, D];
 }
 
+const PEAKS = [[-2820, -900], [-2880, -1680], [540, 60], [-2460, -2400], [360, -1560], [-1440, -3060], [1440, -1680], [1140, -2700], [-4500, -2640]];       // the summits that carry the signal fires
 export function buildCastle() {
   const [S, D] = plan();
   for (const s of S) {
@@ -313,6 +317,7 @@ export function buildCastle() {
     for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (wallAt(d.x + ax * 0.7, d.y, d.z + az * 0.7)) { d.nx = -ax; d.nz = -az; break; }
   }
   C.solids = S; C.deco = D; C.rooms = ROOMS; C.y0 = castleY(); C.ready = true;
+  BEACONS.length = 0; for (const [x, z] of PEAKS) BEACONS.push([x, groundAt(x, z), z]);
 }
 
 // is the point (castle coordinates) inside solid s, grown by pad?
@@ -337,7 +342,7 @@ function inside(s, x, y, z, pad) {
 export function hitCastle(p, pad = 0.35) {
   if (!C.ready) return false;
   const x = p[0] - SITE.x, z = p[2] - SITE.z, y = p[1] - C.y0;
-  if (x < -224 || x > 176 || z < -132 || z > 132 || y > 134 || y < -36) return false;
+  if (x < -240 || x > 176 || z < -132 || z > 132 || y > 134 || y < -36) return false;
   for (const s of C.solids) if (inside(s, x, y, z, pad)) return true;
   return false;
 }

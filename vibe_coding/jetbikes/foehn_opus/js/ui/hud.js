@@ -9,6 +9,7 @@ import { t, esc, evName } from '../i18n.js';
 const $ = (id) => document.getElementById(id);
 export const fmtTime = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; };
 
+const clampS = (v) => Math.max(-0.97, Math.min(0.97, v));
 export class Hud {
   constructor() {
     this.el = $('hud'); this.msgT = 0; this.warnT = 0; this.acc = 0;
@@ -54,6 +55,35 @@ export class Hud {
     if (d === null || d === undefined) { e.textContent = ''; return; }
     e.textContent = (d <= 0 ? '−' : '+') + Math.abs(d).toFixed(2); e.className = 'num ' + (d <= 0 ? 'good' : 'bad');
     e.style.opacity = 1; clearTimeout(this._dt); this._dt = setTimeout(() => (e.style.opacity = 0), 2600);
+  }
+  // the chain of tricks: what was done, and what it is worth so far
+  chain(e) {
+    const c = $('chain'); clearTimeout(this._ct); c.className = 'on';
+    c.firstElementChild.innerHTML = e.chain.slice(-6).map((x) => t('trick.' + x.id) + (x.n > 1 ? ` <span class="num">×${x.n}</span>` : '')).join(' <i>+</i> ');
+    c.lastElementChild.innerHTML = `<span class="num">${e.pts.toLocaleString('en')}</span>` + (e.mult > 1 ? ` <b class="num">×${e.mult}</b>` : '');
+    c.lastElementChild.classList.remove('hit'); void c.offsetWidth; c.lastElementChild.classList.add('hit');
+  }
+  chainEnd(e) {
+    const c = $('chain'); clearTimeout(this._ct); if (!e) { c.className = ''; return; }
+    if (e.ok) { c.classList.add('won'); c.lastElementChild.innerHTML = `<span class="num">${e.total.toLocaleString('en')}</span> <bdi>${t('hud.pts')}</bdi>` + (e.best && e.total > 1500 ? ` · <bdi>${t('chain.best')}</bdi>` : ''); } else c.classList.add('lost');
+    this._ct = setTimeout(() => (c.className = ''), e.ok ? 1700 : 900);
+  }
+  // the mark of the mouse, the line of flight that goes to it, and in aerobatic mode the turn that is still to be flown
+  mouse(aim, locked, game, cam, W, H, trick, can) {
+    const m = $('mk'), f = $('mpath'), w = $('mwheel'), b = game.bike, fly = game.state === 'fly' || game.state === 'countdown';
+    $('mclick').classList.toggle('on', can && !locked && fly);
+    w.classList.toggle('on', !!trick);
+    if (trick) { const l = Math.hypot(trick.x, trick.y), k = Math.min(1, l / 42) * 34 / (l || 1); w.firstElementChild.style.transform = `translate(${trick.x * k}px,${-trick.y * k}px)`; }
+    const on = locked && aim.on && fly && !trick; m.classList.toggle('on', on); f.classList.toggle('on', on && !aim.acro);
+    if (!on) return;
+    const at = (d) => { const v = cam.worldToScreen(b.p[0] + d[0] * 400, b.p[1] + d[1] * 400, b.p[2] + d[2] * 400); return v.behind ? null : [(clampS(v.x) * 0.5 + 0.5) * W, (-clampS(v.y) * 0.5 + 0.5) * H]; };
+    const V = len(b.v), d = V > 4 ? [b.v[0] / V, b.v[1] / V, b.v[2] / V] : qrot(b.q, [1, 0, 0]), c = at(d) || [W / 2, H / 2];
+    let p;
+    if (aim.acro) { const k = H * 0.055; p = [W / 2 + Math.max(-4, Math.min(4, aim.p[0])) * k, H * 0.42 - Math.max(-4, Math.min(4, aim.p[1])) * k]; c[0] = W / 2; c[1] = H * 0.42; } else p = at(aim.dir()) || c;
+    m.style.transform = `translate(${p[0]}px,${p[1]}px)`; m.classList.toggle('held', !!aim.held && !aim.acro); m.classList.toggle('acro', aim.acro);
+    f.style.transform = `translate(${c[0]}px,${c[1]}px)`;
+    const dx = c[0] - p[0], dy = c[1] - p[1], l = Math.hypot(dx, dy), ln = m.firstElementChild;
+    ln.style.width = Math.max(0, l - 24) + 'px'; ln.style.transform = `rotate(${Math.atan2(dy, dx)}rad) translateX(16px)`;
   }
   hint(html) { $('hint').innerHTML = html || ''; }
 
@@ -126,7 +156,7 @@ export class Hud {
     if (game.ev.medals) {
       $('timer').textContent = fmtTime(game.total);
       $('cpn').innerHTML = `${t(game.ev.gun ? 'hud.balloons' : 'hud.cp')} <span class="num">${Math.min(game.cp + 1, game.cps.length)} / ${game.cps.length}</span>` + (game.penalty ? ` · ${t('hud.penalty')} <span class="num">+${game.penalty}</span>` : '');
-    } else $('score').innerHTML = `${Math.floor(game.score).toLocaleString('en')} ${t('hud.pts')}` + (game.combo > 1 ? ` · <span style="color:#ffc440">×${game.combo}</span>` : '');
+    } else $('score').innerHTML = `${Math.floor(game.score).toLocaleString('en')} <bdi>${t('hud.pts')}</bdi>` + (game.combo > 1 ? ` · <span style="color:#ffc440">×${game.combo}</span>` : '');
     this.drawMap(game);
   }
   drawMap(game) {

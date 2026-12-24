@@ -20,6 +20,7 @@ VIEWS = {
   "snow":          dict(q="event=pass&wx=snow", t=30),
   "cockpit":       dict(q="event=lake&cam=cockpit", t=18),
   "castle":        dict(q="event=castle&time=afternoon", t=12),
+  "fort":          dict(q="event=castle&time=night", t=22),
   "tunnel":        dict(q="event=ring&time=afternoon", t=140),
   "sky":           dict(q="event=free&time=afternoon", t=0, free=(-1500, 400, 900, 2500, 900, -600, 60)),
   "sun":           dict(q="event=free&time=golden", t=0, free=(1500, 60, 700, -3000, 700, 1400, 60)),

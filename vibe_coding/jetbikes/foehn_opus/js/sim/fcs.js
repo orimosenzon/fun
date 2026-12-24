@@ -38,6 +38,8 @@ export const FEEL = {
   acroRoll: 4.0,     // rad/s: roll rate at full stick (a full roll in about a second and a half)
   acroPitch: 1.7,    // rad/s: the fastest the nose may be pulled round (at speed the thrust sets the limit, not this)
   acroYaw: 0.9,      // rad/s: the rudder
+  flip: 6.6,         // rad/s: how fast a stunt turns the bike over (see stuntLaw)
+  pop: 9.0,          // m/s: the hop it takes first
   detent: 7,         // degrees: how near to upright, on its side, on its back, level or vertical the bike is drawn into exactly that (0: never)
   net: 1,            // 1: the computer takes the bike back when the ground comes too close to recover later. 0: the rider is alone
 };
@@ -59,7 +61,7 @@ export class FCS {
     this.turn = 0; this.pitch = 0; this.strafe = 0; this.hold = 0; this.rollNeed = 0;
     this.iV = 0; this.iZ = 0; this.yawRef = null; this.tiltCmd = this.bike.tilt;
     this.idle = true; this.downT = 1; this.low = false; this.obstacle = this.obstacle || null;
-    this.acro = false; this.rec = false; this.recT = 0; this.bail = null; this.qRef = null; this.kickA = 0; this.wStick = [0, 0, 0];
+    this.acro = false; this.rec = false; this.recT = 0; this.bail = null; this.qRef = null; this.kickA = 0; this.wStick = [0, 0, 0]; this.stunt = null; this.stuntEnd = null; this.settle = 0;
     this.tele = { phiDes: 0, thetaDes: 0, aCmd: [0, 0, 0], wb: 0, sat: 0, vzDes: 0, floor: false };
     const c = this.cmd; c.G = 0; c.s.fill(1); c.va.fill(0); c.sd.fill(0); c.kick = 0; c.rp = c.ry = 0; c.da = c.de = c.dr = c.brake = c.ab = 0; c.tilt = this.bike.tilt;
   }
@@ -110,6 +112,51 @@ export class FCS {
     for (let t = 2; t < T + 0.7; t += 0.7) h = Math.min(h, hBike - top(b.p[0] + v[0] * t, b.p[2] + v[2] * t) + slack);
     return h;
   }
+  // ---------------- stunts ----------------
+  // A flip as a motocross rider does it off a ramp: the bike is thrown up and turned once over while
+  // it flies through the air like a stone. The path does not follow the nose here (that is the loop of
+  // acroLaw, 70 m high); the machine turns about its own middle in little more than a second. The
+  // computer flies it: a hop with the lift nozzles, then a turn of 360 degrees about one axis of the
+  // bike, as fast as the nozzles can start it and stop it, and out of it exactly as the bike went in.
+  // The nozzles go on doing what little they can to hold the path (near upright, push; on its back,
+  // the least they can). Everything passes through the same engine, valves and servos as always.
+  //   s: { kind, axis: unit vector in the bike's own frame, turns, back: for a figure that goes out and comes back }
+  startStunt(s) {
+    const b = this.bike;
+    if (this.stunt || this.rec || b.contactN > 0 || this.idle) return 'air';
+    // room: what the hop does not give back, the sink there is already, and something in hand
+    const T = 0.35 + (s.turns || 1) * 2 * Math.PI / FEEL.flip;
+    if (this.clearance(T + 0.8) < 6.5 + 4 * Math.max(0, -s.axis[2]) + 6 * ((s.turns || 1) - 1) + 0.03 * len(b.v) + fall(Math.max(0, -b.v[1]), T + 0.3)) return 'low';
+    const q = b.q.slice(), [yaw, pit] = yprOf(q), vh = Math.hypot(b.v[0], b.v[2]);
+    this.stunt = { kind: s.kind, axis: s.axis, turns: s.turns || 1, total: s.back || (s.turns || 1) * 2 * Math.PI, back: s.back || 0, leg: 0, ang: 0, w: 0, t: 0, q0: q, rate: s.rate || 1,
+      // (ordinary flight: it comes out level, on the heading it is flying. Aerobatic mode: as it went in)
+      q1: this.acro ? q : qFromYPR(yaw, clamp(pit, -0.35, 0.35), 0), v0: [b.v[0], clamp(b.v[1], -6, 12), b.v[2]], vh };
+    return null;
+  }
+  // once more round, while it still turns
+  moreStunt() { const s = this.stunt; if (!s || s.back || s.turns >= 4 || s.ang > s.total - 1.4) return false; const v = Math.max(0, -this.bike.v[1] + (s.w > 3 ? 2 : -4)); if (this.clearance(2.5) < 9 + fall(v, 1.5) + 0.5 * 5 * 1.5) return false; s.turns++; s.total += 2 * Math.PI; return true; }
+  stuntLaw(dt) {
+    const s = this.stunt, b = this.bike, m = b.mp.m, gy = 0.9 * thrustOfN(1, b.sigma) * ENG.ductEta / m;
+    s.t += dt;
+    if (b.contactN > 0 || (s.t > 0.4 && this.clearance(0.5) < 1.5)) { this.stunt = null; this.stuntEnd = { kind: s.kind, turns: s.turns, ok: false }; if (b.contactN === 0) { this.acro = true; this.rec = false; this.qRef = b.q.slice(); this.kickA = 0; this.wStick = [0, 0, 0]; this.setAcro(false, 'net'); } return null; }
+    // the turn: started and stopped with what the nozzles can give about that axis
+    const ax = s.axis, a = 1 / (Math.abs(ax[0]) / 26 + Math.abs(ax[1]) / 11 + Math.abs(ax[2]) / 19), wm = FEEL.flip * s.rate * (1 - 0.25 * Math.abs(ax[1])), w0 = s.w;
+    const hop = 0.24, to = s.back && s.leg ? 0 : s.total, rem = Math.abs(to - s.ang), dir = s.back && s.leg ? -1 : 1;
+    let want = s.t < hop ? 0 : Math.min(wm, Math.sqrt(2 * 0.7 * a * rem), 9 * rem) * dir;
+    s.w += clamp(want - s.w, -a * dt, a * dt); s.ang += s.w * dt;
+    if (s.back && !s.leg && (rem < 0.12 || s.ang >= s.total)) s.leg = 1;
+    const done = s.t > hop + 0.2 && rem < 0.03 && (!s.back || s.leg);
+    const u = sstep(0, 0.6, s.t), qb = slerp(s.q0, s.q1, u), h = s.ang / 2, sh = Math.sin(h);
+    const qDes = qnorm(qmul(qb, [Math.cos(h), ax[0] * sh, ax[1] * sh, ax[2] * sh]));
+    // the path: a hop, then what is left of holding it
+    const vy = s.v0[1] + FEEL.pop * sstep(0, 0.12, s.t) * Math.max(-0.5, 1 - 1.1 * Math.max(0, s.t - hop)), k = 2.2, f = [clamp(k * (s.v0[0] - b.v[0]), -6, 6), clamp(6 * (vy - b.v[1]), -8, 26) + G, clamp(k * (s.v0[2] - b.v[2]), -6, 6)];
+    const fb = qinvrot(b.q, f), spin = Math.abs(ax[1]) > 0.5;
+    const Fb = [m * clamp(fb[0], 0, 6) * Math.max(0, qrot(b.q, [0, 1, 0])[1]), m * clamp(fb[1], 0.35 * G, gy), spin ? 0 : m * clamp(fb[2], -4, 4)];
+    if (done) { this.stunt = null; this.stuntEnd = { kind: s.kind, turns: s.turns, ok: true }; this.settle = 1.3; this.iV = this.iZ = 0; this.yawRef = yprOf(b.q)[0]; this.low = false; if (this.acro) { this.qRef = s.q1.slice(); this.wStick = [0, 0, 0]; } }
+    this.tele.floor = false; this.tele.aCmd = f;
+    return { Fb, qDes, wff: [ax[0] * s.w, ax[1] * s.w, ax[2] * s.w], aff: [ax[0] * (s.w - w0) / dt, ax[1] * (s.w - w0) / dt, ax[2] * (s.w - w0) / dt], eV: 0, kickCmd: spin && !b.abLock ? 1 : 0 };
+  }
+
   acroLaw(dt, inp, boost) {
     const b = this.bike, m = b.mp.m, v = b.v, V = len(v);
     const bx = qrot(b.q, [1, 0, 0]), by = qrot(b.q, [0, 1, 0]), bz = qrot(b.q, [0, 0, 1]);
@@ -191,6 +238,8 @@ export class FCS {
   // inp: { turn (+right), pitch (+climb), strafe (+right), vt (m/s forward), boost, brake }
   update(dt, inp) {
     const b = this.bike, mp = b.mp, m = mp.m, cg = mp.cg, cmd = this.cmd, W = m * G;
+    // straight out of a stunt and still sinking: first the sink is stopped, then the stick counts again
+    if (this.settle > 0 && !this.stunt) { this.settle = b.v[1] > -2.5 || this.acro ? 0 : this.settle - dt; if (this.settle > 0) inp = { ...inp, turn: 0.3 * inp.turn, pitch: Math.max(0, inp.pitch), boost: false }; }
     const k1 = 1 - Math.exp(-dt / FEEL.stick);
     this.turn += (clamp(inp.turn, -1, 1) - this.turn) * k1;
     this.pitch += (clamp(inp.pitch, -1, 1) - this.pitch) * k1;
@@ -230,8 +279,8 @@ export class FCS {
     this.idle = false;
     if (this.yawRef === null) this.yawRef = yaw;
 
-    const boost = !!inp.boost && !b.abLock && !inp.brake;
-    const ac = this.acro ? this.acroLaw(dt, inp, boost) : null, acro = !!ac;   // (null: the safety net has just taken the bike back)
+    const boost = !!inp.boost && !b.abLock && !inp.brake && !this.stunt;
+    const flip = this.stunt ? this.stuntLaw(dt) : null, ac = flip || (this.acro ? this.acroLaw(dt, inp, boost) : null), acro = !!ac;   // (null: the safety net has just taken the bike back)
     let Fb, qDes, wff, eV, kickCmd, aff = ZERO3;
     if (acro) ({ Fb, qDes, wff, aff, eV, kickCmd } = ac);
     else {
@@ -348,7 +397,7 @@ export class FCS {
     this.tele.attErr = 2 * Math.acos(Math.min(1, qe[0]));
     // rate and angular-acceleration limits keep the demand inside what the effectors can give
     const wDes = [clamp(5.0 * 2 * qe[1], -FEEL.rollRate, FEEL.rollRate) + wff[0], clamp(3.2 * 2 * qe[2], -1.2, 1.2) + wff[1], clamp(4.6 * 2 * qe[3], -1.3, 1.3) + wff[2]];
-    const aL = [acro ? ACRO.rollAcc : FEEL.rollAcc, FEEL.yawAcc, acro ? 9 : 4];
+    const aL = flip ? [40, 16, 30] : [acro ? ACRO.rollAcc : FEEL.rollAcc, FEEL.yawAcc, acro ? 9 : 4];
     const wdot = [clamp(11 * (wDes[0] - b.w[0]) + aff[0], -aL[0], aL[0]), clamp(6.5 * (wDes[1] - b.w[1]) + aff[1], -aL[1], aL[1]), clamp(10 * (wDes[2] - b.w[2]) + aff[2], -aL[2], aL[2])];
     const Iw = m3v(mp.I, b.w), gyro = cross(b.w, Iw);
     const tauDes = m3v(mp.I, wdot); tauDes[0] += gyro[0]; tauDes[1] += gyro[1]; tauDes[2] += gyro[2];
@@ -428,6 +477,14 @@ export class FCS {
     this.tele.sat = wls.sat; this.tele.tau = tauDes; this.tele.tq = tq; this.tele.F = [Fx, Fy];
     return cmd;
   }
+}
+
+// the height a sink of v (m/s) costs: for T seconds nothing is done about it, and then it has to be stopped
+const fall = (v, T) => v * T + v * v / 22;
+function slerp(a, b, u) {
+  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], g = d < 0 ? -1 : 1; d = Math.abs(d);
+  const o = []; if (d > 0.9995) { for (let i = 0; i < 4; i++) o.push(a[i] + (g * b[i] - a[i]) * u); return qnorm(o); }
+  const w = Math.acos(d), s0 = Math.sin((1 - u) * w) / Math.sin(w), s1 = g * Math.sin(u * w) / Math.sin(w); for (let i = 0; i < 4; i++) o.push(a[i] * s0 + b[i] * s1); return o;
 }
 
 // the nose may lead the flight path by this much in aerobatic mode (rad)

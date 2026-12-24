@@ -34,6 +34,8 @@ import { Targets } from './render/targets.js';
 import { buildCastleMesh } from './render/castle.js';
 import { W as SW } from './sim/swiss.js';
 import { hitCastle, nearCastle, indoor } from './sim/castle.js';
+import { MouseAim } from './sim/aim.js';
+import { flipFor } from './sim/stunts.js';
 import { buildTunnel } from './render/tunnel.js';
 import { hitTunnel, syncUnder, RING } from './sim/tunnel.js';
 import { buildBike } from './render/bikeModel.js';
@@ -126,7 +128,7 @@ async function boot() {
   buildProps(scene); const site = buildSiteMap(); buildHorn(scene); const swiss = buildSwiss(scene), life = buildLife(scene); SW.t = +Q.get('clock') || 9;
   const lifeOpt = { gun: false, dust: (p) => { for (let i = 0; i < 3; i++) fx.soft.spawn([p[0] + Math.random() - 0.5, p[1], p[2] + Math.random() - 0.5], [0, 1.2, 0], [0.42, 0.36, 0.26], 0.3, 0.6, 1.1, 1.6, 1.2, 0.4); },
     fire: (p, d) => { const r = Math.random; for (let i = 0; i < 9; i++) { const v = 44 + 20 * r(); fx.fire.spawn([p.x + d.x * i * 0.5, p.y + d.y * i * 0.5, p.z + d.z * i * 0.5], [d.x * v + (r() - 0.5) * 8, d.y * v + (r() - 0.5) * 8, d.z * v + (r() - 0.5) * 8], [3.4, 1.1 + 0.8 * r(), 0.2], 0.85, 0.9 + r(), 0.55 + 0.5 * r(), 7, 1.1, -3); } } };
-  const castle = buildCastleMesh(scene);
+  const castle = buildCastleMesh(scene), castleOpt = { bike: null, cam: camera.position, quiet: false, fire: lifeOpt.fire, spark: (p) => { const r = Math.random; fx.fire.spawn(p, [(r() - 0.5) * 3 - 1, 2.5 + 4 * r(), (r() - 0.5) * 3], [3.2, 1.2 + 0.6 * r(), 0.25], 0.9, 0.07 + 0.06 * r(), 0.7 + 0.9 * r(), 0, 0.9, 4); } };
   const tunnel = buildTunnel(scene);      // the ring under the second lake
   let deep = 0;                           // 0 in the open .. 1 under the earth: where the camera is
   const gates = new Gates(scene), targets = new Targets(scene);
@@ -145,13 +147,13 @@ async function boot() {
     weather.set(save.set.weather); scene.fog.density = wx.fog2; rays = 1 - wx.ov;
     sun.color.copy(U.uSunCol.value); hemi.color.copy(U.uAmbSky.value); hemi.groundColor.copy(U.uAmbGnd.value);
     const hz = skyColor(U.uSunAz.value + 1.6, 0.03); scene.fog.color.setRGB(hz[0], hz[1], hz[2]);
-    swiss.setNight(clamp(1 - sunInfo.sun[1] / 0.16, 0, 1)); castle.setNight(clamp(1 - sunInfo.sun[1] / 0.24, 0, 1));
+    swiss.setNight(sunInfo.night || clamp(1 - sunInfo.sun[1] / 0.16, 0, 1)); castle.setNight(sunInfo.night || clamp(1 - sunInfo.sun[1] / 0.24, 0, 1));
     // reflections on the bike: the sky itself
     clouds.off();
     const es = new THREE.Scene(); const s2 = sky.clone(); es.add(s2);
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(es, 0, 1, 70000); scene.environment = envRT.texture; scene.environmentIntensity = 0.55;
-    exposure = ({ morning: 1.0, noon: 0.8, afternoon: 0.9, golden: 1.05, dusk: 1.6 }[key] || 1) * (wx.ov ? 1.25 : 1);
+    exposure = ({ morning: 1.0, noon: 0.8, afternoon: 0.9, golden: 1.05, dusk: 1.6, night: 1.9 }[key] || 1) * (wx.ov ? 1.25 : 1);
   }
   let exposure = 1, rays = 1;
   await load(0.78, t('load.sun'));
@@ -160,6 +162,13 @@ async function boot() {
   // ---------------- game ----------------
   const game = new Game(), input = new Input(), audio = new Audio(), hud = new Hud();
   input.invert = save.set.invert;
+  // ---- the mouse (sim/aim.js): it points, the computer flies there ----
+  const MOUSE_LV = [0, 0.6, 1, 1.6], aim = new MouseAim(), mouseSay = (k) => t('mouse.' + k);
+  if (save.set.mouse === undefined) save.set.mouse = 2;                       // off, fine, normal, quick
+  const setMouse = () => { aim.sens = MOUSE_LV[save.set.mouse] || 1; };
+  setMouse();
+  const mouseWanted = () => save.set.mouse > 0 && !touchUI && mode === 'play' && !paused && !brief && game.state !== 'finished' && !$('help').classList.contains('on');
+  let escT = 0;
   const rec = new Recorder(game);
   // the sound switch in the corner (and the M key); the choice is kept for the next visit
   const setMute = (m) => { audio.setMuted(m); save.set.muted = m; persist(); const b = $('mute'); b.classList.toggle('muted', m); b.title = t(m ? 'mute.off' : 'mute.on'); b.setAttribute('aria-label', b.title); };
@@ -171,8 +180,10 @@ async function boot() {
   const CAMS = ['chase', 'close', 'cockpit', 'cine'];
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), cine = { p: new THREE.Vector3(), t: 0 };
   let camInit = false, fov = 64, lean = 0, lastCtl = { turn: 0, pitch: 0 };
+  const lookA = [0, 0, 0]; let stuntCam = 0;
   const camBike = [0, 0, 0], camUp = new THREE.Vector3(0, 1, 0); let acroCam = 0, camInvT = 0, camInv = false, acroSeen = false;      // the chase camera in aerobatic mode
   const touchUI = Q.has('touch') || matchMedia('(pointer: coarse)').matches;
+  if (!touchUI) input.enableMouse(document.body, mouseWanted, () => { if (mode === 'play' && !paused && game.state !== 'finished') { escT = performance.now(); setPause(true); } });
   if (touchUI) input.enableTouch($('touch'));
   $('touch').classList.remove('on');
 
@@ -212,7 +223,7 @@ async function boot() {
     auto = demo ? new Autopilot(game) : null;
     gates.setEvent(game.build); targets.setEvent(game); hud.setEvent(game, racing && { name: racing.name, time: racing.time, mine: myBest });
     $('tFire').style.display = !demo && game.gunOn ? '' : 'none';
-    mode = demo ? 'menu' : 'play'; paused = false; camInit = false; audio.streak = 0;
+    mode = demo ? 'menu' : 'play'; paused = false; camInit = false; audio.streak = 0; aim.drop(); trick = null; hud.chainEnd(null);
     if (!demo) { camMode = camMode === 'cine' ? 'chase' : camMode; hud.show(true); ['menu', 'pause', 'finish', 'help'].forEach((m) => $(m).classList.remove('on')); if (touchUI) $('touch').classList.add('on'); hintFor(id); }
     else { hud.show(false); game.stateT = 0.01; camMode = 'cine'; cine.t = 0; }
     ghost.root.visible = rival.root.visible = false;
@@ -265,6 +276,8 @@ async function boot() {
     $('bWx').textContent = t('set.wx') + t('wx.' + save.set.weather); $('bWind').textContent = t('set.wind') + t('wind.' + save.set.wind);
     $('bQual').textContent = t('set.quality') + t('q.' + save.set.quality);
     $('bInv').textContent = t('set.axis') + t(save.set.invert ? 'axis.inv' : 'axis.norm');
+    $('bMouse').textContent = t('set.mouse') + t('mouse.' + save.set.mouse); $('bMInv').textContent = t('set.mInv') + t(save.set.mInv ? 'mInv.inv' : 'mInv.norm');
+    $('bMouse').style.display = touchUI ? 'none' : ''; $('bMInv').style.display = touchUI || !save.set.mouse ? 'none' : '';
     $('bLang').textContent = t('lang.other'); $('bShare').textContent = t('share');
   }
   $('bTime').onclick = () => { const k = Object.keys(TIMES); save.set.time = k[(k.indexOf(save.set.time) + 1) % k.length]; persist(); applyTime(save.set.time); buildCards(); };
@@ -272,6 +285,8 @@ async function boot() {
   $('bWind').onclick = () => { save.set.wind = (save.set.wind + 1) % 4; persist(); game.setWind(save.set.wind); buildCards(); };
   $('bQual').onclick = () => { const k = ['low', 'medium', 'high']; save.set.quality = k[(k.indexOf(save.set.quality) + 1) % 3]; qual = QUAL[save.set.quality]; persist(); shadowArea(); forest.soft(qual.msaa > 0); forest.mat.needsUpdate = true; resize(); buildCards(); };
   $('bInv').onclick = () => { save.set.invert = !save.set.invert; input.invert = save.set.invert; persist(); buildCards(); };
+  $('bMouse').onclick = () => { save.set.mouse = (save.set.mouse + 1) % 4; setMouse(); persist(); buildCards(); };
+  $('bMInv').onclick = () => { save.set.mInv = !save.set.mInv; persist(); buildCards(); };
   $('bLang').onclick = () => { setLang(lang === 'he' ? 'en' : 'he'); buildCards(); hud.setEvent(game, racing && { name: racing.name, time: racing.time, mine: myBest }); };
   $('bShare').onclick = async () => {
     const url = langUrl().replace(/#.*$/, '');            // (the game itself, not the challenge that may have brought us here)
@@ -298,6 +313,42 @@ async function boot() {
   $('pRestart').onclick = $('fRetry').onclick = () => startEvent(game.ev.id);
   $('pMenu').onclick = $('fMenu').onclick = toMenu;
   $('fNext').onclick = () => { const i = EVENTS.findIndex((e) => e.id === game.ev.id); startEvent(i >= 0 && i < EVENTS.length - 1 ? EVENTS[i + 1].id : 'free'); };
+  // ---- the trick key: E (or the wheel of the mouse pressed) and a direction, from the arrows or from a flick of the mouse ----
+  // The direction counts if it was already held, or comes while the key is down. The key alone is a backflip.
+  const PAD_FLIP = { PadBack: 'back', PadFront: 'front', PadLeft: 'rollL', PadRight: 'rollR' };
+  let trick = null;                       // { t, x, y }: the key is down and waits for a direction
+  const keyDir = () => { const K = (c) => (input.keys.has(c) ? 1 : 0), tc = input.touch; return { x: K('ArrowRight') - K('ArrowLeft') + (tc.on ? tc.turn : 0), y: K('ArrowDown') - K('ArrowUp') + (tc.on ? tc.pitch : 0), s: K('KeyD') - K('KeyA') }; };
+  function trickStart() { if (game.state !== 'fly') return; if (game.sim.fcs.stunt) { game.stunts.flip(game.sim.fcs.stunt.kind); return; } trick = { t: 0, x: 0, y: 0, k: null, kt: 0 }; }
+  function trickStep(dt, m) {
+    if (!trick) return;
+    trick.t += dt; trick.x += m.dx; trick.y -= m.dy * (save.set.mInv ? -1 : 1);
+    const d = keyDir(), l = Math.hypot(trick.x, trick.y); let k = flipFor(d.x, d.y, d.s);
+    if (k && trick.kt < 0.07 && k !== trick.k) { trick.k = k; trick.kt = 0; }         // (a moment for the second arrow of a slanting one)
+    if (trick.k) { trick.kt += dt; if (trick.kt < 0.07) return; k = trick.k; }
+    else if (l > 42) k = flipFor(trick.x / l, trick.y / l);
+    if (!k && !input.keys.has('KeyE') && trick.t > 0.05) k = 'back';
+    if (k) { trick = null; game.stunts.flip(k); }
+  }
+  const poseKey = () => { for (let i = 1; i <= 8; i++) if (input.keys.has('Digit' + i) || input.keys.has('Numpad' + i)) return i; return 0; };
+  let armT = 9;                            // s since the arrows (or a pad) were last used
+  // the stick for this frame: the keys, and where they are quiet, the mouse
+  function hands(dt) {
+    const ctl = input.read(dt, game.acro ? 0 : FEEL.ease), m = input.takeMouse(), b = game.bike;
+    trickStep(dt, m); game.stunts.pose(poseKey());
+    if (trick) { m.dx = m.dy = 0; ctl.turn = ctl.pitch = 0; ctl.strafe = 0; }                         // (the hand is showing a direction, not steering)
+    if (!input.mouse.locked) { if (aim.on) aim.drop(); return ctl; }
+    if (m.right || (m.left && !game.gunOn)) ctl.boost = true; if (m.left && game.gunOn) ctl.fire = true;
+    if (m.wheel) ctl.dvt = m.wheel / 100 * (10 / 3.6);
+    if (game.state === 'crashed' || game.sim.fcs.stunt || game.sim.fcs.rec) { aim.drop(); return ctl; }
+    if (ctl.stick) { armT = 0; if (aim.on) aim.drop(); return ctl; }
+    // (straight after the arrows the bike is still coming out of their turn: a nudge of the table does not take it over yet)
+    armT += dt; if (armT < 0.25 && !aim.on) return ctl;
+    if (!aim.on && Math.hypot(m.dx, m.dy) < 1.5) return ctl;
+    aim.move(m.dx, m.dy, b, game.acro, !!save.set.mInv);
+    if (b.contactN > 0 && aim.gam < 0) aim.gam = 0;                                                   // (landed: the mark that pointed at the ground comes up level)
+    const s = aim.read(dt, b, game.acro); if (s) { ctl.turn = s.turn; ctl.pitch = s.pitch; ctl.aimed = true; }
+    return ctl;
+  }
   function setPause(p) { if (mode !== 'play') return; paused = p; $('pause').classList.toggle('on', p); if (audio.ctx) p ? audio.ctx.suspend() : audio.ctx.resume(); }
   addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play' && game.state === 'fly') setPause(true); });
 
@@ -343,7 +394,9 @@ async function boot() {
           else if (e.why === 'air') hud.message('', t('acro.air'), 1.6);
           else hud.message('', t('acro.off'), 1.2);
           break;
-        case 'trick': hud.message('', t('trick.' + e.kind) + (e.n > 1 ? ' ×' + e.n : ''), 1.1); audio.gate(true, false); break;
+        case 'trick': hud.chain(e); audio.gate(true, false); input.rumble(0.3, 0.6, 120); break;
+        case 'chain': hud.chainEnd(e); break;
+        case 'stunt': if (e.no) hud.message('', t('stunt.' + e.no), 1.3); else if (e.go) fx.shake = Math.max(fx.shake, 0.18); break;
       }
     }
     game.events.length = 0;
@@ -657,7 +710,7 @@ async function boot() {
       // (js/sim/chase.js: where the camera hangs behind the bike)
       const jump = Math.hypot(b.p[0] - camBike[0], b.p[1] - camBike[1], b.p[2] - camBike[2]) > 20 + V * 0.2; camBike[0] = b.p[0]; camBike[1] = b.p[1]; camBike[2] = b.p[2];
       if (!camInit || jump) { rig.reset(); camInit = true; }                       // (a start, or back from a crash: no swing across the valley)
-      const roll = yprOf(b.q)[2], R = rig.update(dt, b, dir, roll, camMode === 'close', 1 - 0.6 * acroCam);
+      const roll = fc.stunt ? 0 : yprOf(b.q)[2], R = rig.update(dt, b, dir, roll, camMode === 'close', 1 - 0.6 * acroCam);
       camPos.set(b.p[0] + R.off[0] + ox, b.p[1] + R.off[1] + oy, b.p[2] + R.off[2] + oz);
       camPos.y = Math.max(camPos.y, surfaceAt(camPos.x, camPos.z) + 0.9);
       if (nearCastle(b.p) || T.under !== null || (T.hole && Math.hypot(b.p[0] - T.hole.x, b.p[2] - T.hole.z) < 40)) {
@@ -670,6 +723,11 @@ async function boot() {
         }
       }
       camera.position.copy(camPos);
+      // with the mouse the eye goes a little to where the hand points; a stunt is watched from further back
+      { const q = 1 - Math.exp(-dt * 7), w = aim.on && !aim.acro ? aim.dir() : null, k = w ? 0.34 : 0; for (let i = 0; i < 3; i++) lookA[i] += ((w ? clamp(w[i] - dir[i], -0.6, 0.6) * k : 0) - lookA[i]) * q; }
+      stuntCam += ((game.sim.fcs.stunt || b.poseK > 0.3 ? 1 : 0) - stuntCam) * (1 - Math.exp(-dt * 4));
+      if (stuntCam > 0.01) camera.position.set(camPos.x - R.look[0] * 1.7 * stuntCam, camPos.y - R.look[1] * 1.7 * stuntCam + 0.35 * stuntCam, camPos.z - R.look[2] * 1.7 * stuntCam);
+      R.look[0] += lookA[0]; R.look[1] += lookA[1]; R.look[2] += lookA[2];
       camLook.set(b.p[0] + R.look[0] * 11 + ox / h, b.p[1] + R.look[1] * 11 + oy / h, b.p[2] + R.look[2] * 11 + oz / h);
       // bank a little with the bike
       camera.up.set(Math.sin(R.roll) * fh[2] * -1, Math.cos(R.roll), Math.sin(R.roll) * fh[0]).normalize();
@@ -707,15 +765,19 @@ async function boot() {
       } else if (mode === 'play') {
         if (brief) { if (k === 'Enter' || k === 'Space' || k === 'Escape' || k === 'PadA') $(gate === 'inv' ? 'invGo' : 'briefGo').click(); continue; }
         if (k === 'KeyV' && (paused || game.state === 'finished')) { startReplay(); continue; }
+        if (k === 'Escape' && performance.now() - escT < 400) continue;             // (the same press that has just freed the mouse and stopped the game)
         if (k === 'Escape' || k === 'KeyP') { if ($('help').classList.contains('on')) $('help').classList.remove('on'); else setPause(!paused); }
         if (k === 'KeyR') startEvent(game.ev.id);
         if (k === 'KeyQ' && !paused) game.toggleAcro();
+        if (k === 'KeyE' && !paused) trickStart();
+        if (PAD_FLIP[k] && !paused) game.stunts.flip(PAD_FLIP[k]);
         if (k === 'KeyC') { camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]; camInit = false; }
         if (k === 'KeyH') $('help').classList.toggle('on');
         if ((k === 'Enter' || k === 'PadA') && game.state === 'finished') startEvent(game.ev.id);
       }
     }
     input.pressed.length = 0;
+    if (input.mouse.locked && !mouseWanted()) input.freeMouse();
     const stepping = rp && rp.film && rp.film.step && !rp.wrap;     // a film is being made: every frame is 1/60 s of it, however long it took
     if (stepping) { dt = 1 / FPS; audio.tapeT = rp.film.time; }
     if (!paused && !brief && !(rp && rp.hold) && !(stepping && rp.film.full)) {
@@ -723,7 +785,7 @@ async function boot() {
       let ctl = lastCtl;
       if (rp) dt = replayStep(realDt);
       else {
-        ctl = auto ? auto.update() : input.read(dt, game.acro ? 0 : FEEL.ease);      // (aerobatics: the key as it is, its notches are tuned to that)
+        ctl = auto ? auto.update() : hands(dt);      // (aerobatics: the key as it is, its notches are tuned to that)
         lastCtl = ctl;
         game.update(dt, ctl);
         onEvents();
@@ -746,7 +808,7 @@ async function boot() {
       water.wash.set(fx.washPos[0], fx.washPos[1], 6, fx.washStrength);
       targets.update(time, rp ? (k) => !rp.popped.has(k) : (k) => !game.cps0[k].popped, rp || game.state === 'finished' ? null : game.nextCp, rp ? rp.flying : game.gun.shots);
       gates.update(game, time); gates.matDisc.visible = !rp; if (rp || deep > 0.02) gates.beam.visible = false;      // the beacon and the glass of the next ring are for the rider, not for the film
-      castle.update(time, game.sim.windW, camera.position, renderer.getDrawingBufferSize(tmpV2).y, camera.fov);
+      castleOpt.bike = alive ? b.p : null; castleOpt.quiet = !!game.ev.gun || mode === 'menu'; castle.update(time, game.sim.windW, camera.position, renderer.getDrawingBufferSize(tmpV2).y, camera.fov, dt, castleOpt);
       if (!rp && alive) nearBy(b, dt);
       audio.near(alive ? rushOf(b) : 0, Math.hypot(b.acc[0], b.acc[1] + G, b.acc[2]) / G, b.airspeed, alive && mode !== 'menu');
       audio.engine(b, alive && mode !== 'menu', camera.position.distanceTo(model.root.position), rp ? !!rp.o.on : camMode === 'cockpit');
@@ -793,7 +855,7 @@ async function boot() {
     // (the shutter is open for a fixed time, 1/120 s, whatever the frame rate: a slow machine does not smear more)
     post.finish(camera, s, { jet, blur: (film ? 0.3 : 0.5) * clamp((1 / 60) / Math.max(dt, 1e-3), 0.2, 2.5), speed: clamp((b.airspeed - 35) / 80, 0, 1) * (film ? 0 : 1) + b.abOut * (film ? 0 : 0.3), time, exposure: lerp(exposure, 1.15, deep), flash: Math.min(0.6, flash + Math.max(0, fx.flashT - 0.42) * 6), rays: rays * (1 - deep) });
     if (rp && rp.film && !rp.wrap && !(stepping && rp.film.full)) { rp.film.grab(Math.max(1 - (rp.t - rec.t0) / 0.5, 1 - (rec.t1 - rp.t) / 0.6, 0)); if (rp.last) endFilm(); }
-    if (!paused && !rp) hud.update(dt, game, camera, viewW, viewH);
+    if (!paused && !rp) { hud.update(dt, game, camera, viewW, viewH); hud.mouse(aim, input.mouse.locked, game, camera, viewW, viewH, trick, save.set.mouse > 0 && !touchUI && mode === 'play'); }
     poseOut();
     // adaptive resolution
     fpsAcc += dt; fpsN++;
@@ -839,7 +901,7 @@ async function boot() {
   { let seen = true; try { seen = !!localStorage.getItem('foehn-opus.story'); } catch { /* private mode */ }
     if (Q.has('story') || (!seen && !navigator.webdriver && !Q.has('event') && !chal && !badLink && !Q.has('nostory') && !Q.has('tune'))) runStory(+Q.get('story') || 0, !Q.has('story') || Q.get('story') === 'first'); }   // (?story=N: from scene N. ?story=first: as on a first visit)
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
-  window.game = game; window.dbg = { life, SW, fx, get scale() { return dynScale; }, poseOut, input, get story() { return story; }, fauna, get herds() { return herds; }, get flora() { return flora; }, scene, camera, renderer, post, setCam: (m) => { camMode = m; camInit = false; }, free: (x, y, z, lx, ly, lz, f = 55) => { camMode = 'free'; camera.position.set(x, y, z); camera.up.set(0, 1, 0); camera.lookAt(lx, ly, lz); fov = f; }, hud: (on) => hud.show(on), applyTime, get mode() { return mode; }, startEvent, startReplay, stopReplay, rec, flights, openHistory, get rp() { return rp; }, U, sun };
+  window.game = game; window.dbg = { life, SW, fx, get scale() { return dynScale; }, poseOut, input, aim, hands, get story() { return story; }, fauna, get herds() { return herds; }, get flora() { return flora; }, scene, camera, renderer, post, setCam: (m) => { camMode = m; camInit = false; }, free: (x, y, z, lx, ly, lz, f = 55) => { camMode = 'free'; camera.position.set(x, y, z); camera.up.set(0, 1, 0); camera.lookAt(lx, ly, lz); fov = f; }, hud: (on) => hud.show(on), applyTime, get mode() { return mode; }, startEvent, startReplay, stopReplay, rec, flights, openHistory, get rp() { return rp; }, U, sun };
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 boot().catch((e) => { const el = $('err'); el.style.display = 'block'; el.textContent += (e.stack || e) + '\n'; console.error(e); });

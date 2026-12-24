@@ -273,6 +273,7 @@ export class Bike {
     this.L = [0, 0, 0, 0]; this.R = 0; this.abOut = 0;          // thrust leaving each lift pipe and the rear nozzle right now (N)
     this.da = 0; this.de = 0; this.dr = 0; this.brake = 0;
     this.smoke = false;                                           // display smoke (aerobatic mode); kept on the flight recorder
+    this.pose = 0; this.poseK = 0;                                // the rider's figure (sim/stunts.js) and how far into it: here because the flight recorder keeps it
     this.heat = 0; this.abLock = false;
     this.t = 0;
     this.Hprev = null;

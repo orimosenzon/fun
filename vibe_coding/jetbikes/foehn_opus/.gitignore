@@ -2,3 +2,7 @@ Gemini_Generated_Image_*
 
 # the full-size Flow film (68 MB); the game serves the compressed assets/story/draft.mp4
 fohn-opening-first-try.mp4
+
+# the sculptor's working files; the game reads assets/models/fantasy.bin
+tools/sculpt/out/
+__pycache__/

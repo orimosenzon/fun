@@ -6,6 +6,7 @@
 // simulated actuators and glow with the air that really leaves them.
 import * as THREE from '../../lib/three.module.min.js';
 import { LIFT, REAR, SIDE, SIDE_MAX, ENG, INTAKE, SKIDS, massProps, FUEL0 } from '../sim/bike.js';
+import { buildRider } from './rider.js';
 import { body, panel, sweep, mirror, mirrorRows, collapse } from './surface.js';
 
 const RED = '#aa0419', INK = '#0d0e11';
@@ -255,31 +256,8 @@ export function buildBike(ghost = false, tint = 0x66ddff) {       // (a ghost is
     beam([0, 0, 0], [x * 0.3, -0.34, s * out], 0.017, alu, g, 0.010); add(sweep([[x * 0.3 + 0.10, -0.335, s * out, 0.006, 0.018], [x * 0.3, -0.347, s * out, 0.010, 0.030], [x * 0.3 - 0.10, -0.335, s * out, 0.006, 0.018]], { n: 10 }), rubber, 0, 0, 0, g); collapse(g, !ghost); stand.push({ g, s, k: 0 });
   }
 
-  // ----- rider: tucked in, knees in the cuts of the tank -----
-  const rider = new THREE.Group(); rider.position.set(-0.34, 1.02, 0); d.add(rider);        // hips
-  const torso = new THREE.Group(); rider.add(torso); torso.rotation.z = -1.10;
-  add(sweep([[-0.03, -0.07, 0, 0.085, 0.120], [-0.02, 0.0, 0, 0.128, 0.162], [-0.005, 0.12, 0, 0.112, 0.146], [0.0, 0.26, 0, 0.125, 0.170], [-0.01, 0.38, 0, 0.128, 0.198], [-0.01, 0.46, 0, 0.100, 0.170], [0.0, 0.52, 0, 0.066, 0.080], [0.01, 0.58, 0, 0.058, 0.062]], { n: 28, su: 5 }), suit, 0, 0, 0, torso);
-  add(body([[[-0.115, 0.30], [-0.120, 0.30], [-0.120, 0.30]], [[-0.150, 0.36], [-0.142, 0.36], [-0.110, 0.36]], [[-0.185, 0.45], [-0.168, 0.45], [-0.100, 0.45]], [[-0.175, 0.53], [-0.150, 0.53], [-0.080, 0.53]], [[-0.140, 0.56], [-0.120, 0.56], [-0.070, 0.56]]].map((r, i) => [[r[0][0], r[0][1], 0], [r[1][0], r[1][1], [0.02, 0.05, 0.062, 0.05, 0.02][i]], [r[2][0], r[2][1], [0.03, 0.075, 0.09, 0.07, 0.03][i]], [-0.05, r[2][1], 0]])), hide, 0, 0, 0, torso);       // the aerodynamic hump
-  const headG = new THREE.Group(); headG.position.set(0.02, 0.66, 0); torso.add(headG); headG.rotation.z = 1.0;
-  const hp = (x, P) => P.map(([y, z]) => [x, y, z]);
-  add(body([hp(0.152, [[0.055, 0], [0.050, 0.03], [0.01, 0.052], [-0.045, 0.045], [-0.055, 0]]), hp(0.125, [[0.125, 0], [0.112, 0.055], [0.035, 0.094], [-0.050, 0.075], [-0.070, 0]]), hp(0.06, [[0.183, 0], [0.164, 0.072], [0.055, 0.122], [-0.050, 0.092], [-0.078, 0]]), hp(-0.02, [[0.200, 0], [0.180, 0.078], [0.065, 0.128], [-0.035, 0.098], [-0.066, 0]]), hp(-0.10, [[0.176, 0], [0.155, 0.068], [0.070, 0.110], [-0.010, 0.080], [-0.035, 0]]), hp(-0.155, [[0.118, 0], [0.108, 0.040], [0.072, 0.062], [0.040, 0.045], [0.030, 0]])], { su: 6, sv: 6 }), white, 0, 0, 0, headG);
-  add(body([hp(0.13, [[0.128, 0], [0.126, 0.012], [0.118, 0.022], [0.11, 0]]), hp(0.06, [[0.187, 0], [0.185, 0.022], [0.172, 0.040], [0.16, 0]]), hp(-0.02, [[0.204, 0], [0.202, 0.026], [0.188, 0.048], [0.17, 0]]), hp(-0.10, [[0.181, 0], [0.178, 0.026], [0.164, 0.046], [0.14, 0]]), hp(-0.155, [[0.124, 0], [0.122, 0.018], [0.112, 0.032], [0.10, 0]])], { sv: 3 }), paint, 0, 0, 0, headG);
-  const face = (rows, k, mat) => add(panel(rows.map(([y, X0, Z0]) => [-1.32, -0.88, -0.44, 0, 0.44, 0.88, 1.32].map((q) => [Math.cos(q) * X0 * k - 0.004, y - 0.008 * q * q, Math.sin(q) * Z0 * k])), { thick: 0.004, su: 4, sv: 4, flip: true }), mat, 0, 0, 0, headG);
-  face([[0.140, 0.122, 0.112], [0.108, 0.152, 0.129], [0.068, 0.168, 0.136], [0.026, 0.166, 0.132]], 1.0, visor); face([[0.030, 0.171, 0.137], [0.018, 0.171, 0.136]], 1.0, black);
-  add(panel([[0.160, -0.022], [0.160, -0.040]].map(([x, y]) => [-1, 0, 1].map((q) => [x - 0.012 * q * q, y, q * 0.034])), { thick: 0.004, flip: true }), black, 0, 0, 0, headG);
-  add(body([hp(-0.06, [[0.196, 0], [0.190, 0.06], [0.176, 0.085], [0.17, 0]]), hp(-0.13, [[0.186, 0], [0.180, 0.065], [0.160, 0.095], [0.155, 0]]), hp(-0.195, [[0.166, 0], [0.162, 0.045], [0.150, 0.070], [0.148, 0]])], { sv: 3 }), black, 0, 0, 0, headG);
-  collapse(headG, !ghost); collapse(torso, !ghost);
-  for (const s of [-1, 1]) {
-    add(sweep([[-0.36, 1.00, s * 0.095, 0.092, 0.080], [-0.20, 0.985, s * 0.165, 0.086, 0.076], [-0.02, 0.935, s * 0.215, 0.074, 0.066], [0.105, 0.885, s * 0.232, 0.060, 0.058]], { n: 18 }), hide);                    // thigh
-    add(sweep([[0.115, 0.895, s * 0.232, 0.050, 0.052], [0.06, 0.78, s * 0.246, 0.062, 0.056], [-0.05, 0.655, s * 0.252, 0.056, 0.050], [-0.155, 0.535, s * 0.252, 0.040, 0.038]], { n: 18 }), hide);                 // shin
-    add(sweep([[0.150, 0.925, s * 0.236, 0.018, 0.024], [0.160, 0.880, s * 0.240, 0.040, 0.046], [0.125, 0.800, s * 0.250, 0.030, 0.042], [0.10, 0.76, s * 0.252, 0.012, 0.022]], { n: 14 }), glove);                     // knee, its slider
-    add(sweep([[-0.085, 0.635, s * 0.252, 0.056, 0.050], [-0.150, 0.555, s * 0.252, 0.046, 0.042], [-0.200, 0.490, s * 0.250, 0.040, 0.038]], { n: 16 }), hide);
-    add(sweep([[-0.255, 0.478, s * 0.250, 0.030, 0.032], [-0.215, 0.482, s * 0.250, 0.046, 0.040], [-0.11, 0.482, s * 0.250, 0.031, 0.042], [-0.025, 0.486, s * 0.248, 0.018, 0.030]], { n: 16 }), glove);           // boot
-    add(sweep([[0.00, 1.215, s * 0.150, 0.072, 0.068], [0.070, 1.200, s * 0.222, 0.066, 0.064], [0.17, 1.150, s * 0.290, 0.052, 0.050], [0.255, 1.095, s * 0.325, 0.046, 0.046]], { n: 18 }), hide);                       // upper arm
-    add(sweep([[0.245, 1.102, s * 0.325, 0.044, 0.044], [0.33, 1.078, s * 0.324, 0.047, 0.044], [0.415, 1.055, s * 0.306, 0.034, 0.036]], { n: 18 }), hide);                                                             // forearm
-    add(sweep([[0.03, 1.262, s * 0.175, 0.016, 0.034], [0.075, 1.246, s * 0.240, 0.032, 0.050], [0.14, 1.200, s * 0.285, 0.026, 0.044]], { n: 14 }), glove); add(new THREE.SphereGeometry(0.047, 16, 12), glove, 0.243, 1.098, s * 0.336).scale.set(1, 1, 0.7);
-    add(sweep([[0.385, 1.082, s * 0.308, 0.040, 0.040], [0.43, 1.056, s * 0.302, 0.036, 0.042], [0.478, 1.044, s * 0.296, 0.030, 0.044], [0.496, 1.022, s * 0.294, 0.018, 0.040]], { n: 14 }), glove);                 // glove round the grip
-  }
+  // ----- rider: tucked in, knees in the cuts of the tank (render/rider.js: he has joints) -----
+  const rider = buildRider(d, { mats: { suit, hide, glove, white, paint, visor, black }, ghost, add });
 
   // lights
   const lamp = (c, x, y, z, r = 0.02) => { const mat = lampMat(c.r, c.g, c.b); if (!ghost) keep(add(new THREE.SphereGeometry(r, 8, 6), mat, x, y, z)); return mat; };
@@ -289,7 +267,7 @@ export function buildBike(ghost = false, tint = 0x66ddff) {       // (a ghost is
   const cg0 = massProps(FUEL0).cg;
   return {
     root, nozzles, sides, design: d,
-    inside(on) { torso.visible = !on; },                                          // seen through the rider's own eyes: no helmet and no back in the way
+    inside(on) { rider.inside(on); },                                          // seen through the rider's own eyes: no helmet and no back in the way
     update(b, time, lean = 0, dt = 1 / 60) {
       d.position.set(-b.mp.cg[0], -b.mp.cg[1], -b.mp.cg[2]);
       root.position.set(b.p[0], b.p[1], b.p[2]);
@@ -317,11 +295,7 @@ export function buildBike(ghost = false, tint = 0x66ddff) {       // (a ghost is
       const down = b.agl < 2.5 ? 1 : 0;
       for (const st of stand) { st.k += (down - st.k) * Math.min(1, dt * 4); st.g.rotation.x = st.s * (1 - st.k) * 1.25; st.g.scale.setScalar(0.35 + 0.65 * st.k); }
       if (!ghost) tailLamp.color.setRGB(b.brake > 0.3 ? 16 : 5, 0.2, 0.12);
-      // rider leans into the turn and tucks at speed
-      torso.rotation.x += (lean * 0.32 - torso.rotation.x) * 0.1;
-      const tuck = Math.min(1, b.airspeed / 70);
-      torso.rotation.z += (-1.10 - 0.10 * tuck - torso.rotation.z) * 0.08;
-      headG.rotation.z = 1.0 + 0.10 * tuck; headG.rotation.y = -lean * 0.4;
+      rider.update(b, time, lean, dt);             // he leans into the turn, tucks at speed, and does his figures
       const blink = (time * 1.1) % 1;
       strobe.color.setScalar(blink < 0.06 || (blink > 0.14 && blink < 0.2) ? 14 : 0.05);
       if (!ghost) { navL.color.setRGB(8, 0.2, 0.1); navR.color.setRGB(0.2, 8, 0.4); }

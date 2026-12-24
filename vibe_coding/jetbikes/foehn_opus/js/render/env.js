@@ -10,6 +10,7 @@ export const TIMES = {
   afternoon: { name: 'אחר הצהריים', az: 2.75, el: 0.52, cloud: 0.46, haze: 1.0 },
   golden: { name: 'שעת הזהב', az: 2.95, el: 0.2, cloud: 0.46, haze: 1.2 },
   dusk: { name: 'דמדומים', az: 3.05, el: 0.06, cloud: 0.55, haze: 1.5 },
+  night: { name: 'לילה', az: 2.35, el: 0.52, cloud: 0.36, haze: 0.8, night: 1 },        // a full moon where the sun would be: the same light, a small part of it, and blue
 };
 
 // Weather. "ov" is how overcast it is; under an overcast the sky table turns to an even grey
@@ -38,7 +39,7 @@ export const U = {
   uClipY: { value: -1e9 },
   uHole: { value: new THREE.Vector4(0, 0, 0, 0) },                 // the shaft on the island: x, z, radius (nothing of the ground or the water is drawn inside it)
   uSunAz: { value: 0 },
-  uWx: { value: new THREE.Vector4(0, 0, 0, 0) },                   // overcast, wet ground, snow cover, -
+  uWx: { value: new THREE.Vector4(0, 0, 0, 0) },                   // overcast, wet ground, snow cover, night
   uNoise3: { value: null },                                        // the inside of the clouds (render/clouds.js)
   uCloudTex: { value: null }, uCloudRes: { value: new THREE.Vector3(1, 1, 0) },     // the clouds as drawn for this view; width, height of the picture being drawn, 1 when there are any
   uShadowPx: { value: 1 / 2048 },
@@ -126,6 +127,7 @@ export function setTime(key, renderer, wx = WEATHER.clear) {
       for (let i = 0; i < LW; i++) { const q = (j * LW + i) * 4; f32[q] += (g * 0.93 - f32[q]) * wx.ov; f32[q + 1] += (g * 0.97 - f32[q + 1]) * wx.ov; f32[q + 2] += (g * 1.04 - f32[q + 2]) * wx.ov; }
     }
   }
+  if (t.night) for (let q = 0; q < f32.length; q += 4) { const m = 0.3 * f32[q] + 0.55 * f32[q + 1] + 0.15 * f32[q + 2]; f32[q] = (0.4 * f32[q] + m * 0.42) * 0.042; f32[q + 1] = (0.4 * f32[q + 1] + m * 0.56) * 0.042; f32[q + 2] = (0.4 * f32[q + 2] + m * 0.88) * 0.042; }
   lutData = f32;
   const half = new Uint16Array(f32.length);
   for (let i = 0; i < f32.length; i++) half[i] = THREE.DataUtils.toHalfFloat(Math.min(f32[i], 60000));
@@ -137,6 +139,7 @@ export function setTime(key, renderer, wx = WEATHER.clear) {
   const tr = sunTransmittance(s, 1400, t.haze);
   const k = SUN_I * 0.115 * wx.sun;
   U.uSunCol.value.setRGB(tr[0] * k * 1.30, tr[1] * k * 1.20, tr[2] * k * 1.08);      // (a stronger, warmer sun against blue shade: the light of a clear mountain day)
+  if (t.night) U.uSunCol.value.setRGB(0.150 * k * 0.62, 0.150 * k * 0.80, 0.150 * k * 1.12);
   // ambient: mean of the upper sky, a little bounce from below
   const amb = [0, 0, 0]; let n = 0;
   for (let j = Math.floor(LH * 0.35); j < LH; j++) for (let i = 0; i < LW; i += 4) { const q = (j * LW + i) * 4; amb[0] += f32[q]; amb[1] += f32[q + 1]; amb[2] += f32[q + 2]; n++; }
@@ -150,8 +153,8 @@ export function setTime(key, renderer, wx = WEATHER.clear) {
   U.uCloud.value.x = Math.max(t.cloud, wx.cloud);
   // (in fair weather the air is thick enough to read distance by: a ridge 5 km away is clearly bluer than one at 1 km)
   U.uFog.value.set(wx.ov > 0 ? 2.0e-5 * t.haze * wx.fog : 3.7e-5 * t.haze, wx.ov > 0 ? 1 / 5000 : 1 / 1500, 900, 1);
-  U.uWx.value.set(wx.ov, wx.wet, wx.snow, 0);
-  return { sun: s, key };
+  U.uWx.value.set(wx.ov, wx.wet, wx.snow, t.night || 0);
+  return { sun: s, key, night: t.night || 0 };
 }
 // sky radiance looked up on the CPU (for lights, fog of built-in materials)
 export function skyColor(az, el) {

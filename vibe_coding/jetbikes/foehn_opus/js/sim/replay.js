@@ -119,7 +119,7 @@ export class Recorder {
     const w = g.sim.windW; w[0] = mix(4); w[1] = mix(5); w[2] = mix(6);
     let j = HDR;
     for (const [obj, key, n, bool] of this.fields) {
-      if (n) { const v = obj[key]; for (let i = 0; i < n; i++, j++) v[i] = mix(j); } else { obj[key] = bool ? a[ao + j] > 0.5 : mix(j); j++; }
+      if (n) { const v = obj[key]; for (let i = 0; i < n; i++, j++) v[i] = mix(j); } else { obj[key] = bool ? a[ao + j] > 0.5 : key === 'pose' ? Math.max(a[ao + j], b[bo + j]) : mix(j); j++; }      // (a pose is a name, not an amount)
     }
     const q = g.bike.q, l = Math.hypot(q[0], q[1], q[2], q[3]) || 1; q[0] /= l; q[1] /= l; q[2] /= l; q[3] /= l;
     return mix(3);

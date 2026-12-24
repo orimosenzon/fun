@@ -21,7 +21,13 @@ export function buildSky(scene) {
         float mu = dot(d, uSunDir);
         // sun disc with limb darkening, and a tight glow
         float disc = smoothstep(0.99985, 0.99996, mu);
-        col += uSunCol * (disc * 60.0 + pow(max(mu, 0.0), 900.0) * 3.0 + pow(max(mu, 0.0), 60.0) * 0.12) * (1.0 - uWx.x);   // no sun disc through an overcast
+        if (uWx.w > 0.5) {                                  // the moon, with its seas, and the stars
+          vec3 mx = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.0))), my = cross(mx, uSunDir); vec2 mq = vec2(dot(d, mx), dot(d, my)) / 0.021; float mr = dot(mq, mq);
+          if (mu > 0.0 && mr < 1.0) { float seas = vfine(mq * 2.1 + 40.0) * 0.6 + vfine(mq * 5.0 + 9.0) * 0.4; col += vec3(1.5, 1.45, 1.3) * (0.55 + 0.6 * seas) * smoothstep(1.0, 0.9, mr) * (1.0 - uWx.x); }
+          col += vec3(0.22, 0.28, 0.42) * (0.10 * pow(max(mu, 0.0), 300.0) + 0.05 * pow(max(mu, 0.0), 30.0)) * (1.0 - uWx.x);
+          vec3 q = d * 210.0, qi = floor(q), qf = fract(q) - 0.5; vec4 h = textureLod(uNoise, (qi.xy + qi.z * vec2(37.0, 17.0) + 0.5) / 256.0, 0.0); float mag = pow(h.b, 9.0), st = smoothstep(0.30, 0.0, length(qf - (vec3(h.rg, fract(h.r * 7.0 + h.g * 3.0)) - 0.5) * 0.6)) * step(0.955, h.a) * (0.25 + 2.4 * mag);
+          float band = exp(-pow(dot(d, normalize(vec3(0.45, 0.35, -0.82))) * 3.6, 2.0)); col += (mix(vec3(0.8, 0.9, 1.2), vec3(1.2, 1.0, 0.8), h.r) * st * (0.8 + 0.2 * sin(uTime * (3.0 + 5.0 * h.g) + h.r * 60.0)) + vec3(0.030, 0.036, 0.055) * band * (0.3 + 1.1 * fbm3(d.xz * 9.0 + d.y * 5.0))) * smoothstep(0.0, 0.14, d.y) * (1.0 - uWx.x);
+        } else col += uSunCol * (disc * 60.0 + pow(max(mu, 0.0), 900.0) * 3.0 + pow(max(mu, 0.0), 60.0) * 0.12) * (1.0 - uWx.x);   // no sun disc through an overcast
         if (uCloudRes.z > 0.5) {
           // the clouds of render/clouds.js, made small: five taps hide the grain of the march
           vec2 uv = gl_FragCoord.xy / uCloudRes.xy, px = 1.0 / vec2(textureSize(uCloudTex, 0));

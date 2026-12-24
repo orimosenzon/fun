@@ -8,6 +8,10 @@
 - `js/sim/buildings.js` כבר לא בשימוש (נשאר מהמקור, `bake_models.mjs` עוד כותב אותו).
 - תא הרוכב: `model.inside(true)` מסתיר גוף וקסדה, אחרת המצלמה מסתכלת על הקסדה.
 - עלות: הצללת הקרקע היא החלק היקר (כ-7 מ"ש מתוך 16 ב-1440p). כל פרט חדש שם צריך תנאי מרחק. המקום הכבד ביותר: כיכר הכפר.
+- **עכבר ותעלולים (23/12/2026):** `js/sim/aim.js` = סימן הכוונה (מצב טהור, `tests/mouse.mjs`), `js/sim/stunts.js` = הגדרת התרגילים, הניקוד והשרשרת (`tests/stunts.mjs`), `stuntLaw` ב-`fcs.js` = השליטה בזמן סלטה או גלגול, `js/render/rider.js` = הרוכב ותנוחותיו. הגדרות: `save.set.mouse`, `save.set.mInv`. בלי עכבר ובלי תעלול הפיזיקה זהה ל-`physics.mjs`/`events.mjs` הקודמים.
+- **המבצר הקסום (23/12/2026):** `js/sim/fantasy.js` = מיקום והתנגשויות (נקרא מ-`castle.js`), `js/render/fantasy.js` = מה שעומד, `js/render/fantasyLive.js` = מה שזז או זוהר. כל פריט חדש: להריץ `tests/castle.mjs` (המסלול פנוי).
+- **הפסלים מגולפים בקוד:** `tools/sculpt/figures.py` (שדות מרחק) נבנה עם `python tools/sculpt/build.py [שם]` אל `assets/models/fantasy.bin`. דורש numpy, scikit-image, fast-simplification ב-venv. `out/` לא בגיט: בלי הקבצים שם, בנייה של דמות אחת תארוז רק אותה, ולכן בפעם הראשונה בונים הכול (הדרקון כ-3.5 דקות). צפייה: `tools/sculpt/view.html?f=king`.
+- **לילה:** `TIMES.night` ב-`env.js` הוא ירח במקום השמש; `uWx.w` = לילה בכל השיידרים.
 - כרום נסתר (headless) ב-2560x1440 נחנק בעצמו סביב 45 עד 50 fps, גם במקור. קצב מודדים רק עם `tools/compare.py --fps`, כשהמחשב פנוי.
 
 ---

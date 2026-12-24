@@ -10,6 +10,7 @@ import { buildEvent, eventById } from './courses.js';
 import { indoor } from './castle.js';
 import { syncUnder } from './tunnel.js';
 import { Gun } from './gun.js';
+import { Stunts } from './stunts.js';
 import { clamp, dot, sub, len, yprOf, qrot } from './vmath.js';
 
 export const CRASH_WAIT = 2.4;
@@ -29,6 +30,7 @@ export class Game {
     this.crashes = 0; this.misses = 0; this.landT = 0; this.stateT = 0; this.tick = 0;
     this.respawnPose = null;
     this.gun = new Gun();
+    this.stunts = new Stunts(this);          // flips and the rider's figures, and the chain of them
     this.windLevel = 1; this.windSeed = 7;   // the UI sets these (0 calm .. 3 storm; a new seed for every run)
     this.fig = { loop: 0, roll: 0, inv: false, loops: 0, rolls: 0 };   // aerobatic figures: how far round the bike has come
   }
@@ -65,7 +67,7 @@ export class Game {
     syncUnder(st.p); this.sim.reset(st.p, st.yaw); this.sim.t = 0;
     this.cp = 0; this.time = 0; this.penalty = 0; this.vt = 0; this.ghost = []; this.splits = [];
     this.score = 0; this.combo = 1; this.lowT = 0; this.crashes = 0; this.misses = 0; this.landT = 0; this.tick = 0;
-    this.fig = { loop: 0, roll: 0, inv: false, loops: 0, rolls: 0 };
+    this.fig = { loop: 0, roll: 0, inv: false, loops: 0, rolls: 0 }; this.stunts.reset();
     this.respawnPose = { p: st.p, yaw: st.yaw, speed: 0 };
     this.state = 'countdown'; this.stateT = this.ev.id === 'free' ? 0.01 : 3;
     this.prevP = this.bike.p.slice();
@@ -106,7 +108,7 @@ export class Game {
     if (ctl.vt !== undefined) this.vt = ctl.vt;
     else {
       const fwd = dot(b.v, qrot(b.q, [1, 0, 0]));
-      this.vt = clamp(this.vt + (ctl.throttle || 0) * 20 * dt, V_MIN, V_MAX);
+      this.vt = clamp(this.vt + (ctl.throttle || 0) * 20 * dt + (ctl.dvt || 0), V_MIN, V_MAX);      // (dvt: the wheel of the mouse, in m/s)
       if (ctl.brake) this.vt = Math.max(0, Math.min(this.vt, fwd) - 30 * dt);
       if (ctl.boost && !b.abLock) this.vt = clamp(Math.max(this.vt, fwd + 3), V_MIN, V_MAX + 30);
       else if (this.vt > V_MAX) this.vt = Math.max(V_MAX, Math.min(this.vt, fwd));
@@ -114,9 +116,10 @@ export class Game {
     // touchdown cuts the engine: resting on the skids with no throttle, climb or boost asked
     // for, any leftover target speed (a few km/h, or backwards after S) would keep the flight
     // computer awake and lift the bike off again
-    if (b.contactN > 0.25 * b.mp.m * G && len(b.v) < 4 && !ctl.boost && (ctl.pitch || 0) <= 0.05 && (ctl.vt !== undefined ? Math.abs(ctl.vt) < 3 : !(ctl.throttle > 0))) this.vt = 0;
+    if (b.contactN > 0.25 * b.mp.m * G && len(b.v) < 4 && !ctl.boost && (ctl.pitch || 0) <= 0.05 && (ctl.vt !== undefined ? Math.abs(ctl.vt) < 3 : !(ctl.throttle > 0) && !(ctl.dvt > 0))) this.vt = 0;
     const inp = this.state === 'finished' ? { turn: 0, pitch: 0, vt: 0, brake: true }
       : { turn: ctl.turn || 0, pitch: ctl.pitch || 0, strafe: ctl.strafe || 0, vt: this.vt, boost: !!ctl.boost, brake: !!ctl.brake, noDive: !!ctl.noDive };
+    if (ctl.vt === undefined) { const k = this.stunts.grip; inp.turn *= k; inp.pitch *= k; }      // no hands, no bars
     if (ctl.fire && this.gunOn && this.state === 'fly') this.gun.trigger = true;
     this.sim.advance(dt, inp, () => this.onTick());
     if (this.state === 'fly' && this.ev.id !== 'free') this.time += dt;
@@ -131,15 +134,16 @@ export class Game {
     const fc = this.sim.fcs, fig = this.fig;
     if (fc.bail) { this.emit('acro', { on: false, why: fc.bail }); fc.bail = null; }
     b.smoke = fc.aerobatic && this.state === 'fly';
-    if (fc.aerobatic) {
+    this.stunts.step(1 / 120);
+    if (fc.aerobatic && !fc.stunt) {
       // a loop is once round in pitch that went over the top (a flat circle on its side is a turn);
       // a roll is once round the nose. A pause between the quarters of a roll does not spoil it.
       fig.loop += b.w[2] / 120; fig.roll += b.w[0] / 120;
       if (Math.abs(b.w[2]) < 0.2) fig.loop *= 1 - 1 / 180;
       if (Math.abs(b.w[0]) < 0.3) fig.roll *= 1 - 1 / 480;
       if (Math.abs(fig.loop) > 1.2 && qrot(b.q, [0, 1, 0])[1] < -0.5) fig.inv = true;
-      if (Math.abs(fig.loop) >= 6.1) { if (fig.inv && this.state === 'fly') { fig.loops++; this.score += 400; this.emit('trick', { kind: 'loop', n: fig.loops }); } fig.loop -= Math.sign(fig.loop) * 2 * Math.PI; fig.inv = false; }
-      if (Math.abs(fig.roll) >= 6.1) { if (this.state === 'fly') { fig.rolls++; this.score += 250; this.emit('trick', { kind: 'roll', n: fig.rolls }); } fig.roll -= Math.sign(fig.roll) * 2 * Math.PI; }
+      if (Math.abs(fig.loop) >= 6.1) { if (fig.inv && this.state === 'fly') { fig.loops++; this.stunts.add('loop', 400); } fig.loop -= Math.sign(fig.loop) * 2 * Math.PI; fig.inv = false; }
+      if (Math.abs(fig.roll) >= 6.1) { if (this.state === 'fly') { fig.rolls++; this.stunts.add('roll', 250); } fig.roll -= Math.sign(fig.roll) * 2 * Math.PI; }
     }
     if (this.state !== 'fly') { this.prevP = p.slice(); return; }
     // --- crashes ---
@@ -216,6 +220,7 @@ export class Game {
   }
   crash(reason) {
     const b = this.bike;
+    this.stunts.close(false); this.stunts.reset();
     this.crashes++; this.combo = 1; this.lowT = 0;
     this.emit('crash', { reason, p: b.p.slice(), v: b.v.slice(), water: reason === 'water' });
     this.state = 'crashed'; this.stateT = CRASH_WAIT;
@@ -228,7 +233,7 @@ export class Game {
       b.v[1] = Math.sin(r.pitch || 0) * r.speed;
       this.vt = r.speed;
     } else { this.sim.reset([r.p[0], groundAt(r.p[0], r.p[2]), r.p[2]], r.yaw); this.vt = 0; }
-    b.fuel = Math.max(fuel, 10);
+    b.fuel = Math.max(fuel, 10); this.stunts.reset();
     syncUnder(b.p);
     this.state = 'fly'; this.prevP = b.p.slice();
     this.emit('respawn');

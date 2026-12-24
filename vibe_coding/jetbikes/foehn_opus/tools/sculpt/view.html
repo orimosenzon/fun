@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#8fa3b5}</style>
+<!-- the figures of assets/models/fantasy.bin, one at a time:  view.html?f=king&yaw=30&pitch=10&zoom=1&y=0.5 -->
+<script type="module">
+import * as THREE from '../../lib/three.module.min.js';
+const q = new URLSearchParams(location.search), g = (k, d) => (q.has(k) ? +q.get(k) : d);
+const b = await (await fetch('../../assets/models/fantasy.bin')).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, e = H[q.get('f')];
+const P = new Uint16Array(b, o + e.p, e.n * 3), Q = new Int8Array(b, o + e.q, e.n * 4), U = new Uint8Array(b, o + e.q, e.n * 4), p = new Float32Array(e.n * 3), nn = new Float32Array(e.n * 3), c = new Float32Array(e.n * 3);
+for (let i = 0; i < e.n; i++) for (let k = 0; k < 3; k++) { p[i * 3 + k] = e.lo[k] + P[i * 3 + k] / 65535 * (e.hi[k] - e.lo[k]); nn[i * 3 + k] = Q[i * 4 + k] / 127; c[i * 3 + k] = U[i * 4 + 3] / 255; }
+const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(p, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); G.setAttribute('color', new THREE.BufferAttribute(c, 3)); G.setIndex(new THREE.BufferAttribute(e.big ? new Uint32Array(b, o + e.i, e.t * 3) : new Uint16Array(b, o + e.i, e.t * 3), 1));
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(innerWidth, innerHeight); R.shadowMap.enabled = true; document.body.append(R.domElement);
+const S = new THREE.Scene(); S.background = new THREE.Color(0x8fa3b5); const m = new THREE.Mesh(G, new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xb8b0a0, roughness: 0.9, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; S.add(m);
+const h = Math.max(e.hi[0] - e.lo[0], e.hi[1] - e.lo[1], e.hi[2] - e.lo[2]), C = new THREE.Vector3((e.lo[0] + e.hi[0]) / 2, e.lo[1] + (e.hi[1] - e.lo[1]) * g('y', 0.5), (e.lo[2] + e.hi[2]) / 2); if (q.has('cx')) C.set(g('cx', 0), g('cy', 0), g('cz', 0));
+S.add(new THREE.HemisphereLight(0xcfe0f5, 0x6a6050, 1.5)); const L = new THREE.DirectionalLight(0xfff0d8, 3.2); L.position.copy(C).add(new THREE.Vector3(1, 1.1, -0.9).multiplyScalar(h)); L.target.position.copy(C); L.castShadow = true; L.shadow.mapSize.set(2048, 2048); L.shadow.normalBias = h * 0.003; Object.assign(L.shadow.camera, { left: -h, right: h, top: h, bottom: -h, far: h * 4 }); S.add(L, L.target);
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, h / 100, h * 10), a = g('yaw', 30) / 57.3, t = g('pitch', 8) / 57.3, d = h * 2.1 / g('zoom', 1); cam.position.copy(C).add(new THREE.Vector3(Math.cos(a) * Math.cos(t), Math.sin(t), Math.sin(a) * Math.cos(t)).multiplyScalar(d)); cam.lookAt(C); R.render(S, cam); document.title = 'ready';
+</script>
