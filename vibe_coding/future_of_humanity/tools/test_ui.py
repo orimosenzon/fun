@@ -7,6 +7,9 @@ def ok(c, m): print('✓' if c else '✗', m); err.append(m) if not c else None
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome', headless=True, args=['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl']); pg = b.new_page(viewport={'width': 1400, 'height': 820}); pg.on('pageerror', lambda e: err.append(str(e)) or print('ERR', e)); pg.on('console', lambda m: m.type == 'error' and (err.append(m.text), print(m.text)))
     pg.goto(f'http://127.0.0.1:{port}/'); pg.wait_for_function('window.ready', timeout=40000)
+    top = "(()=>{const r=document.querySelector('#modal .dlg').getBoundingClientRect();return !!document.elementFromPoint(r.left+r.width/2,r.top+r.height/2).closest('#modal')})()"
+    for a in ('how', 'src'): pg.click(f'#start [data-a={a}]'); ok(pg.evaluate(top), f'החלון {a} מעל מסך הפתיחה'); pg.keyboard.press('Escape')
+    pg.click('#start [data-a=demo]'); ok(pg.evaluate(top), 'חלון הסרטון מעל מסך הפתיחה'); pg.wait_for_timeout(2500); v = pg.evaluate("(()=>{const v=document.querySelector('#modal video');return [v.currentTime,v.duration,v.videoWidth,v.error&&v.error.code]})()"); ok(v[0] > .5 and v[1] > 150 and v[2] == 1920, f'סרטון ההדגמה מתנגן: {v}'); pg.keyboard.press('Escape'); ok(pg.evaluate("document.querySelector('#modal').hidden && !document.querySelector('video')"), 'סגירת הסרטון עוצרת אותו')
     pg.click('[data-c=deepseek]'); pg.click('[data-a=new]'); pg.click('#modal [data-a=close]'); ok(pg.evaluate("s.player") == 'deepseek', 'מתחילים עם החברה שנבחרה')
     J = pg.evaluate; ok(J("G$.V.sel") == 'china', 'המפה נפתחת על אזור הבית')
     a = J("s.companies.deepseek.teams.safety"); pg.click('[data-k=psafety]'); ok(J("s.companies.deepseek.teams.safety") == a + 1, 'גיוס צוות'); pg.click('[data-k=mproduct]'); pg.click('[data-k=pbenefit]'); ok(J("s.companies.deepseek.teams.benefit") == 1, 'העברת צוות')
