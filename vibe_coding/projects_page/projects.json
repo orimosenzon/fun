@@ -873,6 +873,46 @@
       "grid": "projects",
       "projects": [
         {
+          "title": "עתיד האנושות",
+          "icon": "🌍",
+          "theme": "t-teal",
+          "dir": "future_of_humanity",
+          "tags": [
+            "אסטרטגיה בזמן אמת",
+            "2.5D",
+            "סימולציה",
+            "Canvas",
+            "Vanilla JS"
+          ],
+          "desc": "<strong style=\"color:#2dd4bf\">אתם בראש חברת בינה מלאכותית. אפשר לנצח במירוץ ולהחריב את העולם, ואפשר גם אחרת.</strong><br> משחק אסטרטגיה בזמן אמת על המירוץ לבינה מלאכותית, עם שבע חברות ומנהיגים אמיתיים, חוות שרתים, רובוטים ורחפנים. ערפל הקרב הוא חוסר שקיפות: בלי חוקים לא יודעים מה קורה במעבדות, כולל במעבדה שלכם. שלושה עידנים, אמנות עולמיות ועשרה סופים. כולל סרטון של משחק לדוגמה, עם קריינות.",
+          "links": [
+            {
+              "href": "future_of_humanity/index.html",
+              "style": "primary",
+              "label": "▶ שחק עכשיו",
+              "external": false
+            },
+            {
+              "href": "future_of_humanity/video/demo.mp4",
+              "style": "secondary",
+              "label": "🎬 סרטון: משחק לדוגמה",
+              "external": false
+            },
+            {
+              "href": "https://github.com/orimosenzon/fun/tree/master/vibe_coding/future_of_humanity",
+              "style": "secondary",
+              "label": "📁 קוד מקור",
+              "external": true
+            }
+          ],
+          "badges": [
+            {
+              "type": "live",
+              "label": "LIVE"
+            }
+          ]
+        },
+        {
           "title": "איש-ציפור",
           "icon": "🪶",
           "theme": "t-cyan",
