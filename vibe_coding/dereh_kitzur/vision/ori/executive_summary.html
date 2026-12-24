@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>דרך קיצור · תקציר מנהלים</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #fff; }
+  body {
+    font-family: 'Rubik', 'Noto Sans Hebrew', 'Arial', sans-serif;
+    font-weight: 400;
+    color: #1f2a22;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page {
+    width: 210mm; height: 297mm;
+    padding: 17mm 19mm 14mm;
+    display: flex; flex-direction: column;
+    position: relative; overflow: hidden;
+  }
+  /* A faint trail across the page, in the colours of the app icon. */
+  .trail {
+    position: absolute; left: -12mm; bottom: -16mm; width: 95mm; opacity: .06;
+    pointer-events: none;
+  }
+
+  header { display: flex; align-items: center; gap: 6mm; padding-bottom: 6mm; border-bottom: 1.2pt solid #1b5e20; }
+  header img { width: 19mm; height: 19mm; border-radius: 4.5mm; }
+  header h1 { font-size: 30pt; font-weight: 700; color: #1b5e20; line-height: 1; letter-spacing: -.3pt; }
+  header .sub { font-size: 11.5pt; color: #5b6b60; margin-top: 2.2mm; font-weight: 300; }
+  header .kind {
+    margin-inline-start: auto; align-self: flex-start;
+    font-size: 9pt; color: #1b5e20; border: .8pt solid #1b5e20; border-radius: 10pt;
+    padding: 1.2mm 3.2mm; font-weight: 500;
+  }
+
+  .lead {
+    font-size: 13.4pt; line-height: 1.6; margin-top: 7mm; font-weight: 400;
+  }
+  .lead b { color: #1b5e20; font-weight: 600; }
+
+  .qualities { display: flex; gap: 3mm; margin-top: 4.5mm; }
+  .qualities span {
+    flex: 1; text-align: center; font-size: 10.5pt; font-weight: 500; color: #1b5e20;
+    background: #eef5ee; border-radius: 2.5mm; padding: 2.2mm 0;
+  }
+
+  h2 {
+    font-size: 13pt; font-weight: 700; color: #1b5e20; margin: 7.5mm 0 2.6mm;
+    display: flex; align-items: center; gap: 2.5mm;
+  }
+  h2::before {
+    content: ''; width: 2.6mm; height: 2.6mm; border-radius: 50%;
+    background: #f2a900; box-shadow: 0 0 0 .9mm #fdf0c8;
+  }
+  p { font-size: 11.2pt; line-height: 1.62; }
+
+  .vision {
+    background: #f6faf6; border-inline-start: 1.4mm solid #1b5e20;
+    padding: 4mm 5mm; border-radius: 1.5mm;
+  }
+
+  ol.steps { list-style: none; counter-reset: s; }
+  ol.steps li {
+    counter-increment: s; position: relative;
+    font-size: 11pt; line-height: 1.55; padding-inline-start: 9mm; margin-bottom: 2.4mm;
+  }
+  ol.steps li::before {
+    content: counter(s); position: absolute; inset-inline-start: 0; top: .4mm;
+    width: 6mm; height: 6mm; border-radius: 50%; background: #1b5e20; color: #fff;
+    font-size: 9pt; font-weight: 600; display: flex; align-items: center; justify-content: center;
+  }
+  ol.steps b { font-weight: 600; }
+
+  .two { display: flex; gap: 7mm; }
+  .two > div { flex: 1; }
+
+  footer {
+    margin-top: auto; padding-top: 4mm; border-top: .6pt solid #c9d6cc;
+    display: flex; justify-content: space-between; font-size: 9pt; color: #6b7a70;
+  }
+  footer .url { direction: ltr; unicode-bidi: isolate; }
+</style>
+</head>
+<body>
+<div class="page">
+  <svg class="trail" viewBox="0 0 200 120"><path d="M10 110 C 60 100, 70 60, 110 50 S 170 20, 190 8" fill="none" stroke="#1b5e20" stroke-width="7" stroke-linecap="round"/></svg>
+
+  <header>
+    <img src="../../web/icon-512.png" alt="">
+    <div>
+      <h1>דרך קיצור</h1>
+      <div class="sub">רשת שבילי הליכה בפרדס חנה-כרכור</div>
+    </div>
+    <div class="kind">תקציר מנהלים</div>
+  </header>
+
+  <p class="lead"><b>דרך קיצור</b> היא יוזמה של תושבים מפרדס חנה-כרכור ליצור רשת טובה של
+    שבילי הליכה במושבה: טובה מבחינת מרחק, נוחות הליכה וקישוריות, ומבחינת היחס למרחב
+    שבו היא עוברת, לתרבות, לאמנות, להיסטוריה ולקהילה של המושבה.</p>
+
+  <div class="qualities"><span>קצרה</span><span>נוחה ומוצלת</span><span>מקושרת</span><span>קשובה למקום</span></div>
+
+  <h2>החזון</h2>
+  <p class="vision">בעוד חמש עד עשר שנים יהיה קל ונוח להגיע ברגל לכל מקום במושבה. הולכי
+    רגל ילכו בטבעיות לכיוון שהם רוצים, בדרכים שעוברות בין חצרות ובין נחלות, בלי לעקוף
+    ולהאריך את הדרך. רשת שבילים מוצלת ונוחה להליכה, שמקשרת בין מוקדי עניין ותרבות,
+    ושיש בה מקום לפגוש אנשים אחרים בדרך.</p>
+
+  <h2>הצעדים בדרך לחזון</h2>
+  <ol class="steps">
+    <li><b>מיפוי.</b> אנחנו מתחילים ממיפוי מדויק של המצב הקיים, ובונים כלי דיגיטלי שמחזיק
+      את כל הידע שנצבר ומנגיש אותו לכולם.</li>
+    <li><b>קהילה.</b> אנחנו משתפים ביוזמה ארגונים וקהילות מקומיים, כמו קהילה לדורות, חוגי
+      הסיור ותיאטרון הידית: אוספים מהם מידע, משתפים אותם בחזון ופועלים איתם יחד.</li>
+    <li><b>מחקר סטטוטורי.</b> אנחנו בודקים את המצב התכנוני של השטחים במושבה, כדי להבין
+      איפה אפשר להוסיף שבילים חדשים.</li>
+    <li><b>עבודה עם המועצה.</b> אנחנו משתפים פעולה עם המועצה בטיפול בפלישות לשטחים
+      ציבוריים, בקידום תשתיות חדשות ובקביעת מדיניות.</li>
+  </ol>
+
+  <div class="two">
+    <div>
+      <h2>מה כבר עשינו</h2>
+      <p>בנינו אפליקציית מפות (GIS) עשירה, שכבר מחזיקה חלק גדול מהשבילים הקיימים
+        במושבה. המועצה אימצה את הפרויקט ותומכת בו כספית.</p>
+    </div>
+    <div>
+      <h2>מי אנחנו</h2>
+      <p>יואב טריפון הוא היוזם והמוביל של הפרויקט, ואליו הצטרפה קבוצה של תושבים.</p>
+    </div>
+  </div>
+
+  <footer>
+    <span>דרך קיצור · פרדס חנה-כרכור</span>
+    <span class="url">orimosenzon.github.io/fun/vibe_coding/dereh_kitzur</span>
+  </footer>
+</div>
+</body>
+</html>
