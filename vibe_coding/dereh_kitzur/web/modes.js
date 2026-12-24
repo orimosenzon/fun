@@ -22,7 +22,7 @@ const Modes = (() => {
       id: 'walk', icon: '🚶', name: 'הולך רגל',
       hint: 'קיצורי הדרך, השביל הסובב, המקומות שבדרך והמפגעים. בלי שום דבר מעליהם.',
       layers: () => [Layers.TRAILS_ID, 'kitzur-spots', Layers.HAZARDS_ID, Layers.SOVEV_ID],
-      tilt: true, legend: false
+      tilt: false, legend: false
     },
     {
       id: 'plan', icon: '📐', name: 'מתכנן',
@@ -53,8 +53,9 @@ const Modes = (() => {
     if (!p) return;
     Layers.setOnly(p.layers());
     Layers.setLegendOpen(p.legend);
-    // A plan is read flat, the way it is drawn; a walk is the tilted view the
-    // app opens in. TILTED lives in app.js, read here at click time.
+    // Every preset is flat since 24/12/2026, the view the app opens in; the
+    // switch stays for a preset that wants the relief. TILTED lives in app.js,
+    // read here at click time.
     const pitch = p.tilt ? TILTED : 0;
     if (map && Math.abs(map.getPitch() - pitch) > 3) {
       map.easeTo({ pitch, duration: 700 });

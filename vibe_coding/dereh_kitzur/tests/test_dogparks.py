@@ -70,7 +70,7 @@ try:
         pg.wait_for_timeout(500)
         sheet = pg.evaluate('''(() => { const s = [...document.querySelectorAll('.lay-cat')]
           .find(c => c.textContent.includes('גינות כלבים')); return s ? s.querySelector('h3, .cat-head, button').textContent : null; })()''')
-        check('the layer sheet lists it under מקומות', sheet is not None and 'מקומות' in sheet, sheet)
+        check('the layer sheet lists it under עצים וגינות', sheet is not None and 'עצים וגינות' in sheet, sheet)
         check('no page errors on a first visit', not errors, errors)
         pg.context.close()
 

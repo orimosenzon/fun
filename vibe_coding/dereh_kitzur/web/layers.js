@@ -131,6 +131,11 @@ const Layers = (() => {
    * `f` is the floors estimate in buildings.json; `k` the kind in planned.json. */
   const BUILDINGS_ID = 'buildings';
   const PLANNED_ID = 'planned';
+  /* What the plans say goes (Ori, 24/12/2026): until then one of the four
+   * kinds in "planned", where 289 red outlines were lost among 700 green
+   * lots, and "what will disappear" is its own question. data/demolish.json,
+   * also from build_buildings.py; `ok` is whether the plan is approved. */
+  const DEMOLISH_ID = 'demolish';
   const BUILDINGS_KEY = [
     { max: 1, name: 'קומה אחת', color: '#ffe0b2' },
     { max: 2, name: 'שתי קומות', color: '#ffb74d' },
@@ -141,8 +146,11 @@ const Layers = (() => {
   const PLANNED_KEY = [
     { key: 'lot', name: 'מגרש לבנייה שעוד לא נבנה', color: '#00897b', area: true },
     { key: 'line', name: 'קו בניין בתכנית שבתהליך', color: '#e65100', line: true, dash: true },
-    { key: 'new', name: 'מבנה מוצע בתכנית', color: '#1565c0', area: true },
-    { key: 'gone', name: 'מבנה קיים שתכנית קובעת להרוס', color: '#d32f2f', line: true, dash: true }
+    { key: 'new', name: 'מבנה מוצע בתכנית', color: '#1565c0', area: true }
+  ];
+  const DEMOLISH_KEY = [
+    { key: 'ok', name: 'בתכנית מאושרת', color: '#c62828', area: true },
+    { key: 'proc', name: 'בתכנית שעוד בתהליך', color: '#f57c00', line: true, dash: true }
   ];
 
   /* Labels (Ori, 23/12/2026): a switch that takes every name off the map -
@@ -1210,20 +1218,51 @@ const Layers = (() => {
       gridStyle: 'planned',
       note: 'איפה עומדים לקום בניינים חדשים. אין מקור ציבורי שמפרט "בניינים '
         + 'מתוכננים": מאגר בקשות ההיתר של הוועדה המקומית סגור לשליפה, ושכבות '
-        + 'המבנים שלה מושבתות. לכן השכבה מורכבת מארבעה דברים שכן מתפרסמים. '
+        + 'המבנים שלה מושבתות. לכן השכבה מורכבת משלושה דברים שכן מתפרסמים. '
         + 'בירוק: מגרש שהתכנית התקפה מייעדת לבנייה (מגורים, מבני ציבור, מסחר, '
         + 'תעסוקה) ואין עליו היום בניין, לפי הקומפילציה של הוועדה מול קווי המתאר '
         + 'של הבניינים. שם ייבנו הבתים הבאים, אבל בניין שהושלם לאחרונה יכול להשאיר '
         + 'מגרש "ריק". בכתום מקווקו: קווי הבניין של תכניות שעוד בתהליך, מהמאגר '
         + 'של מנהל התכנון. זה התחום שבו מותר יהיה לבנות. בכחול: מבנה שתכנית '
-        + 'משרטטת במפורש. באדום מקווקו: בניין שעומד היום ותכנית מאושרת או בתהליך '
-        + 'קובעת להרוס. לחיצה אומרת מה הייעוד, לפי איזו תכנית, ומקשרת אליה.',
+        + 'משרטטת במפורש. הבניינים שתכניות קובעות להרוס הם שכבה משלהם, '
+        + '"מבנים להריסה". לחיצה אומרת מה הייעוד, לפי איזו תכנית, ומקשרת אליה.',
       credit: 'מינהל התכנון (Xplan) · הוועדה המקומית פרדס חנה-כרכור',
       sourceName: 'מינהל התכנון',
       sourceLine: 'קווי בניין ומבנים מהמאגר המקוון של מנהל התכנון; מגרשים מהקומפילציה של הוועדה המקומית',
       linkTitle: 'התכנית',
       pinnable: false,
       on: isOn(PLANNED_ID, false)
+    });
+
+    add({
+      id: DEMOLISH_ID,
+      kind: 'places',
+      category: 'other',
+      name: 'מבנים להריסה',
+      short: 'להריסה',
+      unit: 'מבנים',
+      color: '#b71c1c',
+      dots: false,
+      labels: false,
+      groups: [],
+      plannedKey: DEMOLISH_KEY,
+      waypoints: [],
+      grid: 'data/demolish.json',
+      gridStyle: 'demolish',
+      note: 'בניינים שעומדים היום, ותכנית קובעת שייהרסו: כ-290 בכל המושבה, מתוך '
+        + 'כ-94 תכניות. בדרך כלל זה מפנה מקום לדרך, לשטח ציבורי או לבנייה חדשה, '
+        + 'ולפעמים זה רק מחסן או תוספת. באדום: התכנית אושרה. בכתום מקווקו: התכנית '
+        + 'עוד בתהליך ויכולה להשתנות. גם תכנית מאושרת לא אומרת שההריסה קרובה: '
+        + 'היא תלויה בביצוע, ובתכניות ישנות היא מחכה לפעמים עשרות שנים. '
+        + 'הסימון מגיע מתשריטי התכניות במאגר של מנהל התכנון, ונשארו רק סימונים '
+        + 'שבמקומם עדיין עומד בניין, לפי קווי מתאר שבחלק מהמקומות הם בני כמה שנים. '
+        + 'לחיצה על בניין אומרת לפי איזו תכנית ומקשרת אליה.',
+      credit: 'מינהל התכנון (Xplan)',
+      sourceName: 'מינהל התכנון',
+      sourceLine: '"מבנה להריסה" מתשריטי התכניות במאגר המקוון של מנהל התכנון',
+      linkTitle: 'התכנית',
+      pinnable: false,
+      on: isOn(DEMOLISH_ID, false)
     });
 
     // Which ground is public, which is the question every shortcut eventually
@@ -1400,6 +1439,7 @@ const Layers = (() => {
     // since a building to be demolished is an outline around one.
     : l.id === BUILDINGS_ID ? 0.32
     : l.id === PLANNED_ID ? 0.34
+    : l.id === DEMOLISH_ID ? 0.35
     : l.id === PLANS_ID ? 0.5 : RANK[l.kind]);
 
   /** Rebuild the trail layers after a write, without disturbing the drafts
@@ -2195,6 +2235,7 @@ const Layers = (() => {
     if (layer.gridStyle === 'ownership') { addOwnershipGrid(layer, src, above); return; }
     if (layer.gridStyle === 'buildings') { addBuildingsGrid(layer, src, above); return; }
     if (layer.gridStyle === 'planned') { addPlannedGrid(layer, src, above); return; }
+    if (layer.gridStyle === 'demolish') { addDemolishGrid(layer, src, above); return; }
 
     map.addLayer({
       id: gridFillId(layer.id),
@@ -2521,10 +2562,10 @@ const Layers = (() => {
       id: gridFillId(layer.id),
       type: 'fill',
       source: src,
-      filter: ['in', ['get', 'k'], ['literal', ['lot', 'new', 'gone']]],
+      filter: ['in', ['get', 'k'], ['literal', ['lot', 'new']]],
       paint: {
-        'fill-color': ['match', ['get', 'k'], 'lot', col('lot'), 'new', col('new'), col('gone')],
-        'fill-opacity': ['match', ['get', 'k'], 'lot', dark ? 0.45 : 0.35, 'new', 0.6, 0.12]
+        'fill-color': ['match', ['get', 'k'], 'lot', col('lot'), col('new')],
+        'fill-opacity': ['match', ['get', 'k'], 'lot', dark ? 0.45 : 0.35, 0.6]
       }
     }, above);
     map.addLayer({
@@ -2549,14 +2590,43 @@ const Layers = (() => {
         'line-dasharray': [2, 1.5]
       }
     }, above);
+  }
+
+  /** The houses a plan says go: washed and outlined in red where the plan is
+   *  approved, a dashed orange outline where it is still in process. Over the
+   *  houses, since each one is an outline around a house that stands. */
+  function addDemolishGrid(layer, src, above) {
+    above = overHouses(above);
+    const dark = theme === 'dark';
+    const col = (k) => DEMOLISH_KEY.find((x) => x.key === k).color;
+    const ok = ['==', ['get', 'ok'], true];
+    map.addLayer({
+      id: gridFillId(layer.id),
+      type: 'fill',
+      source: src,
+      paint: {
+        'fill-color': ['case', ok, col('ok'), col('proc')],
+        'fill-opacity': ['case', ok, dark ? 0.4 : 0.3, 0.15]
+      }
+    }, above);
+    map.addLayer({
+      id: gridLineId(layer.id),
+      type: 'line',
+      source: src,
+      filter: ok,
+      paint: {
+        'line-color': dark ? '#ff8a80' : col('ok'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1, 17, 2.4]
+      }
+    }, above);
     map.addLayer({
       id: gridDashId(layer.id),
       type: 'line',
       source: src,
-      filter: kind('gone'),
+      filter: ['!', ok],
       paint: {
-        'line-color': dark ? '#ff8a80' : col('gone'),
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1, 17, 2.2],
+        'line-color': dark ? '#ffb74d' : col('proc'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1, 17, 2.4],
         'line-dasharray': [1.5, 1]
       }
     }, above);
@@ -3093,6 +3163,10 @@ const Layers = (() => {
         const near = map.getLayer(planLine) && map.getLayoutProperty(planLine, 'visibility') !== 'none'
           ? map.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]],
             { layers: [planLine] }) : [];
+        // A house to be demolished is the most particular of the three: it
+        // is drawn around one house, inside the lot a plan has in mind.
+        const doomed = under.find((f) => f.layer.id === gridFillId(DEMOLISH_ID));
+        if (doomed) { Buildings.pick(DEMOLISH_ID, doomed.id, doomed.properties, e.lngLat, use ? use.properties : null); return; }
         const plan = near[0] || under.find((f) => f.layer.id === gridFillId(PLANNED_ID));
         if (plan) { Buildings.pick(PLANNED_ID, plan.id, plan.properties, e.lngLat, use ? use.properties : null); return; }
         const house = under.find((f) => f.layer.id === gridFillId(BUILDINGS_ID));
@@ -3294,20 +3368,29 @@ const Layers = (() => {
 
   /* ---------- categories ----------
    *
-   * Eleven layers is more than a flat list can carry, and they are not eleven
-   * of the same thing: the walking layers are what the app is for, the places
-   * are things somebody else wrote up, and the planning and cadastre layers are
-   * reference material you consult and put away. Three sections that fold, the
-   * way a file tree folds.
+   * Until 24/12/2026 there were four sections, and two of them held ten layers
+   * each: "שבילים" mixed the initiative's own shortcuts with the bicycle plan
+   * and the national marked trails, and "אחרים" was everything else. Ori asked
+   * for sections of no more than four, by what a layer is about, so that the
+   * name of a section is enough to know whether what you want is inside it.
    *
-   * Only the walking one is open on arrival. Somebody who opens the sheet is
-   * usually there to turn a shortcut layer on or off, and the other eight are
-   * one tap away rather than eight rows of scrolling. */
+   * Only the initiative's own section is open on arrival. Somebody who opens
+   * the sheet is usually there for the shortcuts, and the rest are one tap
+   * away. Which section a layer is in is decided here, by id, rather than on
+   * each layer: the layers are built in several places (some from the worker),
+   * and the grouping is a fact about the sheet, not about the data. */
 
   const CATEGORIES = [
-    { id: 'trails', name: 'שבילים', note: 'מה שהולכים בו' },
-    { id: 'places', name: 'מקומות', note: 'מה שיש בדרך' },
-    { id: 'other', name: 'אחרים', note: 'תכנון וקדסטר' },
+    { id: 'kitzur', name: 'דרך קיצור', note: 'השבילים והמקומות של היוזמה' },
+    { id: 'mine', name: 'שלי', note: 'מה שהקלטת או שלחת' },
+    { id: 'routes', name: 'מסלולים', note: 'מסלולים שמישהו הכין' },
+    { id: 'ride', name: 'שבילים ואופניים', note: 'שבילים מסומנים ותוכנית האופניים' },
+    { id: 'heritage', name: 'מורשת', note: 'שימור ותיעוד' },
+    { id: 'events', name: 'מקומות ואירועים', note: 'מה יש ומה קורה' },
+    { id: 'nature', name: 'עצים וגינות', note: 'עצים, צל וגינות כלבים' },
+    { id: 'buildings', name: 'מבנים ותכניות', note: 'מה עומד, מה ייבנה ומה ייהרס' },
+    { id: 'land', name: 'קרקע', note: 'ייעוד ובעלות' },
+    { id: 'bounds', name: 'גבולות', note: 'שכונות, גושים וחלקות' },
     // The one section that is not about the moshava. It has to be its own,
     // because every other layer here answers "what is around me" and this one
     // answers "how did somebody else solve this" - and because a layer three
@@ -3315,12 +3398,31 @@ const Layers = (() => {
     { id: 'world', name: 'מהעולם', note: 'ערים ללמוד מהן' }
   ];
 
-  const CAT_PREF = 'dk.cats.v1';
+  const CAT_OF_ID = {
+    [TRAILS_ID]: 'kitzur', [TRIPS_ID]: 'kitzur', [SPOTS_ID]: 'kitzur', [HAZARDS_ID]: 'kitzur',
+    drafts: 'mine', [PENDING_ID]: 'mine',
+    [MARKED_ID]: 'ride', 'bike-existing': 'ride', 'bike-proposed': 'ride',
+    maabarot: 'heritage', [MAKOM_ID]: 'heritage', [SHIMUR_ID]: 'heritage',
+    [PLACES_ID]: 'events', [HANADIV_ID]: 'events', [ART_ID]: 'events',
+    [TREES_ID]: 'nature', [CANOPY_ID]: 'nature', [DOGS_ID]: 'nature',
+    [BUILDINGS_ID]: 'buildings', [PLANNED_ID]: 'buildings', [DEMOLISH_ID]: 'buildings',
+    [PLANS_ID]: 'buildings',
+    [LANDUSE_ID]: 'land', [PUBLIC_ID]: 'land', [OWNERSHIP_ID]: 'land',
+    [HOODS_ID]: 'bounds', [BLOCKS_ID]: 'bounds', [PARCELS_ID]: 'bounds'
+  };
 
-  /* Open on arrival: the walking layers only, exactly as the other two are
-   * remembered per browser once somebody has folded or unfolded them. */
+  /* A layer the table does not name goes by the section it asked for: a new
+   * trail layer, an editor's (`tl-`) or a recording (`offroad-`), is a route;
+   * a new places layer is a place; anything else from planning is land. */
+  const CAT_FALLBACK = { trails: 'routes', places: 'events', other: 'land', world: 'world' };
+
+  const CAT_PREF = 'dk.cats.v2';
+
+  /* Open on arrival: the initiative's own section only, and after that each
+   * is remembered per browser once somebody has folded or unfolded it. A new
+   * key, because the old one's sections are gone. */
   const catOpen = (() => {
-    const fresh = { trails: true, places: false, other: false, world: false };
+    const fresh = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.id === 'kitzur']));
     try {
       const kept = JSON.parse(localStorage.getItem(CAT_PREF) || 'null');
       return kept && typeof kept === 'object' ? { ...fresh, ...kept } : fresh;
@@ -3337,10 +3439,19 @@ const Layers = (() => {
     }
   }
 
-  /** Which section a layer belongs to. A layer that names none of them is a
-   *  walking layer, because that is what a new trail layer always is. */
-  const catOf = (layer) => (
-    CATEGORIES.some((c) => c.id === layer.category) ? layer.category : 'trails');
+  /** Which section a layer belongs to. */
+  const catOf = (layer) => CAT_OF_ID[layer.id]
+    || CAT_FALLBACK[layer.category] || 'routes';
+
+  /* Inside a section, in the table's order, which reads as a sentence: what
+   * stands, what will be built, what will go, the plans behind them. Layers
+   * the table does not name keep the list's order, after those it does. */
+  const CAT_RANK = Object.keys(CAT_OF_ID);
+  const catMembers = (layers, cat) => layers
+    .filter((l) => catOf(l) === cat)
+    .map((l, i) => [l, CAT_RANK.indexOf(l.id), i])
+    .sort((a, b) => ((a[1] < 0 ? 1e3 : a[1]) - (b[1] < 0 ? 1e3 : b[1])) || a[2] - b[2])
+    .map(([l]) => l);
 
   /* ---------- the legend ---------- */
 
@@ -3498,6 +3609,7 @@ const Layers = (() => {
     if (layer.gridStyle === 'ownership') return 'כל החלקות הרשומות, לפי הטאבו';
     if (layer.gridStyle === 'buildings') return 'כל הבניינים במושבה, לפי מספר קומות משוער';
     if (layer.gridStyle === 'planned') return 'מגרשים ריקים, קווי בניין ומבנים מהתכניות';
+    if (layer.gridStyle === 'demolish') return 'בניינים שתכנית קובעת להרוס';
     if (layer.grid) return `כל ה${layer.unit} במושבה`;
     if (layer.kind === 'places') {
       const n = layer.waypoints.length;
@@ -3664,8 +3776,8 @@ const Layers = (() => {
         <span class="cat-txt">
           <span class="cat-nm">${escapeHtml(cat.name)}</span>
           <span class="cat-sub">${on.length
-            ? `${on.length} מתוך ${members.length} דלוקות`
-            : `${members.length} שכבות · ${escapeHtml(cat.note)}`}</span>
+            ? (members.length === 1 ? 'דלוקה' : `${on.length} מתוך ${members.length} דלוקות`)
+            : `${members.length === 1 ? 'שכבה אחת' : `${members.length} שכבות`} · ${escapeHtml(cat.note)}`}</span>
         </span>
         <span class="cat-dots" aria-hidden="true">${on.slice(0, 6).map((l) =>
           `<span class="lg-dot${l.dash ? ' line dash' : ''}" style="--c:${l.color}"></span>`
@@ -3706,14 +3818,14 @@ const Layers = (() => {
     // exists.
     box.innerHTML = `<div id="lay-clear-slot">${clearButton()}</div>`
       + CATEGORIES.map((cat) => {
-      const members = shownLayers.filter((l) => catOf(l) === cat.id);
+      const members = catMembers(shownLayers, cat.id);
       if (!members.length) return '';
       const open = !!catOpen[cat.id];
       return `<section class="lay-cat${open ? ' open' : ''}">
         ${catHead(cat, members)}
         <div class="cat-body" id="cat-${cat.id}"${open ? '' : ' hidden'}>
           ${members.map((l) => layerRow(l, editable)).join('')}
-          ${editable && cat.id === 'trails'
+          ${editable && cat.id === 'routes'
             ? '<button class="lay-add" data-newlayer="1">+ שכבת שבילים חדשה</button>'
             : ''}
         </div>
@@ -3727,7 +3839,7 @@ const Layers = (() => {
       box.querySelectorAll('.lay-cat').forEach((section) => {
         const head = section.querySelector('.cat-head');
         const cat = CATEGORIES.find((c) => c.id === head.dataset.cat);
-        head.outerHTML = catHead(cat, shownLayers.filter((l) => catOf(l) === cat.id));
+        head.outerHTML = catHead(cat, catMembers(shownLayers, cat.id));
       });
     };
 
@@ -3792,7 +3904,7 @@ const Layers = (() => {
     openSheet, closeSheet, render, clearAll, setOnly, onIds,
     TRAILS_ID, SPOTS_ID, HAZARDS_ID, HAZARD_RED, PLACES_ID, PENDING_ID, ART_ID, SHIMUR_ID, MAKOM_ID, PLANS_ID,
     BLOCKS_ID, HOODS_ID, PARCELS_ID, PUBLIC_ID, LANDUSE_ID, OWNERSHIP_ID, CANOPY_ID, HANADIV_ID, TREES_ID, MARKED_ID, DOGS_ID, TRIPS_ID, TRIP_GAP_M, DIFFICULTY,
-    SOVEV_ID, BUILDINGS_ID, PLANNED_ID, BUILDINGS_KEY, PLANNED_KEY,
+    SOVEV_ID, BUILDINGS_ID, PLANNED_ID, DEMOLISH_ID, BUILDINGS_KEY, PLANNED_KEY, DEMOLISH_KEY,
     resolveTrip, toTrip, pathLength, metres, isLoop,
     trailHitLayers, turnOn, tripsUsing, setObjections, objectionsNow,
     set onChange(fn) { onChange = fn; }

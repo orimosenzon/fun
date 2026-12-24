@@ -6,7 +6,9 @@
  * stands on (`u`); and data/planned.json, whose features are of four kinds
  * (`k`): an empty building lot (`lot`), a building line of a plan in process
  * (`line`), a building a plan draws (`new`) and a standing house a plan says
- * goes (`gone`). Both are built by build_buildings.py.
+ * goes (`gone`). Since 24/12/2026 the last kind is a layer of its own,
+ * data/demolish.json, whose features keep `k: 'gone'`. All three are built by
+ * build_buildings.py.
  *
  * As with the parcels and the land uses, a tap makes the feature under the
  * finger the layer's one item and selects it, so it gets the ordinary card. */
@@ -88,11 +90,13 @@ const Buildings = (() => {
     gone: 'בניין שתכנית קובעת להרוס'
   };
 
-  function planItem(id, p, geometry, at) {
+  function planItem(layerId, id, p, geometry, at) {
     const shape = rings(geometry, at);
     // A line has no ring: the card's point is where the finger was.
     const mid = (shape && middle(shape[0])) || [at.lng, at.lat];
-    const key = Layers.PLANNED_KEY.find((k) => k.key === p.k) || Layers.PLANNED_KEY[0];
+    const key = p.k === 'gone'
+      ? Layers.DEMOLISH_KEY[p.ok ? 0 : 1]
+      : Layers.PLANNED_KEY.find((k) => k.key === p.k) || Layers.PLANNED_KEY[0];
     const plan = p.t ? `תכנית ${p.t}` : '';
     let note, url, linkTitle;
     if (p.k === 'lot') {
@@ -119,10 +123,10 @@ const Buildings = (() => {
             + (p.ok ? 'התכנית אושרה, אבל הריסה בפועל תלויה בביצוע.' : 'התכנית עוד לא אושרה.');
     }
     return {
-      id: `planned-${id}`,
+      id: `${layerId}-${id}`,
       name: KIND_NAME[p.k] || 'מתוכנן',
       group: '',
-      cats: ['מתוכנן', KIND_NAME[p.k], p.t, p.use].filter(Boolean),
+      cats: [p.k === 'gone' ? 'להריסה' : 'מתוכנן', KIND_NAME[p.k], p.t, p.use].filter(Boolean),
       num: p.l || undefined,
       photos: [],
       url,
@@ -154,7 +158,7 @@ const Buildings = (() => {
       if (!shape) return;
       it = houseItem(id, f.properties, shape, at);
     } else {
-      it = planItem(id, f.properties, f.geometry, at);
+      it = planItem(layerId, id, f.properties, f.geometry, at);
       if (use && f.properties.k !== 'lot' && typeof LandUse !== 'undefined') {
         it.note += ' ' + LandUse.sentence(use);
       }

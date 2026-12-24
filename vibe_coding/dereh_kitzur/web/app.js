@@ -533,11 +533,10 @@ const map = hasGL ? new maplibregl.Map({
   style: BASEMAPS[0].style,
   center: [34.966, 32.4755],
   zoom: 13.5,
-  // Opens tilted. The moshava sits on the western slope of the Carmel foothills
-  // and a shortcut is very often a way through a dip that a flat map draws as
-  // an ordinary gap between two streets. The relief is the reason to have a map
-  // here at all, so it is what you see on arrival rather than a mode to find.
-  pitch: TILTED,
+  // Opens flat, straight down (Ori, 24/12/2026: people told him the top-down
+  // view is the more natural one). Until then it opened tilted, for the relief
+  // of the Carmel foothills; the tilt button brings that back in one tap.
+  pitch: 0,
   maxPitch: 80,
   attributionControl: { compact: true }
 }) : null;
@@ -4906,9 +4905,9 @@ function wireControls() {
   buildViewPop();
 
   if (map) {
-    // The map opens tilted, and `pitchend` only ever fires after somebody has
-    // moved it - so without this the button would sit unlit over a tilted map
-    // until the first drag.
+    // A link can open the map tilted, and `pitchend` only ever fires after
+    // somebody has moved it - so without this the button would sit unlit over
+    // a tilted map until the first drag.
     el('tilt').classList.toggle('on', map.getPitch() >= 10);
     el('tilt').addEventListener('click', () => {
       const flat = map.getPitch() < 10;

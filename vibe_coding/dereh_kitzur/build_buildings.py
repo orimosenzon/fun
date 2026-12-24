@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build web/data/buildings.json and web/data/planned.json: the houses that stand
+"""Build web/data/buildings.json, planned.json and demolish.json: the houses that stand
 in the moshava, and the ones the plans mean to put there.
 
 Ori, 23/12/2026: two new layers, "מבנים קיימים" and "מבנים מתוכננים", from
@@ -50,7 +50,10 @@ old in places, so a house finished last year can leave its lot "empty".
     python3 build_buildings.py            # Xplan from the cache if there is one
     python3 build_buildings.py --refresh  # ask Xplan again
 
-Output: web/data/buildings.json (existing) and web/data/planned.json.
+Output: web/data/buildings.json (existing), web/data/planned.json and
+web/data/demolish.json (the houses a plan says go, a layer of their own since
+24/12/2026: "what will disappear" is a different question from "what will be
+built", and 289 red outlines were lost among 700 green lots).
 """
 
 import argparse
@@ -71,6 +74,7 @@ MODEL = os.path.join(HERE, "web", "data", "model3d", "buildings.json")
 LANDUSE = os.path.join(HERE, "web", "data", "landuse.json")
 OUT_EXISTING = os.path.join(HERE, "web", "data", "buildings.json")
 OUT_PLANNED = os.path.join(HERE, "web", "data", "planned.json")
+OUT_DEMOLISH = os.path.join(HERE, "web", "data", "demolish.json")
 CACHE = os.path.join(HERE, ".cache", "buildings")
 
 ENVELOPE = "34.93,32.44,35.02,32.51"        # wider than the town; cut to it below
@@ -313,13 +317,23 @@ def build():
         "type": "FeatureCollection", "version": 1, "updated": stamp,
         "area": "פרדס חנה - כרכור", "attribution": attribution,
         "features": existing})
+    gone = [f for f in planned if f["properties"]["k"] == "gone"]
+    rest = [f for f in planned if f["properties"]["k"] != "gone"]
     bp.save_json(OUT_PLANNED, {
         "type": "FeatureCollection", "version": 1, "updated": stamp,
-        "area": "פרדס חנה - כרכור", "counts": counts,
+        "area": "פרדס חנה - כרכור",
+        "counts": {k: n for k, n in counts.items() if k != "gone"},
         "sources": ["https://ags.iplan.gov.il/xplan/",
                     "https://mg1.gis-net.co.il/PardesHanaKarkurGis/"],
-        "features": planned})
-    for path in (OUT_EXISTING, OUT_PLANNED):
+        "features": rest})
+    bp.save_json(OUT_DEMOLISH, {
+        "type": "FeatureCollection", "version": 1, "updated": stamp,
+        "area": "פרדס חנה - כרכור",
+        "counts": {"approved": sum(f["properties"]["ok"] for f in gone),
+                   "in_process": sum(not f["properties"]["ok"] for f in gone)},
+        "sources": ["https://ags.iplan.gov.il/xplan/"],
+        "features": gone})
+    for path in (OUT_EXISTING, OUT_PLANNED, OUT_DEMOLISH):
         compact(path)
         print(f"  {os.path.relpath(path, HERE)}: {os.path.getsize(path) // 1024}KB")
 

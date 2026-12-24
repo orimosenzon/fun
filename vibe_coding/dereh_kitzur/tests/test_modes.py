@@ -98,7 +98,7 @@ try:
     pg.wait_for_timeout(1200)
     s = pg.evaluate(STATE)
     check('הולך רגל goes back to the shortcuts', s['lit'] == ['walk'] and 'canopy' not in s['on'], s)
-    check('and tilts the map again', s['pitch'] > 40, s['pitch'])
+    check('and lays the map flat, the way the app opens', s['pitch'] < 5, s['pitch'])
 
     # The chips in the layer sheet are the same chips.
     pg.click('#layers')
