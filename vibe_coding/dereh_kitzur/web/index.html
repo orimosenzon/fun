@@ -320,6 +320,7 @@
   <button id="menu-share" class="menu-item"><span class="menu-ic">🔗</span>שיתוף המפה כמו שהיא</button>
   <button id="install-btn" class="menu-item" hidden><span class="menu-ic">📲</span>הוספה למסך הבית</button>
   <button id="editor-btn" class="menu-item"><span class="menu-ic">✏️</span><span id="editor-lbl">מצב עורך</span></button>
+  <button id="ask-btn" class="menu-item" hidden><span class="menu-ic">💬</span>שיחה עם קלוד<span id="ask-dot" class="ask-dot" hidden></span></button>
   <button id="gpslog-btn" class="menu-item" hidden><span class="menu-ic">📋</span>לוג הקלטה</button>
   <!-- Source, licence and author (Ori, 8/12/2026), the same strip as hanadiv
        and letras. It closes the menu because that is the one place in a
@@ -494,6 +495,8 @@
      draft.js define their modules; app.js is loaded last and drives all three. -->
 <script src="exif.js"></script>
 <script src="store.js"></script>
+<!-- ask.js: signing in with Google, and the conversation with Claude. -->
+<script src="ask.js"></script>
 <script src="layers.js"></script>
 <script src="native.js"></script>
 <script src="guide_core.js"></script>

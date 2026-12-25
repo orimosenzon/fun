@@ -1,0 +1,12 @@
+[Unit]
+Description=Derech Kitzur: wakes Claude within seconds of a message in "שיחה עם קלוד"
+After=network-online.target
+
+[Service]
+WorkingDirectory=/home/ori/fun/vibe_coding/dereh_kitzur/ask
+ExecStart=/usr/bin/python3 -u ask.py watch
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

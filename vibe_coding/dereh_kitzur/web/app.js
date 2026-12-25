@@ -4225,6 +4225,9 @@ async function boot() {
   // Confirming the stored token needs the network, so it must not hold up the
   // list. The editor badge and the publish buttons appear a moment later.
   Store.resume().then(editorChanged);
+  // A Google sign-in (ask.js): the menu's conversation with Claude, and a
+  // session that has expired stops presenting as signed in.
+  Ask.wire();
 
   if (map) {
     // Not isStyleLoaded() alone: it is also false while tiles are loading, so
@@ -4570,6 +4573,7 @@ function welcome() {
  */
 
 function editorSheet() {
+  Ask.warm();
   const head = `
     <header class="sheet-head">
       <h2>מצב עריכה</h2>
@@ -4603,15 +4607,20 @@ function editorSheet() {
       אבל כותבת למסד האמיתי. מה שתשמור ייכתב לריפו ואחרי רענון המסך יראה שוב את
       העותק הישן. להורדת <code>?local</code> מהכתובת יש מסד אחד בלבד.</p>` : '';
 
+  const g = Ask.user();
   el('editor-card').innerHTML = Store.isEditor() ? `${head}${localData}
     <p class="sheet-lead">מצב עריכה דלוק. שביל שתפרסם נכנס למפה מיד וכל מי שיפתח
       את האפליקציה יראה אותו.</p>
+    ${g ? `<p class="sheet-credit ed-google">מחובר עם Google: <bdi>${escapeHtml(g.email)}</bdi></p>
+    <button class="big-act primary" data-act="ask"><b>💬 שיחה עם קלוד</b>
+      <span>${g.role === 'owner' ? 'שאלות, וגם שינויים באפליקציה' : 'כל שאלה על דרך קיצור'}</span></button>` : ''}
     <label class="fld"><span>איך לקרוא לך (לא חובה)</span>
       <input id="ed-name" type="text" maxlength="40" value="${escapeHtml(Store.named())}"
              placeholder="השם שיירשם ליד השינויים שלך"></label>
     <button class="big-act primary" data-act="save-name"><b>שמור שם</b></button>
-    <button class="big-act" data-act="out"><b>כבה מצב עריכה</b>
-      <span>הכפתורים ייעלמו מהמסך והסיסמה תישכח במכשיר. הטיוטות שלך נשארות.</span></button>` : `${head}
+    <button class="big-act" data-act="out"><b>${g ? 'יציאה' : 'כבה מצב עריכה'}</b>
+      <span>${g ? 'הכפתורים ייעלמו מהמסך והחיבור ל-Google ייסגר במכשיר.'
+        : 'הכפתורים ייעלמו מהמסך והסיסמה תישכח במכשיר.'} הטיוטות שלך נשארות.</span></button>` : `${head}
     <p class="sheet-lead">כדי להוסיף שביל למפה לא צריך שום דבר מכאן: לוחצים על
       "הוסף קיצור" בראש המפה, הולכים בשביל, ושולחים. מצב עריכה הוא משהו
       אחר, והוא מיועד למי שמאשר מה נכנס למפה.</p>
@@ -4620,12 +4629,16 @@ function editorSheet() {
              placeholder="השם שיירשם ליד מה שתוסיף"></label>
     <button class="big-act" data-act="save-name"><b>שמור שם</b>
       <span>זה הקרדיט שיופיע ליד שביל ששלחת. נשמר במכשיר שלך בלבד</span></button>
-    <label class="fld"><span>סיסמת עריכה</span>
+    <button class="big-act primary" data-act="google"><b>כניסה עם Google</b>
+      <span>${Ask.inApp() ? 'בתוך האפליקציה זה לא עובד. אפשר להיכנס מהאתר בדפדפן'
+        : 'למי שברשימה: מצב עריכה ושיחה עם קלוד'}</span></button>
+    <p id="ed-gmsg" class="pub-msg" hidden></p>
+    <label class="fld"><span>או סיסמת עריכה</span>
       <input id="ed-key" type="password" autocomplete="current-password"
              placeholder="הסיסמה שנשמרת בשרת"></label>
     <p id="ed-msg" class="pub-msg" hidden></p>
     <p class="sheet-credit">כל שינוי נשמר בהיסטוריה, אז אפשר לשחזר כל דבר.</p>
-    <button class="big-act primary" data-act="in"><b>הדלק מצב עריכה</b></button>`;
+    <button class="big-act" data-act="in"><b>הדלק מצב עריכה בסיסמה</b></button>`;
 
   el('editor-sheet').hidden = false;
 }
@@ -4633,6 +4646,17 @@ function editorSheet() {
 async function editorAction(act) {
   const name = el('ed-name') ? el('ed-name').value : null;
   if (act === 'close') { el('editor-sheet').hidden = true; return; }
+  if (act === 'google') {
+    const msg = el('ed-gmsg');
+    const say = (text) => { if (msg) { msg.textContent = text; msg.hidden = !text; msg.className = 'pub-msg'; } };
+    say('פותח את Google…');
+    const err = await Ask.signIn();
+    if (err) { say(err); if (msg) msg.className = 'pub-msg bad'; return; }
+    el('editor-sheet').hidden = true;
+    editorChanged();
+    return;
+  }
+  if (act === 'ask') { el('editor-sheet').hidden = true; Ask.open(); return; }
   if (act === 'in') {
     const msg = el('ed-msg');
     const key = el('ed-key') ? el('ed-key').value : '';
@@ -4654,6 +4678,7 @@ async function editorAction(act) {
   // credited as would have been refused by the door they were not knocking on.
   if (act === 'save-name') { Store.setName(name); editorSheet(); repaint(); return; }
   if (act === 'out') {
+    await Ask.signOut();
     Store.disable();
     Arrange.close(true);
     editorSheet();

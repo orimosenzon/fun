@@ -5136,3 +5136,48 @@ body.flying .guide-fab, body.flying .guide-bar { display: none !important; }
  * bar of its own at the foot: the guide steps out with the flight button and
  * the rest (test_devices caught it sitting on a Galaxy's navigation bar). */
 body.spotting .guide-fab, body.spotting .guide-bar { display: none; }
+
+/* ---------- שיחה עם קלוד (ask.js, 25/12/2026) ---------- */
+.ask-card { display: flex; flex-direction: column; max-height: 92vh; max-height: 92dvh; }
+.ask-thread {
+  flex: 1 1 auto; min-height: 180px; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 10px;
+}
+.ask-me, .ask-claude { display: flex; flex-direction: column; max-width: 86%; }
+.ask-me { align-self: flex-start; align-items: flex-start; }
+.ask-claude { align-self: flex-end; align-items: flex-end; }
+.ask-bubble {
+  padding: 8px 12px; border-radius: 14px; font-size: 14px; line-height: 1.55;
+  overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start;
+}
+.ask-me .ask-bubble { background: var(--accent); color: #fff; border-start-start-radius: 4px; }
+.ask-me .ask-bubble a { color: #fff; }
+.ask-claude .ask-bubble { background: #eef3f0; color: var(--ink, #1d2b24); border-start-end-radius: 4px; }
+.ask-bubble code { font-size: 12.5px; background: rgba(0, 0, 0, .07); padding: 0 4px; border-radius: 4px; }
+.ask-wait { color: var(--muted); font-style: italic; }
+.ask-when { font-size: 11px; color: var(--muted); margin: 2px 4px 0; }
+.ask-pic-note { font-size: 12px; opacity: .85; margin-top: 4px; }
+.ask-empty { color: var(--muted); font-size: 13.5px; line-height: 1.6; text-align: center; margin: 24px 8px; }
+.ask-compose textarea {
+  width: 100%; box-sizing: border-box; resize: vertical; min-height: 54px; max-height: 40vh;
+  font: inherit; font-size: 15px; padding: 9px 11px; border: 1px solid #cfdad4; border-radius: 12px;
+  unicode-bidi: plaintext;
+}
+.ask-row { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
+.ask-row .ask-send { flex: 1; margin: 0; }
+.ask-attach {
+  display: flex; align-items: center; justify-content: center; width: 48px; border-radius: 12px;
+  background: #f0f4f2; font-size: 20px; cursor: pointer;
+}
+.ask-pic { position: relative; align-self: flex-start; margin: 4px 0 6px; }
+.ask-pic img { max-height: 110px; max-width: 200px; border-radius: 10px; display: block; }
+.ask-pic button {
+  position: absolute; top: -8px; inset-inline-end: -8px; width: 24px; height: 24px; border-radius: 50%;
+  border: 0; background: #333; color: #fff; font-size: 16px; line-height: 1;
+}
+.ask-dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e53935;
+  margin-inline-start: 6px; vertical-align: middle;
+}
+.ask-dot[hidden] { display: none; }
+.ed-google bdi { direction: ltr; }

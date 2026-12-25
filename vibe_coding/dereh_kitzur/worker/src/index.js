@@ -27,7 +27,11 @@
  *                really destroyed, and `git revert` undoes a bad day.
  *
  * See README for the kill switch and for what this does and does not protect.
+ *
+ * Signing in with Google, and talking to Claude, are in ask.js (25/12/2026).
  */
+
+import { routeAsk, sessionUser } from './ask.js';
 
 const REPO_API = 'https://api.github.com/repos';
 
@@ -142,7 +146,13 @@ async function sameSecret(a, b) {
  *  without its secret should refuse edits rather than accept every one. */
 async function isEditor(env, request, ip) {
   const given = request.headers.get('X-DK-Key') || '';
-  if (!env.EDITOR_KEY || !given) return false;
+  if (!given) return false;
+  // A Google sign-in (ask.js): the session token stands where the password
+  // stood, so every editor action in the app accepts it unchanged. It is 256
+  // random bits looked up by hash, so there is nothing to guess and no budget
+  // to spend.
+  if (given.startsWith('s.')) return !!(await sessionUser(env, given));
+  if (!env.EDITOR_KEY) return false;
   // Spent budget means stop answering, right or wrong: an oracle that still
   // replies once the limit is hit is not limited at all.
   if (await overRate(env, 'a', ip, AUTH_MAX, false)) return false;
@@ -651,6 +661,9 @@ export default {
     if (url.pathname === '/s' && request.method === 'POST') {
       return shorten(env, request, ip, url.origin);
     }
+
+    const asked = await routeAsk(request, env, url, ip, { json, overRate });
+    if (asked) return asked;
 
     const sound = (request.method === 'GET' || request.method === 'HEAD') && CLIP.exec(url.pathname);
     if (sound) return clip(env, request, sound[1]);

@@ -12,6 +12,7 @@ BRANCH = "main"
 # The kill switch. Flip to "true" and redeploy, and the app becomes read-only
 # for everyone without touching the token, the data or the app itself.
 READ_ONLY = "false"
+FIREBASE_PROJECT = "derech-kitzur-app"
 
 # Per-IP rate limiting, for writes and for password guesses alike. Without this
 # binding the worker still runs, but both budgets become unlimited - and the
@@ -42,3 +43,12 @@ id = "ebeadb033b884650bc501d9ad78ce929"
 [[r2_buckets]]
 binding = "AUDIO"
 bucket_name = "derech-kitzur-audio"
+
+# Signing in with Google and talking to Claude from the app (src/ask.js,
+# 25/12/2026). The Firebase project that signs people in; who may is the
+# GOOGLE_USERS secret (`email:owner,email:editor`), and the watcher on Ori's
+# computer talks to /admin/* with the ADMIN_KEY secret. Schema: ask_schema.sql.
+[[d1_databases]]
+binding = "DB"
+database_name = "derech-kitzur-ask"
+database_id = "084f9b2c-a03a-4052-b8f3-c3e68fe0958e"
