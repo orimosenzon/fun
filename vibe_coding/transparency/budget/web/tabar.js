@@ -342,6 +342,184 @@
     t.replaceChildren(thead, tb);
   }
 
+
+  // ---------------------------------------------------------------- של מי הכסף: שלושה זרמים
+  // data/tabar_projects.json (tools/tabar_streams.py): כל תב"ר, וכל שקל בו בזרם אחד, לפי המקור וסוג התב"ר. בשקלים.
+  let P = null;
+  const STREAMS = [
+    { k: 'own', name: 'כסף של המועצה', color: () => css('--s1'),
+      text: 'קרנות הרשות (היטל השבחה, היטלי פיתוח, מכירת נכסים), התקציב הרגיל והלוואות. המליאה מחליטה עליו, ועליו הוויכוח הציבורי.' },
+    { k: 'grant', name: 'מענקים לפרויקטים של המועצה', color: () => css('--s3'),
+      text: 'משרדי הממשלה, מפעל הפיס, רמ"י ועוד, לבינוי, תכנון או ציוד שהמועצה עצמה מבצעת ומחזיקה. הכסף חיצוני, הפרויקט של המועצה.' },
+    { k: 'through', name: 'תוכניות במימון חיצוני, וכסף שעובר דרך המועצה', color: () => css('--s4'),
+      text: 'תוכניות ופעילויות שממומנות מבחוץ, ותב"רים לטובת גוף אחר. חלק מהן המועצה מפעילה בעצמה. בחלק, בית ספר, עמותה או קבוצת תושבים הגישו בקשה לקרן או לקול קורא בשם המועצה, והמועצה מקבלת את הכסף ומעבירה אותו הלאה: זה נרשם כתב"ר, אבל המועצה היא רק צינור. מהפרוטוקולים אי אפשר להבחין בין השניים.' },
+    { k: 'unknown', name: 'המקור לא נאמר', color: () => css('--other'),
+      text: 'החלטות שבהן הוקרא רק הסכום. רובן מ-2025–2026, כשהמועצה הפסיקה להעלות את טבלאות התב"רים לאתר.' },
+  ];
+  const stOf = (k) => STREAMS.find((x) => x.k === k);
+  function streams() {
+    if (!P) return;
+    const tot = Object.fromEntries(STREAMS.map((x) => [x.k, d3.sum(P.projects, (p) => p.streams[x.k] || 0)]));
+    const all = d3.sum(Object.values(tot));
+    const box = $('#st-cards');
+    box.replaceChildren(...STREAMS.map((x) => {
+      const c = el('div', `st-card st-${x.k}`);
+      c.style.setProperty('--c', x.color());
+      const top = P.projects.filter((p) => (p.streams[x.k] || 0) > 0).sort((a, b) => b.streams[x.k] - a.streams[x.k]);
+      c.append(el('h3', null, x.name), el('div', 'st-amt', fmtS(tot[x.k])),
+        el('div', 'v-sub', `${fmtN(100 * tot[x.k] / all)}% ממה שאושר 2023–2026 · ${fmtN(top.length)} תב"רים`), el('p', null, x.text));
+      if (x.k !== 'unknown') {
+        const ul = el('ul', 'st-top');
+        for (const p of top.slice(0, 4)) {
+          const li = el('li');
+          const b = el('button', 'linkish', p.name);
+          b.type = 'button'; b.onclick = () => openProject(p);
+          li.append(b, el('span', 'muted', ` ${fmtS(p.streams[x.k])}`));
+          ul.append(li);
+        }
+        c.append(ul);
+      }
+      return c;
+    }));
+    const ys = Object.keys(P.years).map(Number);
+    const series = STREAMS.map((x) => ({ name: x.name, color: x.color(),
+      vals: Object.fromEntries(ys.map((y) => [y, Math.max(0, (P.years[y][x.k] || 0) / 1000)])) }));
+    legend('#st-legend', series);
+    barChart('#st-chart', series, { stacked: true, yFmt: (v) => fmtN(v / 1000, 1), axisFmt: (v) => fmtN(v / 1000),
+      notes: { 2026: 'עד אוקטובר 2026' } });
+    $('#st-rules').replaceChildren(...STREAMS.map((x) => {
+      const li = el('li'); li.append(el('strong', null, `${x.name}: `), P.rules[x.k]); return li;
+    }));
+    // מה אפשר לדעת מהדוחות המבוקרים: רק כסף של המועצה מול כסף חיצוני
+    const a = audited().filter((r) => r.year >= 2021);
+    const own = (r) => (r.sources.funds || 0) + (r.sources.loans || 0) + (r.sources.regular || 0);
+    const cb = $('#st-audited');
+    cb.replaceChildren(el('h3', null, 'ומה אומרים הדוחות המבוקרים?'));
+    const ul = el('ul');
+    for (const r of a) {
+      const o = own(r), e = ext(r.sources);
+      ul.append(el('li', null, `${r.year}: נכנסו לתב"רים ${fmtK(r.receipts)}. ${fmtK(o)} (${fmtN(100 * o / r.receipts)}%) מכסף של המועצה ` +
+        `(קרנות, הלוואות ותקציב רגיל), ו-${fmtK(e)} (${fmtN(100 * e / r.receipts)}%) מבחוץ.`));
+    }
+    cb.append(ul, el('p', 'note', 'הדוח המבוקר מפרט את המקורות, אבל לא מבחין בין מענק לפרויקט של המועצה לבין כסף שעובר דרכה לגוף אחר. ' +
+      'כדי להפריד ביניהם צריך את רשימת התב"רים עם הגוף המבצע של כל אחד, וזו הבקשה הראשונה בסוף העמוד.'));
+  }
+
+  // ---------------------------------------------------------------- הזרימה בשנה אחת
+  let flowYear = null;
+  function flow() {
+    const ys = audited().filter((r) => Object.keys(r.domains).length).map((r) => r.year);
+    if (!ys.length) { $('#flow').hidden = true; return; }
+    if (!flowYear) flowYear = ys.at(-1);
+    $('#flow-years').replaceChildren(...ys.map((y) => {
+      const b = el('button', null, String(y)); b.type = 'button';
+      b.setAttribute('aria-pressed', String(y === flowYear));
+      b.onclick = () => { flowYear = y; flow(); };
+      return b;
+    }));
+    const r = Y(flowYear), sv = r.sources;
+    const left = [
+      { name: 'קרנות הרשות', v: sv.funds || 0, color: css('--s1') },
+      { name: 'הלוואות', v: sv.loans || 0, color: css('--s2') },
+      { name: 'ממשלה וגורמים חיצוניים', v: ext(sv), color: css('--s3') },
+      { name: 'תקציב רגיל ואחר', v: (sv.regular || 0) + (sv.rest || 0), color: css('--other') },
+    ].filter((n) => n.v > 0);
+    const dom = Object.entries(r.domains).sort((a, b) => b[1] - a[1]);
+    // תחומים קטנים מ-4% מצטרפים ל"עוד", כדי שלכל תווית יהיה מקום
+    const domSum = d3.sum(dom, ([, v]) => v);
+    const bigDom = dom.filter(([, v]) => v >= 0.04 * domSum).slice(0, 6);
+    const right = bigDom.map(([k, v], i) => ({ name: k, v, color: css(['--s5', '--s6', '--s7', '--s8', '--s4', '--s2'][i]) }));
+    const restV = domSum - d3.sum(bigDom, ([, v]) => v);
+    if (restV > 0) right.push({ name: `עוד ${dom.length - bigDom.length} תחומים`, v: restV, color: css('--other') });
+    const inSum = d3.sum(left, (n) => n.v), outSum = d3.sum(right, (n) => n.v);
+    if (inSum > outSum) right.push({ name: 'נשאר בתב"רים לשנים הבאות', v: inSum - outSum, color: css('--line'), rest: true });
+    else if (outSum > inSum) left.push({ name: 'ממה שנשאר משנים קודמות', v: outSum - inSum, color: css('--line'), rest: true });
+    const host = $('#flow-chart');
+    host.replaceChildren();
+    const W = host.clientWidth || 700, narrow = W < 560, H = narrow ? 420 : 380;
+    const svg = d3.select(host).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('width', W).attr('height', H);
+    const total = Math.max(inSum, outSum), gap = 8, top = 10;
+    const k = (H - top * 2 - gap * Math.max(left.length, right.length)) / total;
+    const lw = narrow ? 92 : 150, nodeW = 12;
+    const xL = W - lw - nodeW, xM = W / 2 - nodeW / 2, xR = lw;   // מימין לשמאל: מקורות מימין
+    const place = (nodes) => { let y = top; for (const n of nodes) { n.y = y; n.h = Math.max(1, n.v * k); y += n.h + gap; } };
+    place(left); place(right);
+    const mid = { y: top + 10, h: total * k };
+    const band = (x0, y0a, y0b, x1, y1a, y1b) => {
+      const cx = (x0 + x1) / 2;
+      return `M${x0},${y0a} C${cx},${y0a} ${cx},${y1a} ${x1},${y1a} L${x1},${y1b} C${cx},${y1b} ${cx},${y0b} ${x0},${y0b} Z`;
+    };
+    const g = svg.append('g');
+    let my = mid.y;
+    for (const n of left) {
+      g.append('path').attr('class', 'flow-band').attr('fill', n.color).attr('d', band(xL, n.y, n.y + n.h, xM + nodeW, my, my + n.h))
+        .on('pointermove', (ev) => showTip(ev, [[fmtK(n.v), n.name], [`${fmtN(100 * n.v / inSum)}% ממה שנכנס`, '']])).on('pointerleave', hideTip);
+      my += n.h;
+    }
+    my = mid.y;
+    for (const n of right) {
+      g.append('path').attr('class', 'flow-band').attr('fill', n.color).attr('d', band(xM, my, my + n.h, xR + nodeW, n.y, n.y + n.h))
+        .on('pointermove', (ev) => showTip(ev, [[fmtK(n.v), n.name], n.rest ? ['', ''] : [`${fmtN(100 * n.v / outSum)}% ממה ששולם`, '']])).on('pointerleave', hideTip);
+      my += n.h;
+    }
+    g.append('rect').attr('class', 'flow-mid').attr('x', xM).attr('y', mid.y).attr('width', nodeW).attr('height', mid.h).attr('rx', 3);
+    const label = (n, x, anchor) => {
+      const t = g.append('text').attr('class', 'flow-label').attr('x', x).attr('y', n.y + n.h / 2).attr('text-anchor', anchor).attr('dy', '-0.1em');
+      t.append('tspan').text(n.name.length > (narrow ? 14 : 26) ? n.name.slice(0, narrow ? 13 : 25) + '…' : n.name);
+      t.append('tspan').attr('x', x).attr('dy', '1.15em').attr('class', 'flow-v').text(fmtK(n.v));
+    };
+    for (const n of left) { g.append('rect').attr('x', xL).attr('y', n.y).attr('width', nodeW).attr('height', n.h).attr('fill', n.color).attr('rx', 2); label(n, xL + nodeW + 6, 'start'); }
+    for (const n of right) { g.append('rect').attr('x', xR).attr('y', n.y).attr('width', nodeW).attr('height', n.h).attr('fill', n.color).attr('rx', 2); label(n, xR - 6, 'end'); }
+    g.append('text').attr('class', 'flow-label flow-mid-l').attr('x', xM + nodeW / 2).attr('y', mid.y + mid.h + 16).attr('text-anchor', 'middle').text(`תב"רים ${flowYear}`);
+    $('#flow-note').textContent = `${flowYear}: נכנסו ${fmtK(inSum)}, שולמו ${fmtK(outSum)}. התחומים הם הפרקים של משרד הפנים בדוח המבוקר ` +
+      '(נספח 1 לטופס 3), ולא שמות של פרויקטים. ב-2017, 2021 ו-2025 אין פירוט לפי תחום. הדוח לא מראה איזה מקור מימן איזה תחום, ' +
+      'ולכן כל הכסף עובר דרך "תב"רים" שבאמצע.';
+  }
+
+  // ---------------------------------------------------------------- כרטיס תב"ר
+  function openProject(p) {
+    const body = $('#sheet-body');
+    body.replaceChildren();
+    body.append(el('p', 'path', `תב"ר ${p.num || '(בלי מספר)'} · ${P.types[p.kind]}`), el('h3', null, p.name));
+    const big = el('div', 'big', fmtS(p.total));
+    body.append(big, el('div', 'muted', `סך מה שאישרה המליאה ${p.first.slice(0, 4) === p.last.slice(0, 4) ? `ב-${p.first.slice(0, 4)}` : `מ-${p.first.slice(0, 4)} עד ${p.last.slice(0, 4)}`}` +
+      ` (רק ההחלטות מ-2023; תב"ר ותיק יכול להיות גדול יותר)${p.missing ? `. ב-${p.missing} החלטות לא נאמר סכום` : ''}.`));
+    const chips = el('div', 'st-chips');
+    for (const [k, v] of Object.entries(p.streams)) {
+      const c = el('span', 'st-chip', `${stOf(k).name}: ${fmtS(v)}`);
+      c.style.setProperty('--c', stOf(k).color());
+      chips.append(c);
+    }
+    body.append(chips);
+    if (p.streams.through) body.append(el('p', 'flow', p.who ? `מבצע: ${p.who}. ${p.why}` : (p.outside
+      ? 'בשם התב"ר מופיע גוף אחר. כנראה הכסף מועבר אליו, והמועצה היא הצינור.'
+      : 'תוכנית או פעילות במימון חיצוני. אולי המועצה מפעילה אותה בעצמה, ואולי גוף אחר שהגיש את הבקשה בשמה. מהפרוטוקול אי אפשר לדעת.')));
+    const t = el('table');
+    const src = Object.entries(p.sources);
+    if (src.length) {
+      t.append(...src.map(([k, v]) => { const tr = el('tr'); tr.append(el('td', null, k), el('td', null, fmtS(v))); return tr; }));
+      body.append(el('h4', 'sheet-chart-title', 'מקורות המימון'), t);
+    }
+    body.append(el('h4', 'sheet-chart-title', 'החלטות המליאה'));
+    const ol = el('ol', 'st-acts');
+    for (const a of p.acts) {
+      const li = el('li');
+      const link = el('a', null, a.date.split('-').reverse().join('/'));
+      link.href = a.pdf + (a.page ? `#page=${a.page}` : ''); link.target = '_blank'; link.rel = 'noopener';
+      li.append(link, ` · ${a.action}`, a.amount != null ? ` · ${a.amount < 0 ? '−' : ''}${fmtS(Math.abs(a.amount))}` : ' · בלי סכום',
+        a.sources.length ? el('small', null, a.sources.map((s) => (s.amount ? `${s.src} ${fmtS(s.amount)}` : s.src)).join(' · ')) : '');
+      if (a.note) li.title = a.note;
+      ol.append(li);
+    }
+    body.append(ol, el('p', 'foot', 'הסכומים מההחלטות עצמן, לא מהביצוע בפועל. לחיצה על התאריך פותחת את הפרוטוקול.'));
+    $('#sheet').hidden = false;
+    $('#sheet-close').focus();
+  }
+  const closeSheet = () => { $('#sheet').hidden = true; };
+  $('#sheet-close').addEventListener('click', closeSheet);
+  $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+  const projectOf = (a) => P && P.projects.find((p) => p.num === a.num);
   // ---------------------------------------------------------------- approvals
   const fromFunds = (a) => (a.sources || []).some((s) => /קרנות/.test(s.src));
   function projects() {
@@ -376,7 +554,7 @@
           : (a, b) => (b.date + b.num).localeCompare(a.date + a.num));
       const t = $('#ap-table');
       const head = el('tr');
-      for (const h of ['תאריך', 'תב"ר', 'שם', 'החלטה', 'סכום', 'מקורות']) head.append(el('th', null, h));
+      for (const h of ['תאריך', 'תב"ר', 'שם', 'החלטה', 'סכום', 'מקורות', 'סוג הכסף']) head.append(el('th', null, h));
       const thead = el('thead'); thead.append(head);
       const tb = el('tbody');
       const lim = render.all || q ? 400 : 30;
@@ -386,9 +564,20 @@
         const link = el('a', null, a.date.split('-').reverse().join('/'));
         link.href = a.pdf + (a.page ? `#page=${a.page}` : ''); link.target = '_blank'; link.rel = 'noopener';
         const td = el('td'); td.append(link);
-        tr.append(td, el('td', null, a.num || ''), el('td', null, a.name), el('td', null, a.action || ''),
+        const pr = projectOf(a);
+        const numTd = el('td'), nameTd = el('td');
+        if (pr) {
+          const b1 = el('button', 'linkish', a.num); b1.type = 'button'; b1.onclick = () => openProject(pr);
+          const b2 = el('button', 'linkish', a.name); b2.type = 'button'; b2.onclick = () => openProject(pr);
+          numTd.append(b1); nameTd.append(b2);
+        } else { numTd.textContent = a.num || ''; nameTd.textContent = a.name; }
+        const stTd = el('td', 'tb-st');
+        if (pr) for (const k of Object.keys(pr.streams)) {
+          const c = el('span', 'st-dot'); c.style.background = stOf(k).color(); c.title = stOf(k).name; stTd.append(c);
+        }
+        tr.append(td, numTd, nameTd, el('td', null, a.action || ''),
           el('td', null, a.amount != null ? (amt(a) < 0 ? `−${fmtS(a.amount)}` : fmtS(a.amount)) + (a.certain === false ? ' ?' : '') : '–'),
-          el('td', 'tb-src', src));
+          el('td', 'tb-src', src), stTd);
         if (a.note) tr.title = a.note;
         if (a.certain === false) tr.classList.add('tb-unsure');
         tb.append(tr);
@@ -423,6 +612,11 @@
 
   function asks() {
     const items = [
+      ['מי מבצע כל תב"ר, ולמי הכסף מועבר',
+        'אבקש את רשימת כל התב"רים שנפתחו או הוגדלו בשנים 2023–2026, ולכל תב"ר: מספר, שם, התקציב המאושר ומקורות המימון, ' +
+        'הגוף שהגיש את הבקשה לגורם המממן (המועצה עצמה, מוסד חינוך, עמותה, תאגיד עירוני, קבוצת תושבים וכו\'), הגוף שמבצע את הפרויקט ' +
+        'בפועל, והסכומים שהמועצה העבירה מהתב"ר לגופים אחרים (שם הגוף, הסכום והתאריך). כמו כן אבקש את נוהל המועצה להגשת בקשות ' +
+        'לקרנות ולקולות קוראים בשם המועצה על ידי גופים אחרים.'],
       ['רשימת התב"רים המלאה',
         'אבקש את רשימת כל התב"רים הפתוחים של המועצה נכון לסוף 2025, ולכל תב"ר: מספר, שם, תחום, שנת פתיחה, התקציב המאושר ' +
         'ומקורות המימון שאושרו (קרנות הרשות, משרדי ממשלה לפי משרד, הלוואות, אחר), הביצוע המצטבר בהוצאות ובהכנסות, ' +
@@ -476,11 +670,13 @@
 
   function draw() {
     if (!D) return;
-    hero(); size(); sources(); funds(); where(); peersSec();
+    hero(); streams(); flow(); size(); sources(); funds(); where(); peersSec();
   }
 
-  fetch('data/tabar.json').then((r) => r.json()).then((d) => {
-    D = d;
+  Promise.all([fetch('data/tabar.json').then((r) => r.json()),
+    fetch('data/tabar_projects.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)]).then(([d, p]) => {
+    D = d; P = p;
+    if (!P) $('#streams').hidden = true;
     draw();
     projects();
     asks();

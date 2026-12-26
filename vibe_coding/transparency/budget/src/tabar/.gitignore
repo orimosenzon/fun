@@ -3,3 +3,4 @@
 *
 !.gitignore
 !approvals.json
+!streams_overrides.json

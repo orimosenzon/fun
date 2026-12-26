@@ -1,0 +1,82 @@
+{
+ "place": "פרדס חנה-כרכור",
+ "what": "סך הכל אוכלוסייה בסוף השנה (הלמ\"ס)",
+ "source_url": "https://www.cbs.gov.il/he/publications/Pages/2019/%D7%99%D7%A9%D7%95%D7%91%D7%99%D7%9D-%D7%91%D7%99%D7%A9%D7%A8%D7%90%D7%9C.aspx",
+ "rate_est": 2.16,
+ "years": {
+  "2010": {
+   "n": 32456,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2010.xls"
+  },
+  "2011": {
+   "n": 33589,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2011.xls"
+  },
+  "2012": {
+   "n": 34794,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2012.xls"
+  },
+  "2013": {
+   "n": 35774,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2013.xls"
+  },
+  "2014": {
+   "n": 36715,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2014.xls"
+  },
+  "2015": {
+   "n": 38009,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2015.xls"
+  },
+  "2016": {
+   "n": 39561,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2016.xls"
+  },
+  "2017": {
+   "n": 41142,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2017.xls"
+  },
+  "2018": {
+   "n": 42083,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2018.xlsx"
+  },
+  "2019": {
+   "n": 43012,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2019.xlsx"
+  },
+  "2020": {
+   "n": 43760,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2020.xlsx"
+  },
+  "2021": {
+   "n": 44210,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2021.xlsx"
+  },
+  "2022": {
+   "n": 44840,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2022.xlsx"
+  },
+  "2023": {
+   "n": 45712,
+   "src": "הלמ\"ס, הרשויות המקומיות בישראל 2023 (libud)"
+  },
+  "2024": {
+   "n": 46601,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2024.xlsx"
+  },
+  "2025": {
+   "n": 47811,
+   "src": "https://www.cbs.gov.il/he/publications/doclib/2019/ishuvim/bycode2025.xlsx"
+  },
+  "2026": {
+   "n": 48840,
+   "est": true,
+   "src": "הערכה: הגידול השנתי הממוצע ב-2022–2025 (2.2%)"
+  },
+  "2027": {
+   "n": 49900,
+   "est": true,
+   "src": "הערכה: הגידול השנתי הממוצע ב-2022–2025 (2.2%)"
+  }
+ }
+}

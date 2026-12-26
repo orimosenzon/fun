@@ -33,10 +33,15 @@ BOOKS[2025] = f'{UP}2025/02/תקציב-במועצה-לשנת-2025.pdf'
 BOOKS[2026] = f'{UP}2026/01/1_תקציב-2026-ea99798703c0aba343738025777216ff.pdf'
 # ל-2017 יש באתר רק דף סיכום. המספרים לקוחים מעמודת "תקציב 2017" בספר של 2018.
 DERIVED = {2017: 2018}
+# הצעת התקציב ל-2027: חוברת סרוקה שהוגשה למליאה. נקראת ב-tools/book_2027.py ולא ב-parse_budget.py.
+# כשהתקציב יאושר: להוסיף את הספר המאושר ל-BOOKS ולהוריד מכאן.
+PROPOSALS = {2027: {'source': 'docs/budget_2027_proposal.pdf', 'printed': '2026-12-21',
+                    'prev_label': 'עדכון 2026'}}
 
 NOTES = {
     2017: 'ספר התקציב המפורט של 2017 לא נמצא באתר המועצה. המספרים הם עמודת "תקציב 2017" בספר של 2018.',
     2022: 'בספר של 2022 ההכנסות גבוהות ב-57 אלף ₪ מההוצאות. זה כך בספר עצמו.',
+    2027: 'הצעת תקציב שהוגשה למליאה בדצמבר 2026 ועוד לא אושרה. המספרים עשויים להשתנות עד ההצבעה.',
 }
 
 # שמות שהשתנו ← השם העדכני (אותו סמל סעיף במבנה האחיד)
@@ -44,7 +49,18 @@ DOMAIN_ALIAS = {
     'בטחון': 'חירום וביטחון',
     'חגיגות וארועים': 'תרבות, אומנות וספורט',
 }
+# ב-2027 התקציב עבר ל"מבנה חדש": חלק מהאגפים חדשים. כאן רק מה שנשאר אותו דבר בשם אחר.
+DOMAIN_ALIAS.update({
+    'שירותים מוניציפאליים - שפע': 'שירותים מוניציפאליים',
+    'איכות הסביבה - שפע': 'איכות הסביבה',
+})
 DEPT_ALIAS = {
+    'כבוי אש': 'כבויאש',
+    "מל''ח": 'מל"ח',
+    "מינהל שפ''ע": 'מינהל שפ"ע',
+    'ספריות עירוניות': 'ספריות ערוניות',
+    'רכש': 'יחידת רכש',
+    'אירועים': 'תרבות,אומנות וספורט',
     'ראש הרשות המקומית וסגניו': 'ראש הרשות המקומית וסגניה',
     'הסברה ויחסי ציבור': 'דוברות והסברה',
     'הוצאות מימון': 'מימון',
@@ -111,6 +127,9 @@ def main():
             for y, log in ex.map(parse, years):
                 print(f'== {y}\n{log}')
     books = {y: json.load(open(os.path.join(DATA, f'budget_{y}.json'))) for y in years}
+    sys.path.insert(0, HERE)
+    import book_2027
+    books[2027] = book_2027.build()
     for y, src in DERIVED.items():
         books[y] = derive(books[src], y)
         json.dump(books[y], open(os.path.join(DATA, f'budget_{y}.json'), 'w'), ensure_ascii=False)
@@ -142,8 +161,10 @@ def main():
             continue
         out['nodes'][k] = {'v': v, **({'f': f} if any(f) else {})}
     json.dump(out, open(os.path.join(DATA, 'series.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
-    meta = [{'year': y, 'source': BOOKS.get(DERIVED.get(y, y)), 'note': NOTES.get(y, ''),
-             'derived_from': DERIVED.get(y)} for y in years]
+    meta = [{'year': y, 'source': BOOKS.get(DERIVED.get(y, y)) or PROPOSALS[y]['source'], 'note': NOTES.get(y, ''),
+             'derived_from': DERIVED.get(y), **({'proposal': True, 'printed': PROPOSALS[y]['printed'],
+                                                 'prev_label': PROPOSALS[y]['prev_label']} if y in PROPOSALS else {})}
+            for y in years]
     json.dump(meta, open(os.path.join(DATA, 'years.json'), 'w'), ensure_ascii=False, indent=1)
     size = os.path.getsize(os.path.join(DATA, 'series.json'))
     print(f'{len(years)} שנים, {len(out["nodes"])} סדרות, series.json {size // 1024}KB')

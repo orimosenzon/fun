@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="compare.css?v=1">
 </head>
 <body>
 <header class="top">
@@ -26,7 +27,7 @@
 
 <main class="wrap">
   <nav class="sh-toc" aria-label="פרקים">
-    <a href="#what">מה זה</a><a href="#size">כמה</a><a href="#sources">מאיפה</a><a href="#funds">קרנות הרשות</a>
+    <a href="#what">מה זה</a><a href="#streams">של מי הכסף</a><a href="#flow">הזרימה</a><a href="#size">כמה</a><a href="#sources">מאיפה</a><a href="#funds">קרנות הרשות</a>
     <a href="#where">על מה</a><a href="#projects">פרויקטים</a><a href="#peers-sec">השוואה</a><a href="#missing">מה חסר</a>
   </nav>
 
@@ -58,6 +59,34 @@
       <li>בגלל שהתב"רים לא בספר התקציב, הם לא בעוגה. כדי לראות אותם צריך את הדוחות הכספיים, את פרוטוקולי המליאה או את
         הדוחות שהמועצה מגישה למשרד הפנים. מהם בנוי העמוד הזה.</li>
     </ul>
+  </section>
+
+  <section class="value" id="streams" aria-labelledby="streams-h">
+    <h2 id="streams-h">של מי הכסף? שלושה סוגים של כסף בתב"רים</h2>
+    <p class="v-lede">כל הכסף בתב"רים עובר בספרים של המועצה, אבל לא כולו כסף שהמועצה מחליטה עליו. יש בו שלושה סוגים שונים מאוד,
+      והבלבול ביניהם הוא הסיבה שקשה להבין את התב"רים.</p>
+    <div id="st-cards" class="st-cards"></div>
+    <figure class="v-fig">
+      <h3>מה אישרה המליאה בכל שנה, לפי סוג הכסף, מיליוני ש"ח</h3>
+      <div id="st-legend" class="v-legend"></div>
+      <div class="v-plot sh-plot"><div id="st-chart"></div></div>
+      <p class="note">לפי החלטות המליאה (תב"ר חדש, הגדלה והקטנה) ומקורות המימון שנאמרו בהן. מ-2025 המועצה לא מעלה את
+        טבלאות התב"רים לאתר, ובהרבה החלטות נאמר רק הסכום, בלי המקור ("לא נאמר"). 2026: עד אוקטובר.</p>
+    </figure>
+    <div id="st-audited" class="sh-callout"></div>
+    <details class="v-details"><summary>איך מסווגים: הכללים</summary><ul id="st-rules" class="tb-points"></ul>
+      <p class="note">הכללים פשוטים בכוונה, כדי שכל אחד יוכל לבדוק אותם. מהפרוטוקולים אי אפשר תמיד לדעת מי מבצע תוכנית:
+        המועצה עצמה, או גוף שהגיש את הבקשה בשמה והמועצה מעבירה לו את הכסף. לכן הסוג השלישי מערב את השניים, ולכן
+        <a href="#missing">בסוף העמוד</a> יש בקשה מוכנה לרשימה המלאה. מכירים תב"ר שסווג לא נכון? ספרו לנו.</p></details>
+  </section>
+
+  <section class="value" id="flow" aria-labelledby="flow-h">
+    <h2 id="flow-h">הזרימה: מה נכנס לתב"רים, ומה יצא</h2>
+    <p class="v-lede">בכל שנה: מימין, מאיפה בא הכסף שנכנס לתב"רים. משמאל, על מה שולם. ההפרש נשאר בתב"רים לשנים הבאות,
+      או נלקח ממה שנשאר משנים קודמות.</p>
+    <div class="years-row"><span class="years-label">שנה</span><div id="flow-years" class="years" role="group" aria-label="בחירת שנה"></div></div>
+    <div class="v-plot"><div id="flow-chart" class="flow-chart"></div></div>
+    <p id="flow-note" class="note"></p>
   </section>
 
   <section class="value" id="size" aria-labelledby="size-h">
@@ -178,9 +207,15 @@
 </main>
 
 <div id="toast" class="toast" role="status" hidden></div>
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <button class="close" id="sheet-close" aria-label="סגירה">×</button>
+    <div id="sheet-body"></div>
+  </div>
+</div>
 <div id="sh-tip" class="v-tip" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script src="tabar.js?v=3"></script>
+<script src="tabar.js?v=4"></script>
 </body>
 </html>

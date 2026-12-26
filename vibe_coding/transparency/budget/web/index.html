@@ -4,22 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>לאן הולך הכסף</title>
-<meta name="description" content="תקציב המועצה המקומית פרדס חנה-כרכור 2013–2026, כעוגה שאפשר להיכנס לכל פלח שלה, עם גרף של כל פלח לאורך השנים.">
+<meta name="description" content="תקציב המועצה המקומית פרדס חנה-כרכור 2013–2026 והצעת התקציב ל-2027, כעוגה שאפשר להיכנס לכל פלח שלה, להשוות בין שנים ולראות כל פלח לאורך השנים, גם לתושב.">
 <meta property="og:title" content="לאן הולך הכסף? תקציב פרדס חנה-כרכור">
-<meta property="og:description" content="תקציב המועצה 2013–2026 בעוגה אחת. לחצו על פלח וראו איך הוא מתחלק, ואיך הוא השתנה לאורך השנים.">
+<meta property="og:description" content="תקציב המועצה 2013–2026 והצעת 2027 בעוגה אחת. לחצו על פלח, השוו בין שנים, וראו כמה זה לכל תושב.">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="compare.css?v=1">
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <p class="kicker">רוצים שקיפות · פרדס חנה-כרכור</p>
     <h1>לאן הולך הכסף?</h1>
-    <p class="lede">תקציב המועצה לשנת <span id="year">…</span>: <strong id="grand-total">…</strong>.
-      לחצו על פלח בעוגה כדי לראות איך הוא מתחלק, עד שורת התקציב האחרונה. מתחת לעוגה: איך כל פלח השתנה מ-2013 ועד היום.</p>
+    <p class="lede"><span id="lede-year">…</span>: <strong id="grand-total">…</strong>.
+      לחצו על פלח בעוגה כדי לראות איך הוא מתחלק, עד שורת התקציב האחרונה. בחרו שנה להשוואה, והיא תופיע כעוגה פנימית
+      בתוך העוגה, עם ההבדלים פלח אחרי פלח. מתחת לעוגה: איך כל פלח השתנה מ-2013 ועד היום, בשקלים, במחירים קבועים או לתושב.</p>
+    <p id="prop-banner" class="prop-banner" hidden><b>הצעת התקציב ל-2027 פורסמה</b> והיא עוד לא אושרה במליאה.
+      <button type="button">לראות את ההצעה מול 2026 ←</button></p>
   </div>
 </header>
 
@@ -40,7 +44,13 @@
     <span class="years-label">שנה</span>
     <div id="years" class="years" role="group" aria-label="בחירת שנה"></div>
   </div>
+  <div class="years-row compare-row">
+    <span class="years-label">השוואה ל</span>
+    <div id="bases" class="years" role="group" aria-label="שנת השוואה"></div>
+    <label id="ring-wrap" class="water"><input type="checkbox" id="ring" checked> עוגה בתוך עוגה</label>
+  </div>
   <p id="year-note" class="year-note" hidden></p>
+  <div id="vs" class="vs" hidden></div>
   <p class="tb-banner">העוגה היא התקציב הרגיל בלבד. לצידו עוברים כ-90 מיליון ₪ בשנה בתב"רים, תקציבי הפיתוח, ויותר ממחציתם מקרנות הרשות.
     <a href="tabar.html">תב"רים וקרנות הרשות ←</a></p>
 
@@ -62,8 +72,10 @@
               <button type="button" data-view="cmp">השוואת הפלחים</button>
             </div>
             <div class="seg small" role="group" aria-label="יחידות">
-              <button type="button" data-unit="nis">₪</button>
-              <button type="button" data-unit="pct">% מהתקציב</button>
+              <button type="button" data-unit="nis" title="שקלים של כל שנה">₪</button>
+              <button type="button" data-unit="real" title="במחירים של 2026, לפי מדד המחירים לצרכן">ריאלי</button>
+              <button type="button" data-unit="cap" title="במחירים של 2026, לכל תושב">לתושב</button>
+              <button type="button" data-unit="pct" title="אחוז מכל התקציב">%</button>
             </div>
           </div>
         </div>
@@ -72,6 +84,37 @@
       </div>
       <ol id="list" class="list"></ol>
     </div>
+  </section>
+
+  <section id="diff" class="diff-card" aria-labelledby="diff-title" hidden>
+    <div class="diff-head"><h2 id="diff-title">מה השתנה</h2></div>
+    <p id="diff-sum" class="diff-sum"></p>
+    <div class="diff-axis"><span>גדל</span><span>קטן</span></div>
+    <ol id="diff-list" class="dlist"></ol>
+    <div id="diff-note" class="chart-note"></div>
+  </section>
+
+  <section class="value" id="people" aria-labelledby="people-h">
+    <h2 id="people-h">כמה אנחנו, וכמה תקציב לכל תושב</h2>
+    <p class="v-lede"><span id="pop-lede"></span> כשיש יותר תושבים, גם תקציב שגדל יכול להיות פחות כסף לכל אחד.
+      כדי להשוות באמת, מחלקים את התקציב במספר התושבים ומתקנים לאינפלציה.</p>
+    <div id="pop-kpis" class="v-kpis"></div>
+    <div class="v-charts">
+      <figure class="v-fig">
+        <h3>תושבים בסוף כל שנה</h3>
+        <div class="v-plot"><div id="pop-chart" class="chart"></div></div>
+      </figure>
+      <figure class="v-fig">
+        <h3 id="percap-title">התקציב לתושב, במחירי 2026</h3>
+        <div class="seg small" role="group" aria-label="צד">
+          <button type="button" data-pc="e" aria-selected="true">הוצאות</button>
+          <button type="button" data-pc="i" aria-selected="false">הכנסות</button>
+        </div>
+        <div class="v-plot"><div id="percap-chart" class="chart"></div></div>
+      </figure>
+      <div id="pop-tip" class="v-tip" hidden></div>
+    </div>
+    <p id="pop-note" class="note"></p>
   </section>
 
   <section class="value" id="value" aria-labelledby="value-h">
@@ -118,10 +161,14 @@
   <section class="about">
     <h2>מאיפה המספרים</h2>
     <p>ספרי התקציב של המועצה המקומית פרדס חנה-כרכור לשנים 2013–2026, כפי שהוגשו לאישור המליאה
-      ופורסמו באתר המועצה. כל מספר כאן נקרא מהספרים עצמם, ונבדק מול שורות הסיכום שלהם: כל מחלקה שווה
+      ופורסמו באתר המועצה, והצעת התקציב ל-2027 שהוגשה למליאה בדצמבר 2026 ועוד לא אושרה.
+      ההצעה הודפסה וסרוקה, בלי טקסט, ולכן המספרים שלה נקראו מהתמונה (OCR) ונבדקו: כל שורה מול עמודת ההפרש שבחוברת,
+      וכל צד מול עמוד הסיכום (412,740,000 ₪). ב-2027 התקציב עבר ל"מבנה חדש" עם אגפים חדשים, ולכן ההשוואה מחברת בין השנים לפי קוד הכרטיס. כל מספר כאן נקרא מהספרים עצמם, ונבדק מול שורות הסיכום שלהם: כל מחלקה שווה
       לסכום הסעיפים שלה וכל תחום שווה לסכום המחלקות.
       <a id="source-link" href="#" target="_blank" rel="noopener">לספר התקציב של השנה המוצגת (PDF)</a>.</p>
-    <p>ההשוואה לשנה הקודמת ברשימה היא לתקציב המעודכן שלה, כפי שמופיע בעמודה המקבילה באותו ספר.
+    <p>ההשוואה היא לספר של שנת ההשוואה, כפי שאושר. אפשר לבחור גם בעמודה "שנה קודמת" שבאותו ספר, כלומר התקציב המעודכן שלה.
+      סכומים ריאליים הם במחירי 2026, לפי מדד המחירים לצרכן של הלמ"ס (ל-2027 לפי תחזית האינפלציה של בנק ישראל).
+      סכומים לתושב מחולקים במספר התושבים בסוף אותה שנה לפי הלמ"ס; ל-2026 ול-2027 עוד אין נתון, והמספר הוא הערכה.
       בגרף, כל שנה מוצגת לפי הספר שלה. כשסעיף שינה את שמו לאורך השנים (למשל "שרותים לזקן" שהפך
       ל"אזרחים ותיקים"), הוא מחובר לפי סמל הסעיף במבנה האחיד של משרד הפנים.
       ל-2017 אין באתר ספר מפורט, ולכן היא לקוחה מהספר של 2018. מ-2010 עד 2012 יש רק דפי סיכום.</p>
@@ -141,7 +188,8 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
+<script src="people.js?v=1"></script>
 <script src="value.js?v=2"></script>
 </body>
 </html>

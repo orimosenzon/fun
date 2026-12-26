@@ -82,5 +82,14 @@
   "source": "https://www.pardes-hanna-karkur.muni.il/wp-content/uploads/2026/01/1_תקציב-2026-ea99798703c0aba343738025777216ff.pdf",
   "note": "",
   "derived_from": null
+ },
+ {
+  "year": 2027,
+  "source": "docs/budget_2027_proposal.pdf",
+  "note": "הצעת תקציב שהוגשה למליאה בדצמבר 2026 ועוד לא אושרה. המספרים עשויים להשתנות עד ההצבעה.",
+  "derived_from": null,
+  "proposal": true,
+  "printed": "2026-12-21",
+  "prev_label": "עדכון 2026"
  }
 ]
