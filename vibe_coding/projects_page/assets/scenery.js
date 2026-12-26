@@ -6,7 +6,7 @@
   const sky = document.querySelector('.skyway');
   const button = $('motion'), media = matchMedia('(prefers-reduced-motion: reduce)');
   const subjects = {
-    pilot: 'foehn jetbike_game fable stealth',
+    pilot: 'foehn astrajet1 jetbike_game fable stealth',
     astronaut: 'orbit',
     planet: 'solar mandelbrot mandelscape surfaces zeta',
     music: 'letras claudia wikivoice',
