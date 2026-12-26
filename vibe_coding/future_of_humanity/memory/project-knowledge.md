@@ -9,6 +9,9 @@ type: project
 - **חי:** https://orimosenzon.github.io/fun/vibe_coding/future_of_humanity/ (GitHub Pages, הדחיפה היא הפריסה)
 - **התכנון ומה בנוי:** `DESIGN.md`
 - אורי בונה אותו יחד עם עדי
+- **כל הפרומפטים של אורי, לפי הסדר ועם תאריך ושעה:** `memory/prompts.md`. להוסיף אליו בסיום כל סשן, **כולל הודעות קוליות** (ביומן השיחה הן שורות `queue-operation` שמתחילות ב-`User (voice):`)
+
+- **סקיצה שנייה, `rikma/` (26/12/2026):** "רקמה", משחק אסטרטגיה מקורי מהמדורה ועד עידן הבינה, נפרד לגמרי. התכנון והפקודות ב-`rikma/DESIGN.md`, שרת 8802. חי ב-Pages: orimosenzon.github.io/fun/vibe_coding/future_of_humanity/rikma/, עם סרטון הסבר (`rikma/tools/demo/`)
 
 ## החלטות של אורי
 - דמויות אמיתיות, פרויקט ציבורי, גרפיקה 2.5 ממדים יפה ומלאת פרטים

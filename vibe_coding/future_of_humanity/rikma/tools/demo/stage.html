@@ -1,0 +1,15 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>במה</title>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Frank+Ruhl+Libre:wght@900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}html,body{width:1536px;height:864px;overflow:hidden;background:#2b1d1c;font-family:Assistant,sans-serif;color:#32262c}
+#win{position:absolute;inset:0 0 96px 0;overflow:hidden;direction:ltr}#cam{position:absolute;left:0;top:0;width:1536px;height:768px;transform-origin:0 0}
+iframe{border:0;width:1536px;height:768px;display:block}
+#cap{position:absolute;inset:768px 0 0 0;border-top:3px dashed #c0453a;background:#f5ecd6;display:grid;place-items:center;text-align:center;font-size:31px;font-weight:700;line-height:1.25;padding:0 60px;text-wrap:balance}
+#cur{position:absolute;left:0;top:0;width:34px;height:34px;opacity:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+#ring{position:absolute;border:3.5px solid #c0453a;border-radius:10px;opacity:0;box-shadow:0 0 0 3px rgba(255,250,240,.75),0 0 26px rgba(192,69,58,.6)}
+#rip{position:absolute;width:54px;height:54px;margin:-27px;border-radius:50%;border:4px solid #c0453a;opacity:0}
+#badge{position:absolute;left:50%;top:506px;transform:translateX(-50%);background:#c0453a;color:#fff;border-radius:8px;padding:5px 20px;font-size:25px;font-weight:800;opacity:0;direction:rtl}
+#black{color:#f5ecd6;position:absolute;inset:0;background:#2b1d1c;opacity:0;display:grid;place-items:center;align-content:center;gap:16px;text-align:center}#black h1{font:900 120px/1.1 "Frank Ruhl Libre"}#black p{font-size:36px;font-weight:600;direction:rtl}
+</style></head><body>
+<div id="win"><div id="cam"><iframe id="game"></iframe><div id="ring"></div><div id="rip"></div><svg id="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.500-6.700.9 4 7.400-3 1.600-4-7.500L4 20.500z" fill="#fff" stroke="#32262c" stroke-width="1.600" stroke-linejoin="round"/></svg></div><div id="badge">הילוך מהיר</div><div id="black"></div></div><div id="cap"></div>
+<script type="module" src="director.js"></script></body></html>
