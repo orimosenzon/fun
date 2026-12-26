@@ -9,11 +9,11 @@ with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome', headless=True, args=['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl']); pg = b.new_page(viewport={'width': 1500, 'height': 860})
     pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:300])); pg.on('pageerror', lambda e: errs.append(str(e) + (e.stack or '')[:300])); U = f'http://127.0.0.1:{port}/?seed=117'
     snap = lambda n: out and pg.screenshot(path=f'{out}/{n}.png'); J = pg.evaluate; DO = lambda a: pg.click(f'[data-do="{a}"]')
-    spot = lambda t: J("t=>{const S=G.S,s=G.s,h=S.towns(s,0)[0];let q;if(t==='town'){for(let r=15;r<30&&!q;r++)for(let a=0;a<6.28&&!q;a+=.1){const x=h.x+Math.cos(a)*r|0,z=h.z+Math.sin(a)*r|0;if(!S.canPlace(s,0,'town',x,z)&&G.V.seen(x,z))q=[x,z]}}else for(const h of S.towns(s,0)){q=S.findSpot(s,0,t,h.x,h.z,13);if(q)break}if(!q)return null;G.V.center(q[0]+.5,q[1]+4);return q}", t)
+    spot = lambda t: J("t=>{const S=G.S,s=G.s,h=S.towns(s,0)[0];let q;if(t==='town'){for(let r=15;r<30&&!q;r++)for(let a=0;a<6.28&&!q;a+=.1){const x=h.x+Math.cos(a)*r|0,z=h.z+Math.sin(a)*r|0;if(!S.canPlace(s,0,'town',x,z)&&G.V.seen(x,z))q=[x,z]}}else{const Y=G.V.height,open=(x,z)=>{for(let k=1;k<14;k++)if(Y(x+.5,z+.5+k)>Y(x+.5,z+.5)+k*.85+.2)return false;return true};for(const h of S.towns(s,0)){q=S.findSpot(s,0,t,h.x,h.z,13);if(q&&!open(...q)){q=null;for(let z=h.z-12|0;z<h.z+12&&!q;z++)for(let x=h.x-12|0;x<h.x+12&&!q;x++)if(!S.canPlace(s,0,t,x,z)&&G.V.seen(x,z)&&open(x,z))q=[x,z]}if(q)break}}if(!q)return null;G.V.center(q[0]+.5,q[1]+4);return q}", t)
     def place(t):
         q = spot(t)
         if not q: return False
-        n = J("[...G.s.buildings,...G.s.towns].filter(b=>b.owner===0).length"); DO('tab:build') if pg.locator('[data-do="tab:build"]').count() else None; DO('place:' + t); pg.wait_for_timeout(900); x, y = J("async q=>{const m=await import('./js/map.js');return G.V.screen(q[0]+.5,Math.max(0,m.heightAt(G.s.map,q[0]+.5,q[1]+.5)),q[1]+.5)}", q); 
+        n = J("[...G.s.buildings,...G.s.towns].filter(b=>b.owner===0).length"); DO('tab:build') if pg.locator('[data-do="tab:build"]').count() else None; DO('place:' + t); pg.wait_for_timeout(900); x, y = J("async q=>{return G.V.screen(q[0]+.5,G.V.height(q[0]+.5,q[1]+.5),q[1]+.5)}", q); 
         for dx, dy in [(0, 0), (0, 8), (0, -8), (9, 0), (-9, 0), (0, 18), (0, -18), (18, 0), (-18, 0), (30, 0), (-30, 0), (0, 30), (0, -30)]:
             pg.mouse.move(x + dx, y + dy); pg.wait_for_timeout(70)
             if not J('G.V.hover.bad'): break
