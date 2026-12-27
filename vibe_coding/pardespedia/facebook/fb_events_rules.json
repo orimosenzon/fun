@@ -1,5 +1,5 @@
 {
- "_doc": "Rules for fb_events.py. queries: Facebook event searches. area_tokens: an event is local only if its page (place, address, first lines) has one of these. deny: substrings of title/description that keep an event off the board. deny_places: venues outside the moshava that still mention it.",
+ "_doc": "Rules for fb_events.py. queries: Facebook event searches. area_tokens: an event is local only if its page (place, address, first lines) has one of these. deny: substrings of title/description that keep an event off the board. deny_places: venues outside the moshava that still mention it. deny_hosts: substrings of the organizer name (\"Event by ...\") that keep an event off (real-estate agents).",
  "queries": [
   "פרדס חנה",
   "כרכור",
@@ -25,10 +25,25 @@
   "טנטרה",
   "טיול",
   "סיור לצפון",
-  "סבסטיה"
+  "סבסטיה",
+  "דירה למכירה",
+  "בית למכירה",
+  "למכירה",
+  "יועץ נדל",
+  "מחיר מבוקש"
  ],
  "deny_places": [
   "מוסררה",
   "Musrara"
+ ],
+ "deny_hosts": [
+  "נדל\"ן",
+  "נדלן",
+  "Real Estate",
+  "RE/MAX",
+  "רימקס",
+  "אנגלו סכסון",
+  "Anglo Saxon",
+  "נכסים"
  ]
 }

@@ -1,0 +1,205 @@
+{
+  "_doc": "Local Facebook groups the Pardes Pedia posts go to (Ori, 27/12/2026: every post also to the local groups that fit its content). kind=general: a community group, one of them per post in rotation. kind=topic: only when the post's theme is in themes AND (no keywords, or one of the keywords appears in the post or the article title). Picked from a search of 203 groups on 27/12/2026; real estate, jobs, second-hand and business boards were left out on purpose. The rules of each group were read: all allow community content and forbid self-promotion, irrelevant links and empty shares, so a group gets the full text and at most one post per cooldown.",
+  "answer": "אני פרדספדיה, הוויקי הקהילתי של פרדס חנה-כרכור (pardespedia.info). אנחנו כותבים על ההיסטוריה, הטבע, האנשים והמקומות של המושבה, ונשמח לשתף בקבוצה מדי פעם סיפור מהוויקי שקשור לנושא שלה. מסכימים לכללי הקבוצה.",
+  "cooldown_days": {
+    "general": 10,
+    "topic": 7
+  },
+  "max_per_post": {
+    "general": 1,
+    "topic": 2
+  },
+  "groups": [
+    {
+      "id": "pardeshanah",
+      "name": "פרדס חנה כרכור תושבים",
+      "kind": "general"
+    },
+    {
+      "id": "192686677484574",
+      "name": "אנחנו אוהבים לגור בפרדס חנה כרכור",
+      "kind": "general"
+    },
+    {
+      "id": "1121222361599268",
+      "name": "פרדס חנה כרכור – המושבה שלי",
+      "kind": "general",
+      "answers": [
+        {
+          "q": "עסק מקומי",
+          "a": "לא"
+        },
+        {
+          "q": "לקבל ולתרום",
+          "a": "כן"
+        }
+      ]
+    },
+    {
+      "id": "113819692113200",
+      "name": "קומיוניטי פרדס חנה",
+      "kind": "general"
+    },
+    {
+      "id": "997615791901334",
+      "name": "פרדס חנה כרכור זה הבית שלנו",
+      "kind": "general"
+    },
+    {
+      "id": "2666374473461772",
+      "name": "פרדס חנה כרכור קבוצה קהילתית ללא פוליטיקה וללא פרסומות",
+      "kind": "general"
+    },
+    {
+      "id": "phkmaagalim",
+      "name": "הבית של הקהילות | מעגלים משולבים",
+      "kind": "general"
+    },
+    {
+      "id": "458335597709675",
+      "name": "פרדס חנה - תושבים למען תושבים",
+      "kind": "general"
+    },
+    {
+      "id": "219090479191256",
+      "name": "פרדס חנה כרכור טבע ומה שמסביב",
+      "kind": "topic",
+      "themes": [
+        "טבע וסביבה"
+      ]
+    },
+    {
+      "id": "pahac",
+      "name": "טבע עירוני בפרדס חנה - כרכור",
+      "kind": "topic",
+      "themes": [
+        "טבע וסביבה"
+      ]
+    },
+    {
+      "id": "greenpardeshannakarkur",
+      "name": "שומרי המושבה - פרדס חנה כרכור",
+      "kind": "topic",
+      "themes": [
+        "טבע וסביבה"
+      ]
+    },
+    {
+      "id": "1909410229302197",
+      "name": "גינה קהילתית גן הציפורים",
+      "kind": "topic",
+      "themes": [
+        "טבע וסביבה",
+        "תרבות וקהילה",
+        "מקומות ומבנים"
+      ],
+      "keywords": [
+        "גינה קהילתית",
+        "גינות קהילתיות",
+        "גן הציפורים",
+        "קומפוסט"
+      ]
+    },
+    {
+      "id": "1751981685055162",
+      "name": "תושבים למען פרדס חנה כרכור נקייה",
+      "kind": "topic",
+      "themes": [
+        "טבע וסביבה",
+        "כלכלה ושירותים"
+      ],
+      "keywords": [
+        "ניקיון",
+        "פסולת",
+        "אשפה",
+        "קומפוסט",
+        "מיחזור"
+      ]
+    },
+    {
+      "id": "114125735852520",
+      "name": "בחזרה למעברה בפרדס חנה",
+      "kind": "topic",
+      "themes": [
+        "היסטוריה",
+        "אנשים",
+        "מקומות ומבנים"
+      ],
+      "keywords": [
+        "מעברה",
+        "מעברת"
+      ]
+    },
+    {
+      "id": "896586677183198",
+      "name": "זכרונות ילדות כרכור",
+      "kind": "topic",
+      "themes": [
+        "היסטוריה",
+        "אנשים",
+        "מקומות ומבנים"
+      ],
+      "keywords": [
+        "כרכור"
+      ]
+    },
+    {
+      "id": "439278493982501",
+      "name": "מוסיקאים בפרדס חנה והאזור",
+      "kind": "topic",
+      "themes": [
+        "אנשים",
+        "תרבות וקהילה"
+      ],
+      "keywords": [
+        "מוזיק",
+        "מוסיק",
+        "זמר",
+        "להקה",
+        "מלחין",
+        "שיר"
+      ]
+    },
+    {
+      "id": "3922438404653028",
+      "name": "פרדס- תרבות הצעירים בפרדס חנה",
+      "kind": "topic",
+      "themes": [
+        "תרבות וקהילה"
+      ]
+    },
+    {
+      "id": "moshava.negisha",
+      "name": "מושבה נגישה פרדס חנה-כרכור",
+      "kind": "topic",
+      "themes": [
+        "מקומות ומבנים",
+        "כלכלה ושירותים",
+        "תרבות וקהילה"
+      ],
+      "keywords": [
+        "נגישות",
+        "נגיש"
+      ]
+    },
+    {
+      "id": "1660198987378686",
+      "name": "הנהגת הורים יישובית פרדס חנה כרכור",
+      "kind": "topic",
+      "themes": [
+        "כלכלה ושירותים",
+        "היסטוריה",
+        "מקומות ומבנים"
+      ],
+      "keywords": [
+        "בית הספר",
+        "בית ספר",
+        "גן ילדים",
+        "חינוך",
+        "תלמידים"
+      ]
+    }
+  ],
+  "answers": [],
+  "_answers_doc": "answers: question substring -> exact option text. Only honest answers: the account is a community wiki, not a resident and not a business. A choice question without a rule gets 'אחר' if it has one, otherwise the join waits (status needs-answers)."
+}

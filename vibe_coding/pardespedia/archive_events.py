@@ -202,6 +202,12 @@ def record(rows: list, today: dt.date) -> int:
                "url": r.get("url") or "", "category": r.get("category") or "",
                "venue": r.get("venue") or "", "entry": r.get("entry") or "",
                "image_file": r.get("image_file") or "", "source": "לוח האירועים"}
+        # a cancellation or postponement seen on the board must survive into the
+        # archive, or the record says an event took place when it never did
+        # (קול המלאכים, 9/12/2026, cancelled on eventschedule but archived as usual)
+        for flag in ("cancelled", "postponed"):
+            if r.get(flag):
+                rec[flag] = True
         if rec["name"] and merge(led, rec):
             added += 1
     if added:
@@ -224,7 +230,8 @@ def build_archive(led: dict, today: dt.date) -> str:
     for e in past:
         months.setdefault(e["date"][:7], []).append(e)
 
-    total = len(past)
+    # cancelled events stay listed (marked), but are not counted as held
+    total = sum(1 for e in past if not e.get("cancelled"))
     span = f"{_he_date(past[0]['date'])} ואילך" if past else ""
 
     out = [
@@ -258,6 +265,10 @@ def build_archive(led: dict, today: dt.date) -> str:
             # corrects rows that were archived before it existed
             ename = clean_name(e["name"])
             name = f"[{e['url']} {ename}]" if e.get("url") else ename
+            if e.get("cancelled"):
+                name += " ''(בוטל)''"
+            elif e.get("postponed"):
+                name += " ''(נדחה)''"
             out += ["|-", f'| {img} || data-sort-value="{e["date"]}" | {_he_date(e["date"])} '
                           f'|| {e.get("time") or "—"} || {name} || {canonical_category(e.get("category")) or "—"} '
                           f'|| {e.get("venue") or "—"} || {e.get("entry") or "—"}']

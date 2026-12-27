@@ -172,6 +172,11 @@ def keep(ev, rules):
         return False
     if any(d in ev.get("place", "") for d in rules.get("deny_places", [])):
         return False
+    # the organizer ("Event by X"): a real-estate agent's open house is an ad, not
+    # an event (פרץ נדל"ן, חברון 15, 20/12/2026)
+    host = re.search(r"Event by (.{0,60})", ev.get("area_text", ""))
+    if host and any(d in host.group(1) for d in rules.get("deny_hosts", [])):
+        return False
     return True
 
 

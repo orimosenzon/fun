@@ -238,6 +238,13 @@ def run(dry):
         log["posted"].append({"date": today, "title": title, "theme": theme})
         save_log(log)
         print("POSTED", title)
+        # the same post in the local groups that fit it (Ori, 27/12/2026);
+        # a failure there never fails the daily post
+        time.sleep(240)
+        r = subprocess.run([sys.executable, os.path.join(HERE, "fb_groups.py"), "share", out,
+                            "--theme", theme, "--title", title, "--headless"],
+                           capture_output=True, text=True, timeout=1800)
+        print("groups:", (r.stdout + r.stderr)[-800:])
         return
     sys.exit("no candidate made it through today")
 

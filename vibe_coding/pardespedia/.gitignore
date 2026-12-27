@@ -37,6 +37,9 @@ facebook/covers/
 fb_events_cron.log
 facebook/daily/
 facebook/daily_log.json
+facebook/comments_state.json
+facebook/groups_state.json
+fb_comments_cron.log
 fb_daily_cron.log
 geo_links_cron.log
 rishonim_report_cron.log

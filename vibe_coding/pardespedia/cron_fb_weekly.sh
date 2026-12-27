@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Weekly Facebook post draft (Sundays, from crontab). See facebook/fb_weekly.py.
-# Nothing here publishes: the draft goes to the bot's talk page for Ori's
-# approval, and only `fb_weekly.py publish` posts it.
+# Publishes without approval (Ori, 21/12/2026: "you don't need to ask approval
+# for this"), like the daily post. The draft text stays in facebook/drafts/.
 set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
@@ -37,6 +37,9 @@ PROMPT="$(cat "$DIR/facebook/weekly_prompt.txt")
 # no em/en dash as punctuation (Ori's rule): fix rather than fail
 sed -i 's/ — /, /g; s/ – /, /g; s/—/, /g' "$TXT"
 
-/usr/bin/env python3 "$DIR/facebook/fb_weekly.py" notify "$TODAY" >>"$LOG" 2>&1 || fail "notify"
+/usr/bin/env python3 "$DIR/facebook/fb_weekly.py" publish "$TODAY" --headless >>"$LOG" 2>&1 || fail "publish"
+# and in one general local group, in rotation (Ori, 27/12/2026); never fails the run
+sleep 240
+timeout 1200 /usr/bin/env python3 "$DIR/facebook/fb_groups.py" share "$DIR/facebook/drafts/$TODAY.txt" --title "סיכום שבועי $TODAY" --headless >>"$LOG" 2>&1 || true
 /usr/bin/env python3 "$DIR/cron_alert.py" ok fb_weekly >>"$LOG" 2>&1
 echo "exit: 0 (ok)" >>"$LOG"

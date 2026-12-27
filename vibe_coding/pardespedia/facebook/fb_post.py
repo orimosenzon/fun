@@ -50,6 +50,13 @@ def main():
                 pg.click("text=Not Now", timeout=2000)
             except Exception:
                 pass
+            # at night Facebook covers the page with "You're in sleep mode ... OK",
+            # which swallows every click (the weekly post failed on it, 21/12/2026)
+            try:
+                pg.locator('div[role="dialog"]:has-text("sleep mode") div[role="button"]:has-text("OK")').first.click(timeout=2000)
+                time.sleep(1)
+            except Exception:
+                pass
             pg.click("text=/What.s on your mind/", timeout=15000)
             time.sleep(3)
             box = pg.locator('div[role="dialog"] div[contenteditable="true"]').first

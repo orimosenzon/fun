@@ -6975,6 +6975,7 @@
    "venue": "הבוטנים 54"
   },
   "2026-12-09--ישראל-כסיף-קול-המלאכים": {
+   "cancelled": true,
    "category": "מופעים והופעות",
    "date": "2026-12-09",
    "entry": "₪55",
@@ -7755,6 +7756,39 @@
    "url": "https://emeklive.co.il/patricks-20-12/YqkAuh",
    "venue": "פטריקס (קיסריה)"
   },
+  "2026-12-20--הזמנה-לבית-פתוח-בפרדס-חנה-כרכור": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-20",
+   "entry": "",
+   "image_file": "אירוע-fb-2267466490859380.jpg",
+   "name": "הזמנה לבית פתוח בפרדס חנה-כרכור",
+   "source": "לוח האירועים",
+   "time": "12:30",
+   "url": "https://www.facebook.com/events/2267466490859380/",
+   "venue": "חברון 15 פרדס חנה-כרכור"
+  },
+  "2026-12-20--להעיר-את-העסק-שלך-5-ימים-במתנה": {
+   "category": "קהילה",
+   "date": "2026-12-20",
+   "entry": "במתנה",
+   "image_file": "אירוע-hub-43e07fd2-119b-49a3-bf15-bac6cf34154e.jpg",
+   "name": "להעיר את העסק שלך – 5 ימים במתנה",
+   "source": "לוח האירועים",
+   "time": "19:00",
+   "url": "https://pardes-events-hub.lovable.app/event/43e07fd2-119b-49a3-bf15-bac6cf34154e",
+   "venue": "זום"
+  },
+  "2026-12-20--מועדון-דולות-ונשות-טיפול": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-20",
+   "entry": "",
+   "image_file": "אירוע-fb-1638301774739281.jpg",
+   "name": "מועדון דולות ונשות טיפול",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://www.facebook.com/events/1638301774739281/",
+   "venue": "אורוות האמנים פרדס חנה, פרדס חנה-כרכור"
+  },
   "2026-12-20--עתיד-האנושות-יובל-פלוק-בירמן": {
    "category": "מופעים והופעות",
    "date": "2026-12-20",
@@ -7832,6 +7866,17 @@
    "url": "https://emeklive.co.il/patricks-21-12/q8Lvxk",
    "venue": "פטריקס (קיסריה)"
   },
+  "2026-12-21--ליין-Jazz-On-Tap": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-21",
+   "entry": "חינם",
+   "image_file": "אירוע-emek-hkWmmB.jpg",
+   "name": "ליין Jazz On Tap",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://emeklive.co.il/shevet-21-12/hkWmmB",
+   "venue": "בירה שבט"
+  },
   "2026-12-21--מאנדיי-Blue": {
    "category": "מופעים והופעות",
    "date": "2026-12-21",
@@ -7843,6 +7888,28 @@
    "url": "https://emeklive.co.il/traklin-21-12/yZmut4",
    "venue": "טרקלין"
   },
+  "2026-12-21--פעימת-נשימה-חודשית": {
+   "category": "קהילה",
+   "date": "2026-12-21",
+   "entry": "₪200",
+   "image_file": "אירוע-hub-e26ee95d-2779-4445-a2f7-174a6ce8e932.jpg",
+   "name": "פעימת נשימה חודשית",
+   "source": "לוח האירועים",
+   "time": "20:15",
+   "url": "https://pardes-events-hub.lovable.app/event/e26ee95d-2779-4445-a2f7-174a6ce8e932",
+   "venue": "סטודיו שוניה רבי עקיבא 11 פרדס חנה"
+  },
+  "2026-12-21--תערוכה-בית-יולדות": {
+   "category": "אמנות ותרבות",
+   "date": "2026-12-21",
+   "entry": "",
+   "image_file": "אירוע-fb-2595703324285564.jpg",
+   "name": "תערוכה \" בית יולדות\"",
+   "source": "לוח האירועים",
+   "time": "19:00",
+   "url": "https://www.facebook.com/events/2595703324285564/",
+   "venue": "אורוות האמנים פרדס חנה, פרדס חנה-כרכור"
+  },
   "2026-12-22--אלכס-חודיאקוב-מגיע-להשחיר-סטנדאפ": {
    "category": "מופעים והופעות",
    "date": "2026-12-22",
@@ -7853,6 +7920,17 @@
    "time": "20:00",
    "url": "https://pardes-events-hub.lovable.app/event/f47618b1-da24-4938-8ed2-182df401dcb2",
    "venue": "בילו 10 כרכור"
+  },
+  "2026-12-22--ג׳אם-סשן-פתוח": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-22",
+   "entry": "חינם",
+   "image_file": "אירוע-es-tvlcV3.jpg",
+   "name": "ג׳אם סשן פתוח",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://pardeshanna.eventschedule.com/ruti-22-12/tvlcV3",
+   "venue": "רותי"
   },
   "2026-12-22--יוגה-רכה-לגיל-השלישי": {
    "category": "קהילה",
@@ -7898,6 +7976,17 @@
    "url": "https://pardes-events-hub.lovable.app/event/58680bea-6512-48c5-a0e6-828dc0fcd90e",
    "venue": "נרבתא - בית תרבות, ביל״ו 10, כרכור"
   },
+  "2026-12-23--ג-אם-ברזילאי": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-23",
+   "entry": "חינם",
+   "image_file": "אירוע-es-LF3WOP.jpg",
+   "name": "ג'אם ברזילאי",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://pardeshanna.eventschedule.com/shevet-23-12/LF3WOP",
+   "venue": "בירה שבט"
+  },
   "2026-12-23--ההרכב-Yemen-Blues": {
    "category": "מופעים והופעות",
    "date": "2026-12-23",
@@ -7909,6 +7998,28 @@
    "url": "https://pardeshanna.eventschedule.com/traklin-23-12/tfum37",
    "venue": "טרקלין"
   },
+  "2026-12-23--חנה-בר-Hana-Bar": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-23",
+   "entry": "חינם",
+   "image_file": "אירוע-hub-dc4a28ba-3c25-496c-b545-e910b496e153.jpg",
+   "name": "חנה בר - Hana Bar",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://pardes-events-hub.lovable.app/event/dc4a28ba-3c25-496c-b545-e910b496e153",
+   "venue": "הבוטנים 54"
+  },
+  "2026-12-23--יהודה-קמחי-והקול-הפשוט": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-23",
+   "entry": "חינם",
+   "image_file": "אירוע-emek-GPtXlb.jpg",
+   "name": "יהודה קמחי והקול הפשוט",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://emeklive.co.il/hana-23-12/GPtXlb",
+   "venue": "חנה בר"
+  },
   "2026-12-23--מיכה-שטרית-במופע-אלקטרו-אקוסטי": {
    "category": "מופעים והופעות",
    "date": "2026-12-23",
@@ -7919,6 +8030,17 @@
    "time": "20:30",
    "url": "https://live.tickchak.co.il/shows/event/ePLJRdRRL",
    "venue": "מרכז אמנויות הבמה (מתנ\"ס)"
+  },
+  "2026-12-23--על-הסף-מסע-מוזיקלי־שמאני-בפרדס-חנה": {
+   "category": "מסיבות ופסטיבלים",
+   "date": "2026-12-23",
+   "entry": "",
+   "image_file": "אירוע-fb-1647036017105836.jpg",
+   "name": "על הסף ‖ מסע מוזיקלי־שמאני בפרדס חנה",
+   "source": "לוח האירועים",
+   "time": "19:00",
+   "url": "https://www.facebook.com/events/1647036017105836/",
+   "venue": "פרדס חנה כרכור"
   },
   "2026-12-23--ערב-חינוך-מיוחד": {
    "category": "מופעים והופעות",
@@ -7941,6 +8063,688 @@
    "time": "17:00",
    "url": "https://pardespedia.info/wiki/סדנה_קהילתית_לתיקון_אופניים",
    "venue": "המשאלה"
+  },
+  "2026-12-24--Unicorn-Dance-ADI-BAREKET": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-24",
+   "entry": "",
+   "image_file": "אירוע-fb-1199879099650494.jpg",
+   "name": "Unicorn Dance ♡ ADI BAREKET",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://www.facebook.com/events/1199879099650494/",
+   "venue": "אורוות האמנים - פרדס חנה"
+  },
+  "2026-12-24--איל-חי": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-24",
+   "entry": "חינם",
+   "image_file": "אירוע-es-k9yoGa.jpg",
+   "name": "איל חי",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://pardeshanna.eventschedule.com/shevet-24-12/k9yoGa",
+   "venue": "בירה שבט"
+  },
+  "2026-12-24--במה-פתוחה-אקלקטית": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-24",
+   "entry": "חינם",
+   "image_file": "אירוע-es-UY7OWl.jpg",
+   "name": "במה פתוחה אקלקטית",
+   "source": "לוח האירועים",
+   "time": "19:30",
+   "url": "https://pardeshanna.eventschedule.com/narbata-24-12/UY7OWl",
+   "venue": "נרבתא"
+  },
+  "2026-12-24--גברת-רביע-במרכז-אומנויות-הבמה-פרדס-חנה-מתנס-פרדס-חנה": {
+   "category": "סטנדאפ וקומדיה",
+   "date": "2026-12-24",
+   "entry": "₪99",
+   "image_file": "אירוע-mt-7a328778.jpg",
+   "name": "גברת רביע במרכז אומנויות הבמה פרדס חנה (מתנס פרדס חנה)",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://live.tickchak.co.il/standup/event/ePLdRMeQj",
+   "venue": "מרכז אמנויות הבמה (מתנ\"ס)"
+  },
+  "2026-12-24--הבמה-הפתוחה-חוזרת": {
+   "category": "אמנות ותרבות",
+   "date": "2026-12-24",
+   "entry": "חינם",
+   "image_file": "אירוע-hub-7f627330-6c33-4418-a856-6c0bd2070f4f.jpg",
+   "name": "הבמה הפתוחה חוזרת!",
+   "source": "לוח האירועים",
+   "time": "19:30",
+   "url": "https://pardes-events-hub.lovable.app/event/7f627330-6c33-4418-a856-6c0bd2070f4f",
+   "venue": "נרבתא - בית תרבות, ביל״ו 10, כרכור"
+  },
+  "2026-12-24--הזנה-קהילתית-בגן-הציפורים": {
+   "category": "קהילה",
+   "date": "2026-12-24",
+   "entry": "חינם",
+   "image_file": "אירוע-הזנה-קהילתית-גן-הציפורים.jpg",
+   "name": "הזנה קהילתית בגן הציפורים",
+   "source": "לוח האירועים",
+   "time": "17:00",
+   "url": "",
+   "venue": "גן הציפורים"
+  },
+  "2026-12-24--השבוע-בחנה-בר": {
+   "category": "קהילה",
+   "date": "2026-12-24",
+   "entry": "חינם",
+   "image_file": "אירוע-hub-4f704e68-517f-429a-9e12-231c4974126c.jpg",
+   "name": "השבוע בחנה בר",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://pardes-events-hub.lovable.app/event/4f704e68-517f-429a-9e12-231c4974126c",
+   "venue": "הבוטנים 54"
+  },
+  "2026-12-24--יהוא-שלם-מופע-להקה-בפרדס-חנה-כובע": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-24",
+   "entry": "",
+   "image_file": "אירוע-fb-1500887931985159.jpg",
+   "name": "יהוא שלם – מופע להקה בפרדס חנה - כובע",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://www.facebook.com/events/1500887931985159/",
+   "venue": "אחוזה 37, 3707537 פרדס חנה-כרכור, ישראל"
+  },
+  "2026-12-24--יהוא-שלם-מופע-להקה-בפרדס-חנה-כרכור": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-24",
+   "entry": "חינם",
+   "image_file": "אירוע-hub-14ea5ae3-fce7-48b2-a086-ba53721b1e05.jpg",
+   "name": "יהוא שלם – מופע להקה בפרדס חנה-כרכור",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://pardes-events-hub.lovable.app/event/14ea5ae3-fce7-48b2-a086-ba53721b1e05",
+   "venue": "אצל אמילי, אחוזה 37, פרדס חנה-כרכור"
+  },
+  "2026-12-24--מחווה-ל-כוורת": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-24",
+   "entry": "₪80",
+   "image_file": "אירוע-emek-k97OZa.jpg",
+   "name": "מחווה ל- כוורת",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://emeklive.co.il/caesarea-24-12/k97OZa",
+   "venue": "מתחם CR סנטר (קיסריה)"
+  },
+  "2026-12-24--מחווה-ללהקת-כוורת": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-24",
+   "entry": "₪80",
+   "image_file": "אירוע-emek-k97OZa.jpg",
+   "name": "מחווה ללהקת כוורת",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://emeklive.co.il/caesarea-24-12/k97OZa",
+   "venue": "מתחם CR סנטר (קיסריה)"
+  },
+  "2026-12-24--סדנת-כתיבת-שירה-מחוץ-לקופסה": {
+   "category": "הרצאות וסדנאות",
+   "date": "2026-12-24",
+   "entry": "₪100",
+   "image_file": "אירוע-hub-cfa85125-721f-403a-8925-562e0badedd8.jpg",
+   "name": "סדנת כתיבת שירה \"מחוץ לקופסה\"",
+   "source": "לוח האירועים",
+   "time": "10:00",
+   "url": "https://pardes-events-hub.lovable.app/event/cfa85125-721f-403a-8925-562e0badedd8",
+   "venue": "פרדס חנה-כרכור"
+  },
+  "2026-12-25--בגאז׳-סייל-של-האוסף": {
+   "category": "קהילה",
+   "date": "2026-12-25",
+   "entry": "חינם",
+   "image_file": "אירוע-hub-0ef41757-cebb-444f-89a9-42b5d4a45e39.jpg",
+   "name": "בגאז׳ סייל של האוסף",
+   "source": "לוח האירועים",
+   "time": "09:00",
+   "url": "https://pardes-events-hub.lovable.app/event/0ef41757-cebb-444f-89a9-42b5d4a45e39",
+   "venue": "אנדרטת הנחל, פרדס חנה"
+  },
+  "2026-12-25--האוסף-בג׳אז-סייל-אירוע-ווינטג׳-אספנות-ויד-שניה": {
+   "category": "קהילה",
+   "date": "2026-12-25",
+   "entry": "",
+   "image_file": "אירוע-fb-1492523316306640.jpg",
+   "name": "האוסף בג׳אז סייל אירוע ווינטג׳, אספנות ויד שניה",
+   "source": "לוח האירועים",
+   "time": "09:00",
+   "url": "https://www.facebook.com/events/1492523316306640/",
+   "venue": "פרדס חנה,, אנדרטת הנח״ל"
+  },
+  "2026-12-25--הקדשה-אלה-פאוסט-תערוכת-צילום": {
+   "category": "אמנות ותרבות",
+   "date": "2026-12-25",
+   "entry": "חינם",
+   "image_file": "אירוע-hub-cbd7f7e6-28c7-40c0-8827-cf0907ecb51c.jpg",
+   "name": "הקדשה ‖ אלה פאוסט ‖ תערוכת צילום",
+   "source": "לוח האירועים",
+   "time": "12:00",
+   "url": "https://pardes-events-hub.lovable.app/event/cbd7f7e6-28c7-40c0-8827-cf0907ecb51c",
+   "venue": "נרבתא – בית תרבות, ביל״ו 10, כרכור"
+  },
+  "2026-12-25--טדי-נגוסה": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-25",
+   "entry": "₪75",
+   "image_file": "אירוע-es-q8ngIk.jpg",
+   "name": "טדי נגוסה",
+   "source": "לוח האירועים",
+   "time": "12:00",
+   "url": "https://pardeshanna.eventschedule.com/traklin-25-12/q8ngIk",
+   "venue": "טרקלין"
+  },
+  "2026-12-25--יריד-אומנים-הבוסתן-של-סבא-יוסי": {
+   "category": "קהילה",
+   "date": "2026-12-25",
+   "entry": "",
+   "image_file": "אירוע-fb-2020773695764671.jpg",
+   "name": "יריד אומנים הבוסתן של סבא יוסי",
+   "source": "לוח האירועים",
+   "time": "08:00",
+   "url": "https://www.facebook.com/events/2020773695764671/",
+   "venue": "פרדס חנה-כרכור"
+  },
+  "2026-12-26--Saturday-Yin-Yang-yoga-dive-צלילת-שבת-ליוגה-ין-ויאנג": {
+   "category": "הרצאות וסדנאות",
+   "date": "2026-12-26",
+   "entry": "",
+   "image_file": "אירוע-fb-1116513597684230.jpg",
+   "name": "Saturday Yin & Yang yoga dive צלילת שבת ליוגה ין ויאנג",
+   "source": "לוח האירועים",
+   "time": "10:00",
+   "url": "https://www.facebook.com/events/1116513597684230/",
+   "venue": "הגדוד 7, 3703607 פרדס חנה-כרכור, ישראל"
+  },
+  "2026-12-26--Under-Construction-בפרדס-חנה-קומדיה-פיזית-ללא-מילים-12": {
+   "category": "תיאטרון",
+   "date": "2026-12-26",
+   "entry": "",
+   "image_file": "אירוע-fb-1075811078838136.jpg",
+   "name": "Under Construction בפרדס חנה · קומדיה פיזית ללא מילים (12+)",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://www.facebook.com/events/1075811078838136/",
+   "venue": "Pardes Hanah"
+  },
+  "2026-12-26--דניאל-כהן-במופע-סטנדאפ": {
+   "category": "סטנדאפ וקומדיה",
+   "date": "2026-12-26",
+   "entry": "₪99",
+   "image_file": "אירוע-mt-c4f7cf99.jpg",
+   "name": "דניאל כהן במופע סטנדאפ",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://live.tickchak.co.il/standup/event/eonKmoXBx",
+   "venue": "מרכז אמנויות הבמה (מתנ\"ס)"
+  },
+  "2026-12-26--הדוב-השומר-עלי": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-26",
+   "entry": "₪90",
+   "image_file": "אירוע-hl-170.jpg",
+   "name": "הדוב השומר עלי",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://haulam-phk.smarticket.co.il/event/170",
+   "venue": "האולם — בית תרבות מקומי פרכו\"ר"
+  },
+  "2026-12-26--הדוב-השומר-עליי": {
+   "category": "משפחה וילדים",
+   "date": "2026-12-26",
+   "entry": "₪90",
+   "image_file": "אירוע-hub-bef93767-1e7c-4e94-b45a-243bdaa9f3c3.jpg",
+   "name": "הדוב השומר עליי",
+   "source": "לוח האירועים",
+   "time": "19:00",
+   "url": "https://pardes-events-hub.lovable.app/event/bef93767-1e7c-4e94-b45a-243bdaa9f3c3",
+   "venue": "בית תרבותי מקומי, פרדס חנה כרכור"
+  },
+  "2026-12-26--סלומה-Salome": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-26",
+   "entry": "₪65",
+   "image_file": "אירוע-es-pJ01UR.jpg",
+   "name": "סלומה Salome",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://pardeshanna.eventschedule.com/unicorn-26-12/pJ01UR",
+   "venue": "יוניקורן"
+  },
+  "2026-12-27--במה-פתוחה-46": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-27",
+   "entry": "חינם",
+   "image_file": "אירוע-emek-v5zIxV.jpg",
+   "name": "במה פתוחה #46",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://emeklive.co.il/patricks-27-12/v5zIxV",
+   "venue": "פטריקס (קיסריה)"
+  },
+  "2026-12-27--הפתרון-האזרחי-למשבר-הישראלי-מפגש-זום-פתוח": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-27",
+   "entry": "",
+   "image_file": "אירוע-fb-1809187693417268.jpg",
+   "name": "הפתרון האזרחי למשבר הישראלי - מפגש זום פתוח",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://www.facebook.com/events/1809187693417268/",
+   "venue": "מתנ\"ס פרדס חנה כרכור - העמוד הרשמי"
+  },
+  "2026-12-27--שחר-אריאל-שירה-על-הבר-ראשון-27-12-ברותי": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-27",
+   "entry": "",
+   "image_file": "אירוע-fb-1946662252883453.jpg",
+   "name": "שחר אריאל: שירה על הבר // ראשון 27.12 ברותי",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://www.facebook.com/events/1946662252883453/",
+   "venue": "אורוות האמנים פרדס חנה, Pardes Hanah, Israel"
+  },
+  "2026-12-28--הקרנת-הסרט-שיעור-פרטי-במוות-בליווי-שיחה-עם-היוצרת-אביגיל-גרץ": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-28",
+   "entry": "₪35",
+   "image_file": "אירוע-hl-179.jpg",
+   "name": "הקרנת הסרט \"שיעור פרטי במוות\" בליווי שיחה עם היוצרת אביגיל גרץ",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://haulam-phk.smarticket.co.il/event/179",
+   "venue": "האולם — בית תרבות מקומי פרכו\"ר"
+  },
+  "2026-12-28--הקרנת-סרט-ומפגש-עם-היוצרת-אביגיל-גרץ": {
+   "category": "אמנות ותרבות",
+   "date": "2026-12-28",
+   "entry": "₪35",
+   "image_file": "אירוע-hub-34b63946-b841-4c62-ac42-2bee1e66426d.jpg",
+   "name": "הקרנת סרט ומפגש עם היוצרת אביגיל גרץ",
+   "source": "לוח האירועים",
+   "time": "19:00",
+   "url": "https://pardes-events-hub.lovable.app/event/34b63946-b841-4c62-ac42-2bee1e66426d",
+   "venue": "האולם, ההגנה פינת הצנחנים, פרדס חנה כרכור"
+  },
+  "2026-12-28--יובל-מנדלסון": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-28",
+   "entry": "₪80",
+   "image_file": "אירוע-es-DGQVWn.jpg",
+   "name": "יובל מנדלסון",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://pardeshanna.eventschedule.com/ruti-28-12/DGQVWn",
+   "venue": "רותי"
+  },
+  "2026-12-28--להקת-גיסנו": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-28",
+   "entry": "חינם",
+   "image_file": "אירוע-es-m3A8d2.jpg",
+   "name": "להקת גיסנו",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://pardeshanna.eventschedule.com/patricks-28-12/m3A8d2",
+   "venue": "פטריקס (קיסריה)"
+  },
+  "2026-12-28--מאנדיי-Blue": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-28",
+   "entry": "חינם",
+   "image_file": "אירוע-es-P7doXM.jpg",
+   "name": "מאנדיי Blue",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://pardeshanna.eventschedule.com/traklin-28-12/P7doXM",
+   "venue": "טרקלין"
+  },
+  "2026-12-28--מתעגלות-מעגל-הריון-מיוחד-לסיום-שנה": {
+   "category": "רוחניות והתפתחות אישית",
+   "date": "2026-12-28",
+   "entry": "",
+   "image_file": "אירוע-fb-1643719657082031.jpg",
+   "name": "מתעגלות - מעגל הריון מיוחד לסיום שנה",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://www.facebook.com/events/1643719657082031/",
+   "venue": "פרדס חנה-כרכור"
+  },
+  "2026-12-28--סדנת-קריירה-תכל-ס-עם-יום-צילומי-תדמית": {
+   "category": "הרצאות וסדנאות",
+   "date": "2026-12-28",
+   "entry": "",
+   "image_file": "אירוע-fb-1630753081713129.jpg",
+   "name": "סדנת קריירה תכל'ס עם יום צילומי תדמית",
+   "source": "לוח האירועים",
+   "time": "18:30",
+   "url": "https://www.facebook.com/events/1630753081713129/",
+   "venue": "כורש 7/ המושב 48, 37000 Pardes Hanah, Israel"
+  },
+  "2026-12-28--שיעור-פרטי-במוות-הקרנה-ושיחה-עם-היוצרת-אביגיל-גרץ": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-28",
+   "entry": "",
+   "image_file": "אירוע-fb-2274705836727947.jpg",
+   "name": "שיעור פרטי במוות ‖ הקרנה ושיחה עם היוצרת אביגיל גרץ",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://www.facebook.com/events/2274705836727947/",
+   "venue": "ההגנה פינת צנחנים, 3707212 Karkur, Israel"
+  },
+  "2026-12-29--בוטן-מתוק-בקרקס": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-29",
+   "entry": "₪80",
+   "image_file": "אירוע-es-hkuonB.jpg",
+   "name": "בוטן מתוק בקרקס",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://pardeshanna.eventschedule.com/traklin-29-12/hkuonB",
+   "venue": "טרקלין"
+  },
+  "2026-12-29--במה-פתוחה-במסעדת-אננדה": {
+   "category": "קהילה",
+   "date": "2026-12-29",
+   "entry": "חינם",
+   "image_file": "אירוע-hub-fc78b316-7ca9-4e15-bfb4-dd7fd0ba2613.jpg",
+   "name": "במה פתוחה במסעדת אננדה",
+   "source": "לוח האירועים",
+   "time": "19:00",
+   "url": "https://pardes-events-hub.lovable.app/event/fc78b316-7ca9-4e15-bfb4-dd7fd0ba2613",
+   "venue": "אורוות האמנים"
+  },
+  "2026-12-29--הערב-החריג-6-סיום-עונה-ראשונה": {
+   "category": "אמנות ותרבות",
+   "date": "2026-12-29",
+   "entry": "₪36–55",
+   "image_file": "אירוע-hub-46b1fd7c-5e94-4d19-8824-be59c5e564dc.jpg",
+   "name": "הערב החריג 6 - סיום עונה ראשונה",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://pardes-events-hub.lovable.app/event/46b1fd7c-5e94-4d19-8824-be59c5e564dc",
+   "venue": "נרבתא - בית תרבות, ביל״ו 10, כרכור"
+  },
+  "2026-12-29--ממלכת-קקופוניה": {
+   "category": "אמנות ותרבות",
+   "date": "2026-12-29",
+   "entry": "₪80",
+   "image_file": "אירוע-hub-759b1a72-0fee-4b3b-b607-91902f0d5095.jpg",
+   "name": "ממלכת קקופוניה",
+   "source": "לוח האירועים",
+   "time": "17:00",
+   "url": "https://pardes-events-hub.lovable.app/event/759b1a72-0fee-4b3b-b607-91902f0d5095",
+   "venue": ""
+  },
+  "2026-12-29--ממלכת-קקפוניה-מבית-קולולם": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-29",
+   "entry": "₪80",
+   "image_file": "אירוע-hl-175.jpg",
+   "name": "ממלכת קקפוניה - מבית קולולם",
+   "source": "לוח האירועים",
+   "time": "17:30",
+   "url": "https://haulam-phk.smarticket.co.il/event/175",
+   "venue": "האולם — בית תרבות מקומי פרכו\"ר"
+  },
+  "2026-12-29--סדנה-״כל-הצבעים-שבתוכי״": {
+   "category": "הרצאות וסדנאות",
+   "date": "2026-12-29",
+   "entry": "",
+   "image_file": "אירוע-fb-1181309944423272.jpg",
+   "name": "סדנה ״כל הצבעים שבתוכי״",
+   "source": "לוח האירועים",
+   "time": "10:30",
+   "url": "https://www.facebook.com/events/1181309944423272/",
+   "venue": "ויצו פרדס חנה כרכור"
+  },
+  "2026-12-30--ג-אם-ברזילאי": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-30",
+   "entry": "חינם",
+   "image_file": "אירוע-es-8ny7I9.jpg",
+   "name": "ג'אם ברזילאי",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://pardeshanna.eventschedule.com/shevet-30-12/8ny7I9",
+   "venue": "בירה שבט"
+  },
+  "2026-12-30--יצאתי-בשש": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-30",
+   "entry": "₪35",
+   "image_file": "אירוע-hl-178.jpg",
+   "name": "יצאתי בשש",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://haulam-phk.smarticket.co.il/event/178",
+   "venue": "האולם — בית תרבות מקומי פרכו\"ר"
+  },
+  "2026-12-30--לדבר-שירה-סדנת-ספוקן-וורד-עם-אריק-אבר": {
+   "category": "הרצאות וסדנאות · מופעים והופעות",
+   "date": "2026-12-30",
+   "entry": "₪1470 · ₪60",
+   "image_file": "אירוע-hub-b465b2f9-52ca-4779-8e3f-23bcc54311ee.jpg",
+   "name": "לדבר שירה ‖ סדנת ספוקן-וורד עם אריק אבר",
+   "source": "לוח האירועים",
+   "time": "19:00, 21:00",
+   "url": "https://pardes-events-hub.lovable.app/event/b465b2f9-52ca-4779-8e3f-23bcc54311ee",
+   "venue": "נרבתא"
+  },
+  "2026-12-30--להקת-Yamas": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-30",
+   "entry": "₪79",
+   "image_file": "אירוע-es-k9WZZa.jpg",
+   "name": "להקת Yamas",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://pardeshanna.eventschedule.com/patricks-30-12/k9WZZa",
+   "venue": "פטריקס (קיסריה)"
+  },
+  "2026-12-30--תיקוני-אופניים-קהילתיים": {
+   "category": "קהילה",
+   "date": "2026-12-30",
+   "entry": "20 ש\"ח (ובאדיבות המתנדבים)",
+   "image_file": "אירוע-תיקוני-אופניים-קהילתיים.jpg",
+   "name": "תיקוני אופניים קהילתיים",
+   "source": "לוח האירועים",
+   "time": "17:00",
+   "url": "https://pardespedia.info/wiki/סדנה_קהילתית_לתיקון_אופניים",
+   "venue": "המשאלה"
+  },
+  "2026-12-31--Bona-Zuza-מסיבת-סילבסטר-של-הבונא": {
+   "category": "מסיבות ופסטיבלים",
+   "date": "2026-12-31",
+   "entry": "",
+   "image_file": "אירוע-es-hkESeB.jpg",
+   "name": "Bona Zuza - מסיבת סילבסטר של הבונא!",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://pardeshanna.eventschedule.com/bona-zuza/hkESeB",
+   "venue": "סטודיו Higher פרדס חנה"
+  },
+  "2026-12-31--אסי-כהן-שאולי": {
+   "category": "סטנדאפ וקומדיה",
+   "date": "2026-12-31",
+   "entry": "₪159",
+   "image_file": "אירוע-mt-1b2b9f45.jpg",
+   "name": "אסי כהן - שאולי",
+   "source": "לוח האירועים",
+   "time": "21:00",
+   "url": "https://live.tickchak.co.il/standup/event/eqjzYQoXx",
+   "venue": "מרכז אמנויות הבמה (מתנ\"ס)"
+  },
+  "2026-12-31--בר-אלפנדרי": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-31",
+   "entry": "חינם",
+   "image_file": "אירוע-es-UYbTNl.jpg",
+   "name": "בר אלפנדרי",
+   "source": "לוח האירועים",
+   "time": "20:30",
+   "url": "https://pardeshanna.eventschedule.com/shevet-31-12/UYbTNl",
+   "venue": "בירה שבט"
+  },
+  "2026-12-31--הזנה-קהילתית-בגן-הציפורים": {
+   "category": "קהילה",
+   "date": "2026-12-31",
+   "entry": "חינם",
+   "image_file": "אירוע-הזנה-קהילתית-גן-הציפורים.jpg",
+   "name": "הזנה קהילתית בגן הציפורים",
+   "source": "לוח האירועים",
+   "time": "17:00",
+   "url": "",
+   "venue": "גן הציפורים"
+  },
+  "2026-12-31--וולקאם-2027-Unicorn-s-New-Year-s-Eve": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-31",
+   "entry": "",
+   "image_file": "אירוע-hub-cc4f1226-7a86-4e0f-a887-765c0985fc53.jpg",
+   "name": "וולקאם 2027 - Unicorn’s New Year’s Eve",
+   "source": "לוח האירועים",
+   "time": "19:00",
+   "url": "https://pardes-events-hub.lovable.app/event/cc4f1226-7a86-4e0f-a887-765c0985fc53",
+   "venue": "יוניקורן, אורוות האמנים, פרדס חנה"
+  },
+  "2026-12-31--פותחים-את-השנה-החדשה-בקרחנה": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-31",
+   "entry": "חינם",
+   "image_file": "אירוע-hub-064c8110-041d-4222-bcdd-3cc9a68a6181.jpg",
+   "name": "פותחים את השנה החדשה בקרחנה",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://pardes-events-hub.lovable.app/event/064c8110-041d-4222-bcdd-3cc9a68a6181",
+   "venue": "החנה בר"
+  },
+  "2026-12-31--ריטריט-הזוגות-חוזרים-לאהבה": {
+   "category": "רוחניות והתפתחות אישית",
+   "date": "2026-12-31",
+   "entry": "₪3450",
+   "image_file": "",
+   "name": "ריטריט הזוגות \"חוזרים לאהבה\"",
+   "source": "לוח האירועים",
+   "time": "12:00",
+   "url": "https://pardeshanna.eventschedule.com/back-to-love-couples-retreat/UYnDMl",
+   "venue": ""
+  },
+  "2026-12-31--ריטריט-שנת-הגשמה-נשמתית": {
+   "category": "מופעים והופעות",
+   "date": "2026-12-31",
+   "entry": "",
+   "image_file": "אירוע-fb-30107738758914239.jpg",
+   "name": "ריטריט - שנת הגשמה נשמתית",
+   "source": "לוח האירועים",
+   "time": "16:30",
+   "url": "https://www.facebook.com/events/30107738758914239/",
+   "venue": "חנה בר - Hana Bar"
+  },
+  "2027-01-01--לייב-Tribal-Spirit": {
+   "category": "מופעים והופעות",
+   "date": "2027-01-01",
+   "entry": "₪50",
+   "image_file": "אירוע-es-If5lIs.jpg",
+   "name": "לייב Tribal Spirit",
+   "source": "לוח האירועים",
+   "time": "12:00",
+   "url": "https://pardeshanna.eventschedule.com/traklin-01-1/If5lIs",
+   "venue": "טרקלין"
+  },
+  "2027-01-01--סדנת-שישי-אל-החיבור-בין-מפת-הצ׳אקרות-והספירות": {
+   "category": "הרצאות וסדנאות · קהילה",
+   "date": "2027-01-01",
+   "entry": "₪250",
+   "image_file": "אירוע-hub-69ec496a-e50d-46e6-96d1-11d6bc6fcafe.jpg",
+   "name": "סדנת שישי אל החיבור בין מפת הצ׳אקרות והספירות",
+   "source": "לוח האירועים",
+   "time": "09:00, 09:30",
+   "url": "https://pardes-events-hub.lovable.app/event/69ec496a-e50d-46e6-96d1-11d6bc6fcafe",
+   "venue": "עמל 9 פרדס-חנה"
+  },
+  "2027-01-01--פתיחת-תערוכה-בין-הדורות": {
+   "category": "אמנות ותרבות",
+   "date": "2027-01-01",
+   "entry": "",
+   "image_file": "אירוע-fb-1657683145476413.jpg",
+   "name": "פתיחת תערוכה בין הדורות",
+   "source": "לוח האירועים",
+   "time": "11:00",
+   "url": "https://www.facebook.com/events/1657683145476413/",
+   "venue": "רח' הדקלים 92, Karkur, Israel"
+  },
+  "2027-01-01--שוק-השיקשוק": {
+   "category": "קהילה",
+   "date": "2027-01-01",
+   "entry": "חינם",
+   "image_file": "shik-2-19-3.jpg",
+   "name": "שוק השיקשוק",
+   "source": "לוח האירועים",
+   "time": "11:00",
+   "url": "https://pardespedia.info/wiki/שיקשוק",
+   "venue": "רחוב האורנים (צפונית לכיכר השמונה)"
+  },
+  "2027-01-02--One-tribe-one-light-חוגגים-את-השנה-החדשה-יחד": {
+   "category": "קהילה",
+   "date": "2027-01-02",
+   "entry": "₪159–189",
+   "image_file": "אירוע-hub-de3313d9-d6b8-4f22-b20f-c5a9762e45bf.jpg",
+   "name": "One tribe one light חוגגים את השנה החדשה יחד",
+   "source": "לוח האירועים",
+   "time": "19:00",
+   "url": "https://pardes-events-hub.lovable.app/event/de3313d9-d6b8-4f22-b20f-c5a9762e45bf",
+   "venue": "גן אירועים וואיט פרדס חנה"
+  },
+  "2027-01-02--ההרכב-ג-עלה": {
+   "category": "מופעים והופעות",
+   "date": "2027-01-02",
+   "entry": "₪95",
+   "image_file": "אירוע-es-uDrSGL.jpg",
+   "name": "ההרכב ג'עלה",
+   "source": "לוח האירועים",
+   "time": "20:00",
+   "url": "https://pardeshanna.eventschedule.com/unicorn-02-1/uDrSGL",
+   "venue": "יוניקורן"
+  },
+  "2027-01-02--טקס-משיחה-טנטרי": {
+   "category": "מופעים והופעות",
+   "date": "2027-01-02",
+   "entry": "",
+   "image_file": "אירוע-fb-2249993805869655.jpg",
+   "name": "טקס משיחה טנטרי",
+   "source": "לוח האירועים",
+   "time": "17:00",
+   "url": "https://www.facebook.com/events/2249993805869655/",
+   "venue": "פרדס חנה כרכור"
+  },
+  "2027-01-02--ניבה-לב-ואביגל-טרינצ-ר-פותחות-את-השנה-מחב-אל-לב": {
+   "category": "מופעים והופעות",
+   "date": "2027-01-02",
+   "entry": "₪70",
+   "image_file": "אירוע-hub-c170538d-58af-45e8-8057-e41f536dd7bd.jpg",
+   "name": "ניבה לב ואביגל טרינצ'ר פותחות את השנה מחב אל לב",
+   "source": "לוח האירועים",
+   "time": "19:00",
+   "url": "https://pardes-events-hub.lovable.app/event/c170538d-58af-45e8-8057-e41f536dd7bd",
+   "venue": "קונדליני יוגה"
+  },
+  "2027-01-02--רן-כליף-מוח-הלב-מאמונה-לידיעה": {
+   "category": "מופעים והופעות",
+   "date": "2027-01-02",
+   "entry": "",
+   "image_file": "אירוע-fb-2130670154321144.jpg",
+   "name": "רן כליף • מוח הלב - מאמונה לידיעה",
+   "source": "לוח האירועים",
+   "time": "19:45",
+   "url": "https://www.facebook.com/events/2130670154321144/",
+   "venue": "אורוות האמנים - פרדס חנה"
   }
  }
 }
