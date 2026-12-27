@@ -681,6 +681,13 @@ body.admin #app { max-width: 1080px; }
   overflow: hidden;
 }
 .pool-tile > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #fff; }
+/* The riddle large, as the quiz shows it, while the mouse rests on a pool picture (peekOnHover). */
+.riddle-peek {
+  position: fixed; z-index: 50; top: 50%; right: 24px; transform: translateY(-50%);
+  width: min(620px, 46vw); pointer-events: none;
+}
+.riddle-peek.on-left { right: auto; left: 24px; }
+.riddle-peek > img { max-width: 100%; max-height: 62vh; border-radius: 12px; object-fit: contain; }
 .tile-body { padding: 10px 12px 4px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: 1; }
 .tile-actions { display: flex; justify-content: flex-end; padding: 0 6px 6px; }
 .ans { font-family: var(--mono); font-weight: 500; overflow-wrap: anywhere; }

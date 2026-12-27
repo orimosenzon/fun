@@ -2,7 +2,7 @@
 // Images are shrunk in the browser and kept inside the Firestore documents as data URLs, so no Storage
 // bucket (and no billing) is needed. Routing is by hash: '' = all quizzes, '#pool', '#quiz/<id>', '#bundle/<id>'.
 import { app, db, fs, ADMINS, LEVELS, GENERAL, loadRiddles, loadQuizzes, loadBundles, loadLetters, loadCategories, loadRatings, loadComments, loadVisits, loadGever, sendGever, markOwnDevice, dayKey, primaryAnswer, hasAnswer, DEFAULT_COVER, levelOf, levelLabel,
-  hasHeading, fillHeading, safeUrl } from './fb.js?v=202612171129';
+  hasHeading, fillHeading, safeUrl } from './fb.js?v=202612271831';
 
 const au = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
 const auth = au.getAuth(app);
@@ -167,7 +167,7 @@ $('backup-btn').addEventListener('click', async () => {
   const status = $('backup-status');
   btn.disabled = true;
   try {
-    const { buildBackup } = await import('./backup.js?v=202612171129');
+    const { buildBackup } = await import('./backup.js?v=202612271831');
     const { blob, filename, counts } = await buildBackup((msg) => { status.textContent = msg; });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -918,7 +918,39 @@ function renderKindBar() {
   $('kind-chips').replaceChildren(chip(null, 'הכול'), chip('image', '🖼 עם תמונה'), chip('words', '✎ במילים'));
 }
 
+// The tile crops the picture and shows no wording as the player would. Resting the mouse on the picture
+// opens the riddle large, as the quiz shows it: the whole picture, the AI line, the question. It sits on the
+// half of the screen away from the mouse and lets the mouse through, so moving on to the next tile just works.
+const riddlePeek = el('div', 'riddle-card riddle-peek hidden');
+riddlePeek.id = 'riddle-peek';
+riddlePeek.setAttribute('aria-hidden', 'true');
+document.body.appendChild(riddlePeek);
+let riddlePeekTimer = 0;
+const hideRiddlePeek = () => { clearTimeout(riddlePeekTimer); riddlePeek.classList.add('hidden'); };
+function peekOnHover(img, r) {
+  if (!matchMedia('(hover: hover)').matches) return;   // a touch screen has no resting mouse
+  img.addEventListener('mouseenter', (e) => {
+    clearTimeout(riddlePeekTimer);
+    const onLeft = e.clientX > innerWidth / 2;
+    riddlePeekTimer = setTimeout(() => {
+      riddlePeek.innerHTML = '';
+      const big = el('img');
+      big.src = r.image;
+      big.alt = '';
+      riddlePeek.appendChild(big);
+      if (r.aiImage) riddlePeek.appendChild(el('p', 'ai-note', 'התמונה נוצרה בבינה מלאכותית'));
+      if (r.question) riddlePeek.appendChild(el('p', 'question', r.question));
+      riddlePeek.classList.toggle('on-left', onLeft);
+      riddlePeek.classList.remove('hidden');
+    }, 250);   // a short rest, so sweeping across the pool doesn't flash every riddle
+  });
+  img.addEventListener('mouseleave', hideRiddlePeek);
+}
+addEventListener('hashchange', hideRiddlePeek);
+addEventListener('scroll', hideRiddlePeek, { passive: true });
+
 function renderPool() {
+  hideRiddlePeek();
   renderCatBar();
   renderKindBar();
   const term = $('pool-search').value.trim().toLowerCase();
@@ -961,6 +993,7 @@ function renderPool() {
     const del = el('button', 'link-btn del', 'מחיקה');
     del.addEventListener('click', () => deleteRiddle(r));
     actions.append(edit, clone, del);
+    peekOnHover(img, r);
     tile.append(img, body, actions);
     grid.appendChild(tile);
   }
@@ -2245,8 +2278,8 @@ $('riddle-form').addEventListener('submit', async (e) => {
     answers,
     primary,
     answerImage: type === 'image' ? answerImage : '',
-    // A few words under the answer picture, for when the picture alone doesn't explain itself.
-    answerNote: type === 'image' ? $('answer-note').value.trim() : '',
+    // A few words explaining the answer, picture or text, shown once the player has answered.
+    answerNote: $('answer-note').value.trim(),
     by: auth.currentUser.email,
   };
   const unanswered = hasAnswer(data) ? '' : '. בלי תשובה השחקנים לא יראו אותה';

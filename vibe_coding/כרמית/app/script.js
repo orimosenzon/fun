@@ -11,7 +11,7 @@
 // (quiz.closing). Links used to name the letters themselves (&b=, &a=, and &m= before that); those are read only
 // for a quiz from before letters were marked in quizzes, so that what Carmit sees in the admin is what is shown.
 import { loadQuiz, loadQuizzes, loadBundle, loadLetter, primaryAnswer, isCorrect, DEFAULT_COVER, levelOf, levelLabel, playerPath, watchAdmin,
-  hasHeading, fillHeading, safeUrl, saveRating, saveComment, saveVisit, isOwnDevice, randomId } from './fb.js?v=202612171129';
+  hasHeading, fillHeading, safeUrl, saveRating, saveComment, saveVisit, isOwnDevice, randomId } from './fb.js?v=202612271831';
 
 const $ = (id) => document.getElementById(id);
 const startScreen = $('start-screen');
@@ -249,12 +249,18 @@ function useHint() {
   hintBox.classList.remove('hidden');
 }
 
-// The answer picture, with Carmit's few words of explanation under it when she wrote some.
+// Carmit's few words of explanation, when she wrote some: under the answer picture, or under the
+// verdict (which carries the text answer) for a typed riddle.
+function showAnswerNote(r) {
+  (isImageAnswer(r) ? answerImage : feedback).after(answerNote);
+  answerNote.textContent = r.answerNote || '';
+  answerNote.classList.toggle('hidden', !r.answerNote);
+}
+
 function showImageAnswer(r) {
   answerImage.src = r.answerImage;
   answerImage.classList.remove('hidden');
-  answerNote.textContent = r.answerNote || '';
-  answerNote.classList.toggle('hidden', !r.answerNote);
+  showAnswerNote(r);
 }
 
 function submitAnswer() {
@@ -303,6 +309,7 @@ function showDone({ correct, rating }) {
     }
     feedback.className = 'feedback wrong';
   }
+  if (!isImageAnswer(r)) showAnswerNote(r);
 
   answerInput.disabled = true;
   submitBtn.disabled = true;

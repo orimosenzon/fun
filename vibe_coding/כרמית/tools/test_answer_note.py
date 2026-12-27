@@ -1,6 +1,7 @@
-"""Drives admin.html and the player with stubbed Firebase to test the few words of explanation under a picture
-answer: the riddle form saves them (only for a picture answer), editing brings them back, and the player
-sees them under the answer picture once it is revealed, and not before.
+"""Drives admin.html and the player with stubbed Firebase to test the few words of explanation for an answer:
+the riddle form saves them for a picture answer and for a text answer, editing brings them back, and the player
+sees them under the answer picture once it is revealed, or under the verdict once a text answer is checked,
+and not before.
 Usage: python3 tools/test_answer_note.py http://localhost:8767/vibe_coding/כרמית/app/ [screenshot-dir]"""
 import sys
 from pathlib import Path
@@ -26,7 +27,7 @@ with sync_playwright() as p:
     # ---- the box shows only with a picture answer ----
     a.click("#pool-new")
     a.wait_for_selector("#riddle-dialog[open]")
-    check(not a.is_visible("#answer-note"), "form: no explanation box for a text answer")
+    check(a.is_visible("#answer-note"), "form: the explanation box shows for a text answer too")
     a.set_input_files("#image-file", PICTURE)
     a.wait_for_selector("#image-preview:not(.hidden)")
     a.fill("#question", "NOTE-RIDDLE")
@@ -46,13 +47,15 @@ with sync_playwright() as p:
     a.locator("#pool-grid .pool-tile", has_text="תשובה בתמונה").first.get_by_role("button", name="עריכה").click()
     a.wait_for_selector("#riddle-dialog[open]")
     check(a.input_value("#answer-note") == NOTE, "edit: the explanation is back in the box")
-    # Switching to a text answer drops it, so a text riddle never carries a stray note.
+    # A text answer keeps its explanation too (Carmit's request, 27/12/2026).
     a.check('input[name="answer-type"][value="text"]')
+    check(a.is_visible("#answer-note"), "form: the box stays when switching to a text answer")
     a.fill("#answers-list .answer-text", "TXT")
+    a.fill("#answer-note", "הסבר למילים")
     a.click("#save-btn")
     a.wait_for_selector("#riddle-dialog", state="hidden")
     saved = store("Object.values(s.riddles).find((r) => r.question === 'NOTE-RIDDLE')")
-    check(saved["answerNote"] == "", "a text answer saves no explanation")
+    check(saved["answerNote"] == "הסבר למילים", f"a text answer saves its explanation: {saved['answerNote']!r}")
 
     # ---- the player sees it under the answer picture, only after revealing ----
     pl = ctx.new_page()
@@ -76,6 +79,30 @@ with sync_playwright() as p:
     pl.click("#prev-btn")
     pl.wait_for_selector("#answer-note:visible")
     check(pl.inner_text("#answer-note") == NOTE, "player: back on the riddle, the explanation is still there")
+
+    # ---- a text answer: the explanation shows under the verdict once checked ----
+    pt = ctx.new_page()
+    stub(pt)
+    pt.add_init_script(f"window.__RIDDLES = {{ r1: {{ answerNote: {NOTE!r} }} }};")
+    pt.goto(BASE + "index.html?q=qe")
+    pt.wait_for_selector("#start-btn:visible")
+    pt.click("#start-btn")
+    pt.wait_for_function("document.getElementById('progress-text').textContent.trim() !== ''")
+    check(not pt.is_visible("#answer-note"), "player (text): hidden before answering")
+    pt.fill("#answer-input", "something wrong")
+    pt.click("#submit-btn")
+    pt.wait_for_selector("#answer-note:visible")
+    check(pt.inner_text("#answer-note") == NOTE, f"player (text): the explanation after checking: {pt.inner_text('#answer-note')!r}")
+    below = pt.evaluate("document.getElementById('feedback').nextElementSibling.id")
+    check(below == "answer-note", f"player (text): right under the verdict: {below}")
+    if SHOTS:
+        pt.screenshot(path=f"{SHOTS}/answer-note-text-player.png", full_page=True)
+    pt.click("#next-btn")
+    pt.wait_for_function("document.getElementById('progress-text').textContent.trim().startsWith('02')")
+    check(not pt.is_visible("#answer-note"), "player (text): the next riddle starts without it")
+    pt.click("#prev-btn")
+    pt.wait_for_selector("#answer-note:visible")
+    check(pt.inner_text("#answer-note") == NOTE, "player (text): back on the riddle, still there")
     b.close()
 
 sys.exit(0 if fake_firebase.ok else 1)

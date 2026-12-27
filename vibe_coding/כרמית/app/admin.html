@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612171129">
+<link rel="stylesheet" href="style.css?v=202612271831">
 </head>
 <body class="admin">
   <div id="app">
@@ -368,11 +368,12 @@
           <img id="answer-preview" class="preview hidden" alt="">
           <span class="drop-hint">תמונת התשובה<small>לחיצה לבחירה, גרירה לכאן, או הדבקה (Ctrl+V)</small></span>
         </label>
-        <label class="field answer-note-field">
-          <span>מילות הסבר מתחת לתמונת התשובה (לא חובה)</span>
-          <textarea id="answer-note" rows="2" autocomplete="off"></textarea>
-        </label>
       </div>
+
+      <label class="field answer-note-field">
+        <span>מילות הסבר לתשובה (לא חובה). השחקן רואה אותן אחרי שענה</span>
+        <textarea id="answer-note" rows="2" autocomplete="off"></textarea>
+      </label>
 
       <div id="form-error" class="feedback wrong hidden"></div>
       <div class="buttons-row">
@@ -435,6 +436,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="admin.js?v=202612171129"></script>
+  <script type="module" src="admin.js?v=202612271831"></script>
 </body>
 </html>
