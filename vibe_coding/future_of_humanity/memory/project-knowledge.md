@@ -8,6 +8,7 @@ type: project
 
 - **חי:** https://orimosenzon.github.io/fun/vibe_coding/future_of_humanity/ (GitHub Pages, הדחיפה היא הפריסה)
 - **התכנון ומה בנוי:** `DESIGN.md`
+- **קרדיט תמיד לשניהם, בכל מקום: "עדי שרייבמן ואורי מוסנזון"** (אורי, 27/12/2026: "עשינו הכל יחד"), ועדי ראשון. ב"רקמה": `js/credits.js` (`DUO`, `TEAM`), README, DESIGN
 - אורי בונה אותו יחד עם עדי
 - **כל הפרומפטים של אורי, לפי הסדר ועם תאריך ושעה:** `memory/prompts.md`. להוסיף אליו בסיום כל סשן, **כולל הודעות קוליות** (ביומן השיחה הן שורות `queue-operation` שמתחילות ב-`User (voice):`)
 
