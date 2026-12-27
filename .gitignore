@@ -25,3 +25,8 @@ vibe_coding/haskala/
 #   git@github.com:orimosenzon/unlisted.git
 # Medical details, budgets and contacts stay out of the public repo.
 vibe_coding/unlisted/
+
+# רקמה has its own PUBLIC repo since 2026-12-27: git@github.com:orimosenzon/rikma.git
+# It lives at this path as a standalone clone. The old address,
+# future_of_humanity/rikma/, only redirects to orimosenzon.github.io/rikma/.
+vibe_coding/rikma/

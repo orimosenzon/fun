@@ -873,6 +873,52 @@
       "grid": "projects",
       "projects": [
         {
+          "title": "רקמה",
+          "icon": "🧵",
+          "theme": "t-amber",
+          "dir": "rikma",
+          "tags": [
+            "אסטרטגיה בזמן אמת",
+            "Three.js",
+            "WebGL",
+            "סימולציה",
+            "קוד פתוח"
+          ],
+          "desc": "<strong style=\"color:#e2b04a\">מהמדורה הראשונה ועד עידן הבינה המלאכותית. האם החברה שבניתם תחזיק?</strong><br> משחק אסטרטגיה בתלת-ממד על חמישה חוטים שמחזיקים חברה: לחם, קהילה, ידע, אמון ומגן. בונים, מגלים, סוחרים ונלחמים לאורך שישה עידנים, ואז מגיעים מודלים שאיש לא מבין, רובוטים, נביא דיגיטלי ונחילי רחפנים. תשעה סופים. <strong>יש לכם רעיון למשחק? שולחים אותו מתוך המשחק, ומה שנכנס מקבל קרדיט עם השם שלכם.</strong>",
+          "links": [
+            {
+              "href": "https://orimosenzon.github.io/rikma/",
+              "style": "primary",
+              "label": "▶ שחק עכשיו",
+              "external": true
+            },
+            {
+              "href": "https://orimosenzon.github.io/rikma/video/demo.mp4",
+              "style": "secondary",
+              "label": "🎬 סרטון הסבר",
+              "external": true
+            },
+            {
+              "href": "https://github.com/orimosenzon/rikma/discussions",
+              "style": "secondary",
+              "label": "💬 לדיון הפתוח",
+              "external": true
+            },
+            {
+              "href": "https://github.com/orimosenzon/rikma",
+              "style": "secondary",
+              "label": "📁 קוד מקור",
+              "external": true
+            }
+          ],
+          "badges": [
+            {
+              "type": "live",
+              "label": "LIVE"
+            }
+          ]
+        },
+        {
           "title": "עתיד האנושות",
           "icon": "🌍",
           "theme": "t-teal",

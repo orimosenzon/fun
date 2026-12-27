@@ -25,6 +25,7 @@ from build import DATA, ROOT, assign_anchors
 
 PROPERTY = "562055020"  # GA4 property "Vibe coding", stream G-SJEBVTNZFY
 SINCE = "2026-11-03"    # the day the tag went live
+ORIGIN = "https://orimosenzon.github.io"
 SITE = "/fun/vibe_coding/"
 OUT = Path(__file__).resolve().parent / "stats.json"
 RANGES = [("d7", "6daysAgo"), ("d30", "29daysAgo"), ("all", SINCE)]
@@ -222,6 +223,11 @@ def card_prefixes(data: dict) -> dict:
     out = {}
     for s in data["sections"]:
         for p in s["projects"]:
+            own = p["links"][0]["href"] if p["links"] else ""
+            if own.startswith(ORIGIN) and not own.startswith(ORIGIN + SITE):
+                # its own repo on the same Pages domain and the same GA tag (rikma)
+                out[p["_anchor"]] = unquote(own[len(ORIGIN):])
+                continue
             if p.get("dir"):
                 out[p["_anchor"]] = SITE + p["dir"].strip("/") + "/"
                 continue

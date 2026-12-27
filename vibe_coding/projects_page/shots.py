@@ -61,6 +61,7 @@ TWEAKS = {
     "free_network": {"click": ["text=כניסה לדמו"], "wait": 2500},
     "mandelscape": {"gpu": True, "hash": "?fly&nohelp", "wait": 9000},
     "future_of_humanity": {"gpu": True, "settle": 3000, "click": ["[data-c=mistral]", "[data-a=new]", "#modal [data-a=close]"], "wait": 4000},
+    "rikma": {"gpu": True, "hash": "?seed=117", "settle": 9000, "click": ["[data-do=jump]", "#modal [data-do=close]", "[data-do='opt:3']"], "wait": 9000},
     "foehn_opus": {"gpu": True, "hash": "?event=lake&cam=chase&demo&seed=7&q=high&nobrief&nostory", "wait": 17000},
     "astrajet1": {"gpu": True, "hash": "?event=glacier&demo&seed=7&q=high", "wait": 17000},
     "phonebot": {"click": ["[data-mode=map]"], "frame": ".simgrid", "wait": 12000},
