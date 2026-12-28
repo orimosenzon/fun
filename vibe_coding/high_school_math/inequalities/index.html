@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>אי־שוויונות: דף שאלות לכיתה ח׳ מופת</title>
+<meta name="description" content="דף שאלות אינטראקטיבי באי־שוויונות לכיתה ח׳ מופת: פתרון, שני תנאים, ושאלות מילוליות שהופכים לאי־שוויון.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2317264d'/><path d='M22 7L9 14l13 7M9 26h13' stroke='white' stroke-width='3.4' fill='none' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar noprint">
+  <a class="home" href="#top">אי־שוויונות</a>
+  <nav id="nav" aria-label="חלקי הדף"></nav>
+  <div class="prog" role="status" aria-live="polite"><span id="prog-t"></span><span class="pbar"><i id="prog-b"></i></span></div>
+</header>
+<main id="top">
+  <section class="hero">
+    <h1>אי־שוויונות</h1>
+    <p class="who">דף שאלות לכיתה ח׳ מופת, אורט חקלאי פרדס חנה</p>
+    <p class="printonly pname">שם: ____________________ &nbsp;&nbsp; תאריך: ______________</p>
+    <div class="try noprint">
+      <p>גררו את הנקודה לאורך הציר. מתי זה נכון?</p>
+      <div id="hero-eq" aria-live="polite"></div>
+      <div id="hero-line"></div>
+      <p id="hero-msg" class="soft"></p>
+    </div>
+    <details class="memo noprint">
+      <summary>תזכורת קצרה, למי שצריך</summary>
+      <div id="memo"></div>
+    </details>
+  </section>
+  <div id="sections"></div>
+  <footer class="noprint">
+    <h2>למורה, ולבדיקה עצמית</h2>
+    <p>דף העבודה המודפס כולל מקום לכתיבה. ההתקדמות נשמרת רק בדפדפן הזה.</p>
+    <div class="btns">
+      <button class="btn" id="p-blank">הדפסת דף עבודה</button>
+      <button class="btn" id="p-sol">הדפסה עם פתרונות</button>
+      <button class="btn" id="all-sol" aria-pressed="false">הצגת כל הפתרונות</button>
+      <button class="btn quiet" id="reset">התחלה מחדש</button>
+    </div>
+  </footer>
+</main>
+<script src="js/core.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
