@@ -21,6 +21,9 @@ notify() {
 exec 9>"$STATE/lock"
 flock -n 9 || { echo "$(date '+%F %T') previous run still going" >>"$LOG"; exit 0; }
 
+# What still waits for Ori himself: on his screen once a day until it is closed. Local, no network.
+python3 tools/gever.py remind >>"$LOG" 2>&1
+
 COUNT="$(python3 tools/gever.py count 2>>"$LOG" | sed -n 's/^COUNT=//p')"
 [ "${COUNT:-0}" -gt 0 ] || exit 0   # the common case: nothing new, nothing logged
 
@@ -61,9 +64,8 @@ $PENDING
 
 RELEASED="$(python3 tools/gever.py release $IDS 2>>"$LOG")"
 printf '%s\n' "$RELEASED" >>"$LOG"
-if printf '%s' "$RELEASED" | grep -q STUCK; then
-  notify "בקשה של כרמית נתקעה פעמיים. הלוג: $LOG"
-else
+# A stuck request is already on Ori's screen: release asks him by name (ask-ori).
+if ! printf '%s' "$RELEASED" | grep -q STUCK; then
   notify "טופלו $COUNT בקשות מכרמית. התשובות בלשונית גבר גבר, הלוג: $LOG"
 fi
 echo "exit: 0 (ok)" >>"$LOG"

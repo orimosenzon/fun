@@ -10,10 +10,17 @@ the page only create requests). Used by tools/gever_cron.sh and by the agent it 
   python3 tools/gever.py reply <id> --status done|question --file answer.txt
   python3 tools/gever.py release <id>...    # after a run: what is still 'working' goes back to 'new' for the next
                                             # hour; after MAX_TRIES runs it gets an answer that Ori will look at it
+
+What only Ori can do (a file outside the project, a decision) is asked here, on his desktop, and nowhere else:
+  python3 tools/gever.py ask-ori "<what he has to do>"   # asks him now; reminded once a day until it is closed
+  python3 tools/gever.py for-ori                         # what is still open
+  python3 tools/gever.py ori-done <number>...            # closes it
+  python3 tools/gever.py remind                          # the daily reminder (gever_cron.sh, every hour)
 """
 import argparse
 import base64
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -27,6 +34,8 @@ SHOTS = pathlib.Path.home() / ".cache/carmit_gever/shots"
 STATUSES = ("new", "working", "done", "question")
 TRIES = pathlib.Path.home() / ".cache/carmit_gever/tries.json"
 MAX_TRIES = 2
+FOR_ORI = pathlib.Path.home() / ".cache/carmit_gever/for_ori.json"
+REMIND_HOURS = range(9, 22)   # not in the middle of the night
 STUCK = ("לא הצלחתי לסיים את זה לבד, גם אחרי שני ניסיונות. העברתי את הבקשה לאורי, והוא יבדוק מה קרה. "
          "אם רוצים לנסות שוב, אפשר לכתוב אותה מחדש, אולי במילים אחרות.")
 
@@ -103,9 +112,62 @@ def patch(doc_id, fields):
     call(f"{DOCS}/gever/{doc_id}?{mask}&currentDocument.exists=true", "PATCH", body)
 
 
+def desktop(text):
+    """A notification that stays on Ori's screen until he closes it. True only if the desktop accepted it."""
+    # Neither cron nor the agent it starts has the address of the desktop session.
+    env = {**os.environ}
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/bus")
+    try:
+        return subprocess.run(["notify-send", "-u", "critical", "-a", "כרמית", "--", "גבר גבר: מחכה לך", text],
+                              env=env, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def open_items():
+    return json.loads(FOR_ORI.read_text(encoding="utf-8")) if FOR_ORI.exists() else []
+
+
+def save_items(items):
+    FOR_ORI.parent.mkdir(parents=True, exist_ok=True)
+    FOR_ORI.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def ask_ori(text):
+    items = open_items()
+    item = next((i for i in items if i["text"] == text), None)
+    if not item:
+        item = {"n": max([i["n"] for i in items], default=0) + 1, "text": text,
+                "asked": datetime.now().strftime("%Y-%m-%d"), "shown": ""}
+        items.append(item)
+    if desktop(text):
+        item["shown"] = datetime.now().strftime("%Y-%m-%d")
+        print(f"ASKED {item['n']}: shown on Ori's desktop")
+    else:
+        print(f"NOT SHOWN {item['n']}: saved, will be tried again every hour. Ori has not been asked yet")
+    save_items(items)
+
+
+def remind():
+    now = datetime.now()
+    today = now.strftime("%Y-%m-%d")
+    items = open_items()
+    due = [i for i in items if i["shown"] != today]
+    if not due or now.hour not in REMIND_HOURS:
+        return
+    if desktop("\n".join(f"{i['n']}. {i['text']} (מ-{i['asked']})" for i in due)):
+        for i in due:
+            i["shown"] = today
+        save_items(items)
+        print(f"{now:%F %T} reminded Ori of {len(due)}")
+    else:
+        print(f"{now:%F %T} could not show Ori {len(due)} open items")
+
+
 def release(ids):
     tries = json.loads(TRIES.read_text()) if TRIES.exists() else {}
-    status = {g["id"]: g.get("status") for g in load_all()}
+    all_ = {g["id"]: g for g in load_all()}
+    status = {i: g.get("status") for i, g in all_.items()}
     for i in ids:
         if status.get(i) != "working":
             tries.pop(i, None)
@@ -115,6 +177,7 @@ def release(ids):
             now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
             patch(i, {"reply": STUCK, "status": "question", "replied": now})
             print(f"STUCK {i}")
+            ask_ori(f"בקשה שלא הצלחתי לבצע פעמיים, לבדוק בלוג: {(all_[i].get('text') or '')[:120]}")
             tries.pop(i)
         else:
             patch(i, {"status": "new"})
@@ -132,6 +195,10 @@ def main():
     r = sub.add_parser("reply"); r.add_argument("id"); r.add_argument("--status", choices=("done", "question"), required=True)
     r.add_argument("--file", required=True)
     rl = sub.add_parser("release"); rl.add_argument("ids", nargs="*")
+    o = sub.add_parser("ask-ori"); o.add_argument("text")
+    sub.add_parser("for-ori")
+    od = sub.add_parser("ori-done"); od.add_argument("numbers", nargs="+", type=int)
+    sub.add_parser("remind")
     a = ap.parse_args()
 
     if a.cmd == "count":
@@ -151,6 +218,16 @@ def main():
         print(f"{a.id} answered ({a.status})")
     elif a.cmd == "release":
         release(a.ids)
+    elif a.cmd == "ask-ori":
+        ask_ori(a.text.strip() or sys.exit("empty, nothing asked"))
+    elif a.cmd == "for-ori":
+        for i in open_items():
+            print(f"{i['n']}. {i['text']} (מ-{i['asked']}, הוצג לאחרונה: {i['shown'] or 'עוד לא'})")
+    elif a.cmd == "ori-done":
+        save_items([i for i in open_items() if i["n"] not in a.numbers])
+        print(f"open: {len(open_items())}")
+    elif a.cmd == "remind":
+        remind()
 
 
 if __name__ == "__main__":
