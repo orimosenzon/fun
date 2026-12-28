@@ -3,8 +3,8 @@
 // what players wrote and rated, and the "גבר גבר" requests. Alongside, one JSON file with all the data exactly
 // as it is in the database (images replaced by their paths in the ZIP), from which the app could be restored.
 import { GENERAL, LEVELS, loadRiddles, loadQuizzes, loadBundles, loadLetters, loadCategories, loadRatings,
-  loadComments, loadVisits, loadGever, primaryAnswer, hasAnswer, levelLabel, playerPath } from './fb.js?v=202612271831';
-import { makeZip } from './zip.js?v=202612271831';
+  loadComments, loadVisits, loadGever, primaryAnswer, hasAnswer, levelLabel, playerPath } from './fb.js?v=202612281029';
+import { makeZip } from './zip.js?v=202612281029';
 
 const BOM = '﻿';   // so that Notepad and Excel read the Hebrew right
 const enc = new TextEncoder();
@@ -162,6 +162,7 @@ export async function buildBackup(progress = () => {}) {
     const info = lines([
       ['שם החידון', quizTitle(q)],
       ['רמה', levelLabel(q) || 'בלי רמה'],
+      ['סוג', q.story ? 'סיפור (תמונות בזו אחר זו, בלי תשובות)' : ''],
       ['סדר החידות לשחקן', q.shuffle ? 'אקראי' : 'כפי שנקבע'],
       ['', q.locked ? 'חידון קבוע (נעול לשינויים)' : ''],
       ['במסלול של השחקן', onPath >= 0 ? `מקום ${onPath + 1}${pathPlaced ? '' : ' (עוד לא נקבע מסלול)'}` : 'לא מוצג'],

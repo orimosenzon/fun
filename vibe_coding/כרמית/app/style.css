@@ -368,6 +368,10 @@ footer a:hover, .top-links a:hover { color: var(--cyan); }
 .admin-btn:hover { background: rgba(182, 243, 107, 0.14); border-color: var(--lime); }
 /* a quiz sent on its own: nothing but the quiz */
 body.solo:not(.with-about) .about-sketch, body.solo .lede-top, body.solo #report-home-btn, body.solo #next-level-btn { display: none; }
+
+/* A story (quiz.story): only the picture, its words and "next". Nothing to answer, no hint, no rating, no score. */
+body.story #answer-input, body.story #hint-box, body.story .riddle-card > .buttons-row:has(#submit-btn),
+body.story #skip-btn, body.story #rate, body.story .table-wrap { display: none !important; }
 .link-as-btn { text-decoration: none; display: inline-block; }
 .header-end { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 

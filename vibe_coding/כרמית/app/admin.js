@@ -2,7 +2,7 @@
 // Images are shrunk in the browser and kept inside the Firestore documents as data URLs, so no Storage
 // bucket (and no billing) is needed. Routing is by hash: '' = all quizzes, '#pool', '#quiz/<id>', '#bundle/<id>'.
 import { app, db, fs, ADMINS, LEVELS, GENERAL, loadRiddles, loadQuizzes, loadBundles, loadLetters, loadCategories, loadRatings, loadComments, loadVisits, loadGever, sendGever, markOwnDevice, dayKey, primaryAnswer, hasAnswer, DEFAULT_COVER, levelOf, levelLabel,
-  hasHeading, fillHeading, safeUrl } from './fb.js?v=202612271831';
+  hasHeading, fillHeading, safeUrl } from './fb.js?v=202612281029';
 
 const au = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
 const auth = au.getAuth(app);
@@ -50,7 +50,7 @@ const catName = (id) => categories.find((c) => c.id === id)?.name || GENERAL;
 const inCat = (id) => riddles.filter((r) => catId(r) === id);
 // A locked quiz (quiz.locked, "קבוע") is one that was sent and must stay as it is: nothing in it can change, and
 // neither can the riddles in it, wherever they are edited from. These are its fields that the player sees.
-const LOCKED_FIELDS = ['title', 'cover', 'riddleIds', 'shuffle', 'level', 'heading', 'opening', 'closing'];
+const LOCKED_FIELDS = ['title', 'cover', 'riddleIds', 'shuffle', 'story', 'level', 'heading', 'opening', 'closing'];
 // A letter marked in a locked quiz is locked with it: it can't be edited or deleted, only cloned or archived.
 const letterLockedIn = (l) => quizzes.filter((q) => q.locked && (q.opening === l.id || q.closing === l.id));
 const lockedWith = (rid) => quizzesWith(rid).filter((q) => q.locked);
@@ -167,7 +167,7 @@ $('backup-btn').addEventListener('click', async () => {
   const status = $('backup-status');
   btn.disabled = true;
   try {
-    const { buildBackup } = await import('./backup.js?v=202612271831');
+    const { buildBackup } = await import('./backup.js?v=202612281029');
     const { blob, filename, counts } = await buildBackup((msg) => { status.textContent = msg; });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -781,7 +781,7 @@ function renderQuizGrid() {
     card.appendChild(stack);
     const cap = el('div', 'caption');
     const count = rs.length ? plural(rs.length, 'חידה אחת', 'חידות') : 'עוד אין חידות';
-    cap.append(el('b', '', `${q.locked ? '🔒 ' : ''}${q.title || 'ללא שם'}`), el('span', '', [levelLabel(q), count, q.shuffle && 'בסדר אקראי'].filter(Boolean).join(' · ')));
+    cap.append(el('b', '', `${q.locked ? '🔒 ' : ''}${q.title || 'ללא שם'}`), el('span', '', [q.story && '📖 סיפור', levelLabel(q), count, q.shuffle && 'בסדר אקראי'].filter(Boolean).join(' · ')));
     card.appendChild(cap);
     card.addEventListener('mouseenter', () => schedulePeek(card, q));
     card.addEventListener('mouseleave', hidePeek);
@@ -1197,6 +1197,7 @@ function openQuiz(q) {
   renderHeading();
   renderLetters();
   renderOrder();
+  renderKind();
   renderLevel();
   renderAsk();
   renderAbout();
@@ -1213,7 +1214,8 @@ function renderQuiz() {
   $('cover-remove').classList.toggle('hidden', !q.cover);
   const rs = quizRiddles(q);
   $('in-count').textContent = rs.length;
-  $('quiz-stats').textContent = rs.length ? plural(rs.length, 'חידה אחת', 'חידות') : 'עוד אין חידות';
+  $('quiz-stats').textContent = !rs.length ? 'עוד אין חידות' : q.story ? `סיפור · ${plural(rs.length, 'תמונה אחת', 'תמונות')}`
+    : plural(rs.length, 'חידה אחת', 'חידות');
   renderQuizList(rs);
   renderSideSource();
   renderSidePool();
@@ -1228,7 +1230,7 @@ function renderLock() {
   $('quiz-lock').title = locked ? 'החידון יחזור להיות ניתן לשינוי' : 'נועל את החידון ואת החידות שבו מפני שינויים, למשל אחרי שנשלח';
   for (const id of ['quiz-title', 'heading-text', 'heading-img-btn', 'heading-img-remove', 'heading-reset', 'cover-btn',
     'cover-remove', 'quiz-delete', 'quiz-new-riddle', 'pick-move']) $(id).disabled = locked;
-  document.querySelectorAll('input[name="quiz-order"], input[name="quiz-level"]').forEach((r) => { r.disabled = locked; });
+  document.querySelectorAll('input[name="quiz-order"], input[name="quiz-level"], input[name="quiz-kind"]').forEach((r) => { r.disabled = locked; });
   if (locked) $('heading-from').disabled = true;
 }
 
@@ -1248,7 +1250,7 @@ $('quiz-lock').addEventListener('click', async () => {
 $('quiz-clone').addEventListener('click', async () => {
   const q = current;
   const data = { title: `${q.title || 'חידון'} (עותק)`, cover: q.cover || '', riddleIds: [...q.riddleIds], level: levelOf(q),
-    shuffle: !!q.shuffle, heading: q.heading || { text: '', image: '' }, opening: q.opening || '', closing: q.closing || '',
+    shuffle: !!q.shuffle, story: !!q.story, heading: q.heading || { text: '', image: '' }, opening: q.opening || '', closing: q.closing || '',
     askRating: q.askRating !== false, showAbout: !!q.showAbout, by: auth.currentUser.email };
   try {
     const ref = await fs.addDoc(fs.collection(db, 'quizzes'), { ...data, created: fs.serverTimestamp() });
@@ -1298,6 +1300,22 @@ function renderOrder() {
 document.querySelectorAll('input[name="quiz-order"]').forEach((r) => r.addEventListener('change', () => {
   saveQuiz({ shuffle: r.value === 'shuffle' });
   renderOrder();
+}));
+
+// quiz.story: a story is told, not solved. The player gets the pictures one after the other with only "next",
+// no answer box, no hint, no rating question, and no score at the end. Its pages need no answer.
+function renderKind() {
+  const story = !!current.story;
+  document.querySelector(`input[name="quiz-kind"][value="${story ? 'story' : 'quiz'}"]`).checked = true;
+  $('kind-help').textContent = story
+    ? 'סיפור: השחקן רואה את התמונות בזו אחר זו, עם המילים שמתחתן, ורק כפתור "הבא". בלי מקום לתשובה, בלי רמז ובלי ציון. גם תמונה בלי תשובה מופיעה.'
+    : 'חידון: השחקן עונה על כל חידה. אפשר להפוך אותו לסיפור, שבו התמונות מופיעות בזו אחר זו בלי תשובות.';
+  document.querySelectorAll('.ask-row').forEach((x) => x.classList.toggle('hidden', story));
+}
+document.querySelectorAll('input[name="quiz-kind"]').forEach((r) => r.addEventListener('change', () => {
+  saveQuiz({ story: r.value === 'story' });
+  renderKind();
+  renderQuiz();
 }));
 
 // The player climbs easy → medium → hard; a quiz from before levels existed counts as easy.
@@ -1791,7 +1809,8 @@ function renderQuizList(rs) {
     img.src = r.image;
     img.alt = '';
     const meta = el('div', 'meta');
-    meta.appendChild(el('b', labelClass(r), riddleLabel(r)));
+    // In a story a page without an answer is shown like any other, so it is not flagged.
+    meta.appendChild(current.story && !hasAnswer(r) ? el('b', 'tag', 'תמונה בסיפור') : el('b', labelClass(r), riddleLabel(r)));
     if (catId(r)) meta.appendChild(el('span', 'cat-tag', catName(catId(r))));
     if (r.hint || r.question) meta.appendChild(el('div', 'sub', [r.question, r.hint && `רמז: ${r.hint}`].filter(Boolean).join(' · ')));
     const edit = el('button', 'link-btn', 'עריכה');
@@ -2282,7 +2301,7 @@ $('riddle-form').addEventListener('submit', async (e) => {
     answerNote: $('answer-note').value.trim(),
     by: auth.currentUser.email,
   };
-  const unanswered = hasAnswer(data) ? '' : '. בלי תשובה השחקנים לא יראו אותה';
+  const unanswered = hasAnswer(data) ? '' : '. בלי תשובה השחקנים לא יראו אותה (חוץ מבסיפור)';
   $('save-btn').disabled = true;
   $('save-btn').textContent = 'שומרים…';
   try {

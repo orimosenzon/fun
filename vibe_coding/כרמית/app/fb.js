@@ -31,7 +31,8 @@ export async function loadQuiz(id) {
   const quiz = { id: snap.id, ...snap.data() };
   const docs = await Promise.all(quiz.riddleIds.map((rid) => fs.getDoc(fs.doc(db, 'riddles', rid))));
   // A riddle deleted from the pool simply drops out of the quiz, and so does one saved before it has an answer.
-  quiz.riddles = docs.filter((d) => d.exists()).map((d) => ({ id: d.id, ...d.data() })).filter(hasAnswer);
+  // A story (quiz.story) only shows its pictures one after the other, so there a page needs no answer.
+  quiz.riddles = docs.filter((d) => d.exists()).map((d) => ({ id: d.id, ...d.data() })).filter((r) => quiz.story || hasAnswer(r));
   return quiz;
 }
 

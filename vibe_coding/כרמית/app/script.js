@@ -10,8 +10,10 @@
 // A solo quiz comes with the letters marked in it right now: one before it (quiz.opening) and one after it
 // (quiz.closing). Links used to name the letters themselves (&b=, &a=, and &m= before that); those are read only
 // for a quiz from before letters were marked in quizzes, so that what Carmit sees in the admin is what is shown.
+// A quiz marked as a story (quiz.story) is told, not solved: its pictures come one after the other with only
+// "next" (and back), no answer box, no hint, no rating, and it ends without a score.
 import { loadQuiz, loadQuizzes, loadBundle, loadLetter, primaryAnswer, isCorrect, DEFAULT_COVER, levelOf, levelLabel, playerPath, watchAdmin,
-  hasHeading, fillHeading, safeUrl, saveRating, saveComment, saveVisit, isOwnDevice, randomId } from './fb.js?v=202612271831';
+  hasHeading, fillHeading, safeUrl, saveRating, saveComment, saveVisit, isOwnDevice, randomId } from './fb.js?v=202612281029';
 
 const $ = (id) => document.getElementById(id);
 const startScreen = $('start-screen');
@@ -44,6 +46,7 @@ let RIDDLES = [];
 let QUIZ_ID = null;      // the quiz being played
 let SHUFFLE = false;     // the quiz asks for a fresh random order on every start
 let ASK_RATING = true;   // after each riddle, ask how hard it was (Carmit can switch it off per quiz)
+let STORY = false;       // a story: pictures one after the other, nothing to answer
 let order = [];
 let current = 0;
 let results = [];        // results[i] is what happened at position i: answered or skipped
@@ -219,6 +222,14 @@ function showRiddle() {
   hintBtn.disabled = !r.hint;
   hintBtn.textContent = r.hint ? 'רמז' : 'אין רמז';
   prevBtn.disabled = current === 0;
+  if (STORY) {
+    // Nothing to answer: the picture, its words, and on to the next page.
+    nextBtn.classList.remove('hidden');
+    nextBtn.textContent = current + 1 < order.length ? 'הבא ←' : 'סוף ←';
+    progressFill.style.width = `${((current + 1) / order.length) * 100}%`;
+    nextBtn.focus({ preventScroll: true });
+    return;
+  }
   skipBtn.classList.remove('hidden');
   skipBtn.textContent = current + 1 < order.length ? 'דלג ←' : 'דלג לתוצאות ←';
   // Back on a riddle already answered: show it as it was. The answer was already seen, so no second try.
@@ -362,6 +373,16 @@ function showReport() {
   reportScreen.classList.remove('hidden');
   toTop();
   noteVisit({ finished: true });
+  if (!SOLO) {
+    markDone(QUIZ_ID);
+    offerNextQuiz();
+  }
+  if (STORY) {
+    // The end of a story: no score and no table of answers.
+    scoreHeadline.textContent = 'סוף.';
+    scoreSub.textContent = '';
+    return;
+  }
   results = results.filter(Boolean);
   const score = results.filter((r) => r.correct).length;
   scoreHeadline.innerHTML = `הציון שלכם<span class="score"><b>${score}</b>/${results.length}</span>`;
@@ -371,10 +392,6 @@ function showReport() {
       : score >= results.length * 0.7
       ? 'תוצאה מרשימה.'
       : 'יש עוד מה לפצח.';
-  if (!SOLO) {
-    markDone(QUIZ_ID);
-    offerNextQuiz();
-  }
   reportBody.innerHTML = '';
   results.forEach((res, i) => {
     const r = res.riddle;
@@ -401,8 +418,14 @@ nextBtn.addEventListener('click', nextRiddle);
 skipBtn.addEventListener('click', skipRiddle);
 prevBtn.addEventListener('click', prevRiddle);
 $('home-btn').addEventListener('click', (e) => {
-  const midQuiz = !quizScreen.classList.contains('hidden') && (current > 0 || answered);
+  const midQuiz = !STORY && !quizScreen.classList.contains('hidden') && (current > 0 || answered);
   if (midQuiz && !confirm('לצאת מהחידון? ההתקדמות לא תישמר.')) e.preventDefault();
+});
+// In a story the arrow keys turn the pages too: left is forward, as in a Hebrew book.
+addEventListener('keydown', (e) => {
+  if (!STORY || quizScreen.classList.contains('hidden') || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowLeft') nextRiddle();
+  else if (e.key === 'ArrowRight') prevRiddle();
 });
 answerInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
@@ -472,7 +495,8 @@ function galleryCard(q, i, state) {
   const title = document.createElement('b');
   title.textContent = q.title;
   const n = document.createElement('span');
-  n.textContent = [`${q.riddleIds.length} חידות`, levelLabel(q)].filter(Boolean).join(' · ');
+  n.textContent = (q.story ? ['סיפור', `${q.riddleIds.length} תמונות`] : [`${q.riddleIds.length} חידות`, levelLabel(q)])
+    .filter(Boolean).join(' · ');
   a.append(img, step, title, n);
   return a;
 }
@@ -578,6 +602,9 @@ try {
       noteVisit();
       SHUFFLE = !!quiz.shuffle;
       ASK_RATING = quiz.askRating !== false;
+      STORY = !!quiz.story;
+      document.body.classList.toggle('story', STORY);
+      if (STORY) riddleImage.alt = 'תמונה מהסיפור';
       document.body.classList.toggle('with-about', !!quiz.showAbout);
       document.title = `${quiz.title} · חידות לכרמית`;
       $('quiz-intro').classList.remove('hidden');
@@ -594,7 +621,7 @@ try {
       showLetters(before, after);
       $('quiz-level').textContent = levelLabel(quiz);
       $('quiz-level').className = `level-badge level-${levelOf(quiz)}`;
-      $('quiz-level').classList.toggle('hidden', !levelLabel(quiz));
+      $('quiz-level').classList.toggle('hidden', STORY || !levelLabel(quiz));
       // The quiz's own heading, set in the admin, replaces the usual Hebrew × English line.
       const custom = hasHeading(quiz.heading);
       if (custom) {
@@ -602,7 +629,8 @@ try {
         $('quiz-heading').classList.remove('hidden');
         $('motif').classList.add('hidden');
       }
-      intro.innerHTML = custom ? `<span class="num">${RIDDLES.length}</span> חידות.<br>מוכנים?`
+      intro.innerHTML = STORY ? `סיפור ב-<span class="num">${RIDDLES.length}</span> תמונות.<br>מוכנים?`
+        : custom ? `<span class="num">${RIDDLES.length}</span> חידות.<br>מוכנים?`
         : `<span class="num">${RIDDLES.length}</span> חידות של משחקי מילים, עברית ואנגלית.<br>מוכנים?`;
       startBtn.classList.remove('hidden');
       startBtn.disabled = RIDDLES.length === 0;
