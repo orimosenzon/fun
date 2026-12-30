@@ -335,7 +335,8 @@ def post_replies(found, replies, headless=True, dry=False):
         r = replies.get(f["id"]) or {}
         if r.get("lead"):
             leads.append((f, r["lead"]))
-    todo = [f for f in found if (replies.get(f["id"]) or {}).get("reply")]
+    todo = [f for f in found if (replies.get(f["id"]) or {}).get("reply")
+            or (replies.get(f["id"]) or {}).get("like")]
     for f in found:
         if f not in todo:
             state[f["id"]] = {"status": "skipped", "at": now(), "author": f["answer"]["author"],
@@ -350,24 +351,31 @@ def post_replies(found, replies, headless=True, dry=False):
             open_profile(pg)
             arts = posts(pg)
             for f in todo:
-                text = replies[f["id"]]["reply"]
+                text = replies[f["id"]].get("reply") or ""
+                want_like = bool(replies[f["id"]].get("like"))
                 art = find_post(arts, f)
                 if art is None:
                     print("post not found:", f["post_head"][:50])
                     continue
+                liked = False
                 try:
                     d = open_comments(pg, art)
-                    ok = reply_in_thread(pg, d, f["reply_under"], text)
+                    if want_like:
+                        liked = like_comment(d, f["answer"])
+                        print(("LIKED   " if liked else "NO LIKE ") + f["answer"]["author"], flush=True)
+                    ok = reply_in_thread(pg, d, f["reply_under"], text) if text else liked
                 except Exception as ex:
                     print("reply error:", str(ex).split("\n")[0])
                     ok = False
                 close_dialog(pg)
                 print(("REPLIED " if ok else "FAILED  ") + f["answer"]["author"], flush=True)
                 if ok:
-                    state[f["id"]] = {"status": "replied", "at": now(), "author": f["answer"]["author"],
+                    state[f["id"]] = {"status": "replied" if text else "liked", "at": now(),
+                                      "author": f["answer"]["author"],
                                       "comment": f["answer"]["text"][:300], "reply": text,
-                                      "post": f["post_head"]}
-                    done.append((f, text))
+                                      "liked": liked, "post": f["post_head"]}
+                    if text:
+                        done.append((f, text))
                 save_state(state)
                 time.sleep(6)
         finally:
@@ -388,6 +396,29 @@ def find_post(arts, f):
         except Exception:
             continue
     return None
+
+
+def like_comment(d, item):
+    """Like one comment or reply (the warm ones, Ori 28/12/2026). True if it is liked now."""
+    arts = d.locator('div[role="article"][aria-label]')
+    for i in range(arts.count()):
+        a = arts.nth(i)
+        it = parse_item(a.get_attribute("aria-label"), a.inner_text())
+        if not it or it[1] != item["author"] or it[3][:60] != item["text"][:60]:
+            continue
+        a.scroll_into_view_if_needed()
+        # once liked, the same button is labelled "Remove Like" (its text stays
+        # "Like"), so check that first or a second run would take the like back
+        if a.locator('div[role="button"][aria-label="Remove Like"]').count():
+            return True
+        btn = a.locator('div[role="button"][aria-label="Like"]').first
+        if btn.count() == 0:
+            return False
+        btn.click(timeout=5000)
+        time.sleep(2.5)
+        return a.locator('div[role="button"][aria-label="Remove Like"]').count() > 0
+    print("comment to like not found:", item["author"])
+    return False
 
 
 def reply_in_thread(pg, d, top, text):
