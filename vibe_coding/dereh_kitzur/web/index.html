@@ -193,6 +193,13 @@
   <button id="draft-done" class="draft-btn strong">סיום</button>
   <button id="draft-cancel" aria-label="ביטול">&times;</button>
 </div>
+<!-- The phone's camera, while a trail is being made (draft.js, addShots). -->
+<label id="draft-shoot" class="draft-shoot" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 7.2 5H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V7a2 2 0 00-2-2h-3.200L15 3H9zm3 15a5 5 0 110-10 5 5 0 010 10zm0-2a3 3 0 100-6 3 3 0 000 6z"/></svg>
+  <span>צלם</span>
+  <b id="draft-shots-n" hidden>0</b>
+  <input type="file" accept="image/*" capture="environment" hidden data-shoot>
+</label>
 
 <!-- Redrawing a trail that is already there (shape.js): drag its points, pull
      new ones out of the ⊕ on each stretch, tap a point or a stretch for what
@@ -457,7 +464,7 @@
   </div>
 </div>
 
-<div id="draft-sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="הוספת שביל">
+<div id="draft-sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="הוספה למפה">
   <div class="sheet-card" id="draft-card"></div>
 </div>
 

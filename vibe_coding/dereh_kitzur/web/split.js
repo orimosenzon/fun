@@ -196,17 +196,28 @@ const Split = (() => {
    *  the same street name the far end after the next street out, since "הזית -
    *  הזית" says nothing. */
   function suggest(p) {
+    return between(s.path[p.a], s.path[p.b], p.kind === 'S') || `${s.name} · קטע`;
+  }
+
+  function between(from, to, street) {
     const reach = Math.ceil(NAME_M / CELL);
-    const A = streets.grid.near(s.path[p.a], reach);
+    const A = streets.grid.near(from, reach);
     const a = A.d < NAME_M ? A.ref : null;
-    let B = streets.grid.near(s.path[p.b], reach);
-    if (B.ref === a) B = streets.grid.near(s.path[p.b], reach, a);
+    let B = streets.grid.near(to, reach);
+    if (B.ref === a) B = streets.grid.near(to, reach, a);
     const b = B.d < NAME_M ? B.ref : null;
     const nm = (r) => streets.names[r];
-    if (p.kind === 'S' && a != null) return nm(a);
+    if (street && a != null) return nm(a);
     if (a != null && b != null) return `${nm(a)} - ${nm(b)}`;
     if (a != null || b != null) return `ליד ${nm(a != null ? a : b)}`;
-    return `${s.name} · קטע`;
+    return '';
+  }
+
+  /** The same name for a whole new trail (draft.js), or '' away from any
+   *  street. An empty path only loads the streets. */
+  async function nameFor(path) {
+    await loadStreets();
+    return path.length > 1 ? between(path[0], path[path.length - 1]) : '';
   }
 
   function rename() {
@@ -906,7 +917,7 @@ const Split = (() => {
     });
   }
 
-  return { open, close, wire, restore, canSplit, isOn: () => !!s,
+  return { open, close, wire, restore, canSplit, nameFor, isOn: () => !!s,
            kind: () => (s ? s.kind : null),
            // for tests
            _state: () => s, _analyse: analyse, _loadStreets: loadStreets, _known: knownTrails };

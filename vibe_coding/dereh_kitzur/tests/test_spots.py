@@ -3,7 +3,7 @@
 The worker is a fixture held in this file: /health, GET /file and PUT /file
 over an in-memory copy of trails.json and an empty queue, so every write the
 app makes can be read back. Checks:
-  * "הוסף למפה" asks what is being added, and a trail still leads to the old sheet;
+  * "הוסף למפה" asks what is being added, the ways of making a trail included;
   * a hazard: aim, pick a kind, send -> one queue item with a position, a
     kind and no line; the sender sees it waiting, as a red pin;
   * a failed send leaves the report on the phone, marked unsent, and the send
@@ -105,10 +105,9 @@ try:
     ctx, page, errs = open_page(b)
     check('the button says what it now does', page.inner_text('#add').strip() == 'הוסף למפה')
     page.click('#add'); settle(page, 300)
-    check('three doors', page.locator('#draft-card .what').count() == 3)
+    check('four doors, walking first', page.locator('#draft-card .what').count() == 4
+          and page.locator('#draft-card .what').first.get_attribute('data-act') == 'walk')
     shot(page, 'ask')
-    page.click('.what-trail'); settle(page, 200)
-    check('a trail still opens the trail sheet', page.locator('#draft-card [data-act="walk"]').count() == 1)
     page.click('#draft-card [data-act="close"]')
 
     page.click('#add'); page.click('.what-hazard'); settle(page, 1600)

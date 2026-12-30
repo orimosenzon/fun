@@ -4694,7 +4694,7 @@ function wireControls() {
     if (e.target.id !== 'welcome-sheet' && !btn) return;
     el('welcome-sheet').hidden = true;
     // The point of the sheet. Going through the button on the panel rather than
-    // calling askMode directly keeps one entry into drafting, so there is one
+    // opening the sheet directly keeps one entry into drafting, so there is one
     // place to change when it moves again.
     if (btn && btn.dataset.act === 'add') el('add').click();
   });

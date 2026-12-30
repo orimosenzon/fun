@@ -42,6 +42,7 @@ window.__fix = null;
 window.__nativeLines = 0;
 window.Capacitor = {
   isNativePlatform: () => true,
+  getPlatform: () => 'android',
   Plugins: {
     BackgroundGeolocation: {
       checkPermissions: async () => ({ location: 'granted' }),

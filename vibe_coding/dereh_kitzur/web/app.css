@@ -1637,10 +1637,67 @@ span.act { cursor: default; }
 /* While a trail is being drawn every tap on the map is a point. A waypoint's
  * label is an HTML element over the canvas, so a tap on it used to select the
  * waypoint and add nothing - a lost tap, from where the person sat. */
-.drafting .pin { pointer-events: none; }
+.drafting .pin, .drafting .photo-pin { pointer-events: none; }
 .drafting .maplibregl-ctrl-top-left { margin-top: calc(62px + var(--st)); }
 
+/* The camera, over the map while a trail is being made. Big, because it is
+ * pressed standing on a path with one hand. */
+.draft-shoot {
+  position: fixed;
+  z-index: 480;
+  bottom: calc(var(--panel-h) + 18px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 72px;
+  height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 4px solid #6a1b9a;
+  border-radius: 50%;
+  background: #fff;
+  color: #6a1b9a;
+  box-shadow: 0 3px 14px rgba(0, 0, 0, .35);
+  cursor: pointer;
+}
+.draft-shoot[hidden] { display: none; }
+.draft-shoot:active { filter: brightness(.92); }
+.draft-shoot svg { width: 28px; height: 28px; fill: currentColor; }
+.draft-shoot span { font-size: 11.5px; font-weight: 800; line-height: 1.1; }
+.draft-shoot b {
+  position: absolute;
+  top: -8px;
+  inset-inline-end: -8px;
+  min-width: 25px;
+  padding: 0 6px;
+  border-radius: 13px;
+  background: #6a1b9a;
+  color: #fff;
+  font-size: 14px;
+  line-height: 25px;
+  text-align: center;
+}
+.draft-shoot b[hidden] { display: none; }
+
 /* ---------- draft forms ---------- */
+
+.more-fld { margin-bottom: 12px; }
+.more-fld summary { padding: 8px 2px; font-size: 13.5px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.more-fld[open] summary { margin-bottom: 6px; }
+.by-line { margin: 0 0 12px; font-size: 13.5px; color: var(--muted); }
+.by-line b { color: inherit; }
+.by-line button, .small-acts button {
+  border: 0;
+  background: none;
+  padding: 8px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+}
+.small-acts { display: flex; justify-content: space-between; flex-wrap: wrap; }
 
 .big-act {
   display: block;
@@ -1660,6 +1717,7 @@ span.act { cursor: default; }
 .big-act.ghost { background: #f7faf9; }
 
 .fld { display: block; margin-bottom: 12px; }
+.fld[hidden] { display: none; }
 .fld > span { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 
 .fld input, .fld textarea {
@@ -4754,6 +4812,10 @@ body.flying .view-pop, body.m3d-street .view-pop { display: none; }
 .what-txt { flex: 1; min-width: 0; }
 .what-txt b { display: block; font-size: 16px; }
 .what-txt span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.what-trail { border-color: var(--accent); background: var(--accent-soft); }
+.what-trail .what-ic { background: #fff; }
+.what-trail > .what-txt > b { font-size: 18px; color: var(--accent); }
+.what-txt span b { display: inline; font-size: inherit; }
 .what-hazard { border-color: #f1c4c4; background: #fff8f7; }
 .what-hazard .what-ic { background: #fde3e1; }
 .what-hazard b { color: #b3261e; }
@@ -4904,6 +4966,8 @@ body.spotting .maplibregl-ctrl-top-left { margin-top: calc(62px + var(--st)); }
   cursor: pointer;
 }
 .sp-add span { font-size: 22px; }
+.sp-add.half { flex: 1; flex-direction: row; gap: 8px; width: auto; height: 52px; font-size: 14.5px; }
+.sp-at { position: absolute; bottom: 2px; inset-inline-start: 3px; font-style: normal; font-size: 15px; filter: drop-shadow(0 0 2px #fff); }
 .sp-add.wide { flex-direction: row; gap: 9px; width: 100%; height: 56px; font-size: 14.5px; }
 .big-act.primary.danger-go { background: #c62828; border-color: #c62828; }
 

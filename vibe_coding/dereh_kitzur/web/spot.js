@@ -49,30 +49,51 @@ const Spots = (() => {
 
   /* ---------- the first question: what are you adding ---------- */
 
+  /* One sheet, and the ways of making a trail are on it (30/12/2026). They used
+   * to be a second sheet behind a "קיצור דרך" door, which made two screens of
+   * choosing before anything happened. Walking comes first and larger: it is
+   * what nearly everybody is here to do. The two that only a few people use
+   * are folded at the bottom. */
   function ask() {
+    const browser = !Native.isApp;
+    const android = /Android/i.test(navigator.userAgent);
     Drafts.openSheet(`
       <header class="sheet-head">
         <h2>מה מוסיפים למפה?</h2>
         <button class="sheet-x" data-act="close" aria-label="סגירה">&times;</button>
       </header>
-      <button class="what what-trail" data-spot="trail">
+      <button class="what what-trail" data-act="walk">
         <span class="what-ic" aria-hidden="true">🥾</span>
-        <span class="what-txt"><b>קיצור דרך</b>
-          <span>שביל שהולכים בו. מקליטים בהליכה או מציירים על המפה.</span></span>
+        <span class="what-txt"><b>הקלטת שביל</b>
+          <span>הולכים עם הטלפון${browser ? ' <b>והמסך דלוק</b>' : ''}, הקו מצטייר לבד,
+            ואפשר לצלם בדרך.</span></span>
+      </button>
+      <button class="what what-draw" data-act="draw">
+        <span class="what-ic" aria-hidden="true">✏️</span>
+        <span class="what-txt"><b>ציור שביל על המפה</b>
+          <span>לשביל שאתה כבר מכיר, גם מהבית.</span></span>
       </button>
       <button class="what what-hazard" data-spot="hazard">
         <span class="what-ic" aria-hidden="true">⚠️</span>
         <span class="what-txt"><b>מפגע</b>
-          <span>שביל חסום, בור פתוח, מדרגה שבורה. יסומן באדום כדי שיראו ויתקנו.</span></span>
+          <span>שביל חסום, בור פתוח, מדרגה שבורה.</span></span>
       </button>
       <button class="what what-place" data-spot="place">
         <span class="what-ic" aria-hidden="true">📍</span>
         <span class="what-txt"><b>מקום מעניין</b>
-          <span>ספסל בצל, ברזייה, עץ פרי, פינה יפה. משהו ששווה להכיר בדרך.</span></span>
+          <span>ספסל בצל, ברזייה, עץ פרי, פינה יפה.</span></span>
       </button>
+      <details class="more-fld"><summary>עוד אפשרויות</summary>
+        <button class="big-act" data-act="trip"><b>טיול שמחבר כמה שבילים</b>
+          <span>לוחצים על שבילים קיימים כדי לשרשר אותם, ועל המפה כדי לצייר את מה שביניהם.</span></button>
+        <label class="big-act" style="cursor:pointer"><b>פתיחת קובץ שקיבלת</b>
+          <span>שביל ב-KML או GPX.</span>
+          <input type="file" accept=".kml,.gpx,.json,application/xml,text/xml" hidden id="d-import"></label>
+      </details>
       <p class="sheet-credit">${Store.isEditor()
         ? 'אתה במצב עורך, אז מה שתוסיף נכנס למפה מיד.'
-        : 'בלי הרשמה ובלי סיסמה. מה ששולחים נכנס למפה אחרי שמישהו מהיוזמה מאשר.'}</p>`);
+        : 'בלי הרשמה ובלי סיסמה. מה ששולחים נכנס למפה אחרי שמישהו מהיוזמה מאשר.'}${
+        browser && android ? ' <a href="setup.html?os=apk" target="_blank">באפליקציה</a> ההקלטה ממשיכה גם כשהמסך כבוי.' : ''}</p>`);
   }
 
   /* ---------- where: the map moves, the pin stays ---------- */
@@ -626,8 +647,7 @@ const Spots = (() => {
       const btn = e.target.closest('[data-spot]');
       if (!btn) return;
       const act = btn.dataset.spot;
-      if (act === 'trail') Drafts.askMode();
-      else if (act === 'hazard') begin(true);
+      if (act === 'hazard') begin(true);
       else if (act === 'place') begin(false);
       else if (act === 'kind') pickKind(btn.dataset.key);
       else if (act === 'unshot') {

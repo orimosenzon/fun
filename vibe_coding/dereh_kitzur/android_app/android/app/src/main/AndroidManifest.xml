@@ -35,6 +35,17 @@
         </provider>
     </application>
 
+    <!-- The camera button while a trail is being recorded. Since Android 11 an
+         app sees only the other apps it names; without this Capacitor finds no
+         camera and opens the gallery instead. No CAMERA permission on purpose:
+         the phone's own camera app takes the photo, and declaring the
+         permission would make Android demand it. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

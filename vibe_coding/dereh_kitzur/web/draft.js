@@ -286,7 +286,7 @@ const Drafts = (() => {
   }
 
   async function reload() {
-    rows = (await readAll()).sort((a, b) => b.created - a.created);
+    rows = (await readAll()).filter((r) => r.id !== LIVE_SHOTS).sort((a, b) => b.created - a.created);
     sync();
   }
 
@@ -415,6 +415,8 @@ const Drafts = (() => {
         // Only the id: the record itself is in IndexedDB and re-read on restore,
         // so a name typed and a photo attached are not duplicated here.
         editingId: (ed.editing && ed.editing.id) || '',
+        // The photos themselves are in IndexedDB, see keepShots().
+        shots: (ed.shots || []).length,
         at: Date.now()
       }));
     } catch (err) {
@@ -427,8 +429,8 @@ const Drafts = (() => {
     try {
       const rec = JSON.parse(localStorage.getItem(LIVE) || 'null');
       if (!rec || !rec.mode) return null;
-      const size = rec.mode === 'trip'
-        ? (rec.parts || []).length : (rec.path || []).length;
+      const size = (rec.shots || 0) + (rec.mode === 'trip'
+        ? (rec.parts || []).length : (rec.path || []).length);
       // Nothing was drawn yet, so there is nothing to lose and nothing to ask
       // about - the editor was merely open. Dropped rather than left behind,
       // or an empty record from a tab that opened the editor and closed it
@@ -445,6 +447,11 @@ const Drafts = (() => {
   }
 
   function liveDescription(rec) {
+    const shots = rec.shots ? ` ו${rec.shots === 1 ? 'תמונה אחת' : `-${rec.shots} תמונות`}` : '';
+    return liveLine(rec) + shots;
+  }
+
+  function liveLine(rec) {
     if (rec.mode === 'trip') {
       const trails = rec.parts.filter((p) => p.trail).length;
       const drawn = rec.parts.filter((p) => p.draw).length;
@@ -465,6 +472,7 @@ const Drafts = (() => {
     await ready;
     const rec = liveRecord();
     if (!rec || ed) {
+      if (!rec && !ed && db) drop(LIVE_SHOTS).catch(() => {});
       if (Native.isApp) glog('restore', rec ? 'skipped (editor already open)' : 'nothing to restore');
       return;
     }
@@ -475,9 +483,11 @@ const Drafts = (() => {
                + 'להמשיך מאיפה שהפסקת?')) {
       glog('restore declined');
       localStorage.removeItem(LIVE);
+      if (db) drop(LIVE_SHOTS).catch(() => {});
       return;
     }
     glog('restore accepted');
+    const shots = await readShots();
     // The draft being edited comes back from IndexedDB, so the name, the note
     // and the photos already on it are all still there; only the geometry is
     // taken from the mirror, because the mirror is the newer of the two.
@@ -487,6 +497,190 @@ const Drafts = (() => {
       ...(rec.editingId ? { id: rec.editingId } : {}),
       path: rec.path || [],
       parts: rec.parts || []
+    });
+    if (ed && shots.length) {
+      ed.shots = shots.map((s) => ({ ...s, url: URL.createObjectURL(s.blob) }));
+      keepShots();
+      paintShots();
+      saveLive();
+    }
+  }
+
+  /* ---------- photographing on the way (30/12/2026) ----------
+   *
+   * The camera button that is on screen for as long as a trail is being made.
+   * What it takes joins the new trail by itself, on the spot it was taken.
+   *
+   * The camera is the phone's own, opened by a file input with `capture`: its
+   * focus and its flash are better than anything a page can draw, and it asks
+   * for no permission of ours.
+   *
+   * The spot comes from the GPS the recorder is already listening to, and not
+   * from the file: most phones hand a page a photo with its location removed.
+   * A fix is worth its own accuracy plus however far a person walks between it
+   * and the shutter, in metres, and the photo goes where the best one says.
+   * Fixes that come later keep competing, so a photo taken before the GPS had
+   * settled, or while a browser page was hidden behind the camera and deaf, is
+   * put right by the first good fix after it.
+   *
+   * Until the trail is saved the photos are kept in one row of their own in
+   * IndexedDB, beside the drafts: Android may drop a page while the camera is
+   * over it, and the photos have to come back with the line. */
+
+  const LIVE_SHOTS = 'live-shots';
+  const WALK_MPS = 1.2;
+  const SHOT_ERR_M = 40;            // a position worse than this is not given
+  const EXIF_ERR_M = 25;            // what a location in the file is taken to be worth
+  const FIX_KEEP_MS = 5 * 60 * 1000;
+
+  /** A phone, where a camera button opens a camera. */
+  const canShoot = () => Native.isApp || matchMedia('(any-pointer: coarse)').matches;
+
+  async function readShots() {
+    if (!db) return [];
+    try {
+      const row = await tx('readonly', (s) => s.get(LIVE_SHOTS));
+      return (row && row.shots) || [];
+    } catch (err) { return []; }
+  }
+
+  function keepShots() {
+    if (!db || !ed) return;
+    const shots = ed.shots.map(({ blob, at, err, t }) => ({ blob, at, err, t }));
+    (shots.length ? put({ id: LIVE_SHOTS, shots }) : drop(LIVE_SHOTS))
+      .catch((err) => glog('shots not mirrored', err && err.message));
+  }
+
+  function placeShot(shot, fix) {
+    if (!shot.t) return false;      // not taken just now: only its file knows where
+    const err = fix.acc + (Math.abs(shot.t - fix.t) / 1000) * WALK_MPS;
+    if (err > SHOT_ERR_M || err >= shot.err) return false;
+    shot.at = [+fix.lat.toFixed(6), +fix.lng.toFixed(6)];
+    shot.err = err;
+    return true;
+  }
+
+  /** Every fix heard while the editor is open, good or not, comes through. */
+  function noteFix(fix) {
+    if (!ed || !ed.fixes) return;
+    ed.fixes.push(fix);
+    while (ed.fixes.length && fix.t - ed.fixes[0].t > FIX_KEEP_MS) ed.fixes.shift();
+    const moved = ed.shots.filter((s) => placeShot(s, fix));
+    if (!moved.length) return;
+    moved.forEach((s) => glog('shot placed', s.at.join(','), `±${Math.round(s.err)}`));
+    keepShots();
+    paintShots();
+  }
+
+  /** Drawing and chaining have no GPS running, so a photo asks for one fix. */
+  function askFix() {
+    if (!navigator.geolocation) return;
+    const mine = ed;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      if (ed === mine) noteFix(fixOf(pos));
+    }, (err) => glog('shot fix failed', err.message),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  }
+
+  const fixOf = (pos) => ({ lat: pos.coords.latitude, lng: pos.coords.longitude,
+                            acc: pos.coords.accuracy, t: pos.timestamp || Date.now() });
+
+  /** When the shutter was pressed, or null for a picture that was not taken
+   *  now: where there is no camera the same button opens the gallery, and last
+   *  year's photo was not taken here. */
+  function shutterTime(file, exif, openedAt) {
+    const fresh = (t) => t >= openedAt - 2000 && t <= Date.now() + 2000;
+    const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec((exif && exif.taken) || '');
+    if (m) {
+      const t = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+      return fresh(t) ? t : null;
+    }
+    if (file.lastModified > 1e12 && !fresh(file.lastModified)) return null;
+    return file.lastModified > 1e12 ? file.lastModified : Date.now();
+  }
+
+  /** Photos into the trail being made. `openedAt` is when the camera was
+   *  opened; without it these were picked from the gallery. */
+  function addShots(files, openedAt) {
+    const mine = ed;
+    if (!mine || !mine.shots) return;
+    mine.shotWork = (mine.shotWork || Promise.resolve()).then(async () => {
+      for (const file of files) {
+        const exif = await Exif.read(file);
+        const at = (exif && exif.at) || null;
+        const t = openedAt ? shutterTime(file, exif, openedAt) : null;
+        const blob = await shrink(file);
+        if (ed !== mine) return;
+        const shot = { blob, at, err: at ? EXIF_ERR_M : Infinity, t, url: URL.createObjectURL(blob) };
+        mine.fixes.forEach((f) => placeShot(shot, f));
+        mine.shots.push(shot);
+        glog('shot', openedAt ? 'camera' : 'gallery', `taken=${t ? new Date(t).toLocaleTimeString('en-GB') : '?'}`,
+          `file=${at ? 'located' : 'no location'}`,
+          shot.at ? `${shot.at.join(',')} ±${Math.round(shot.err)}` : 'not placed yet');
+        if (t && mine.mode !== 'walk') askFix();
+        keepShots();
+        paintShots();
+        saveLive();
+      }
+    }).catch((err) => glog('shot failed', err && err.message));
+  }
+
+  function dropShot(i) {
+    if (!ed || !ed.shots[i]) return;
+    const [gone] = ed.shots.splice(i, 1);
+    URL.revokeObjectURL(gone.url);
+    if (gone.mark) gone.mark.remove();
+    keepShots();
+    paintShots();
+    saveLive();
+  }
+
+  function shotsHtml() {
+    const n = ed.shots.length;
+    return `${ed.shots.map((s, i) => `
+      <span class="sp-shot"><img src="${s.url}" alt="">
+        ${s.at ? '<i class="sp-at" title="תופיע על המפה במקום שבו צולמה">📍</i>' : ''}
+        <button class="shot-x" data-act="unshot" data-i="${i}" aria-label="הסרת התמונה">&times;</button></span>`).join('')}
+      ${canShoot() ? `<label class="sp-add${n ? '' : ' half'}"><span aria-hidden="true">📷</span>
+        <b>צלם</b><input type="file" accept="image/*" capture="environment" hidden data-shoot></label>` : ''}
+      <label class="sp-add${n ? '' : canShoot() ? ' half' : ' wide'}"><span aria-hidden="true">🖼️</span>
+        <b>${n ? 'עוד' : 'מהגלריה'}</b><input type="file" accept="image/*" multiple hidden data-pick></label>`;
+  }
+
+  /** The count on the camera button, the pictures on the map and the row of
+   *  them in the form, all from ed.shots. */
+  function paintShots() {
+    if (!ed || !ed.shots) return;
+    const n = ed.shots.length;
+    el('draft-shots-n').textContent = n;
+    el('draft-shots-n').hidden = !n;
+    const box = el('d-shots');
+    if (box) box.innerHTML = shotsHtml();
+    if (!map) return;
+    ed.shots.forEach((s) => {
+      if (!s.at) return;
+      if (s.mark) { s.mark.setLngLat([s.at[1], s.at[0]]); return; }
+      const node = document.createElement('div');
+      node.className = 'photo-pin own';
+      node.innerHTML = `<img src="${s.url}" alt="">`;
+      s.mark = new maplibregl.Marker({ element: node }).setLngLat([s.at[1], s.at[0]]).addTo(map);
+    });
+  }
+
+  /** Both camera buttons, the one over the map and the one in the form. */
+  function wireShoot(root) {
+    root.addEventListener('click', (e) => {
+      if (!ed || !e.target.matches('input[data-shoot]')) return;
+      ed.shotAt = Date.now();
+      glog('camera open');
+    });
+    root.addEventListener('change', (e) => {
+      const input = e.target;
+      if (!ed || !input.files || !input.files.length) return;
+      if (input.matches('input[data-shoot]')) addShots([...input.files], ed.shotAt || Date.now());
+      else if (input.matches('input[data-pick]')) addShots([...input.files]);
+      else return;
+      input.value = '';             // or the same photo twice raises no change
     });
   }
 
@@ -865,12 +1059,11 @@ const Drafts = (() => {
 
   /* In a browser a walk stops being heard the moment the screen goes off, and
    * the next fix after it comes back is joined to the last one by a straight
-   * line. The page cannot prevent that; it can say so, before the walk (once
-   * per phone) and after a gap, and point Android walkers to the app, which
-   * records with the screen off. */
+   * line. The page cannot prevent that; it can say so, on the button that
+   * starts a walk (Spots.ask) and here after a gap, and point Android walkers
+   * to the app, which records with the screen off. */
   const SETUP_APK = 'setup.html?os=apk';
   const OFF_GAP_MS = 20000;
-  const TOLD_SCREEN = 'dk.toldScreen.v1';
 
   function tellScreen(after) {
     const android = /Android/i.test(navigator.userAgent);
@@ -878,12 +1071,8 @@ const Drafts = (() => {
     box.className = 'dk-modal';
     box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);'
       + 'display:flex;align-items:center;justify-content:center;padding:16px';
-    const head = after
-      ? `ההקלטה עצרה ל-${after < 2 ? 'כדקה' : `כ-${after} דקות`}`
-      : 'המסך צריך להישאר דלוק';
-    const why = after
-      ? 'כשהמסך כבה הדפדפן הפסיק לקבל מיקום, אז הקטע מאז הוא קו ישר ולא הדרך שהלכת.'
-      : 'בדפדפן ההקלטה נעצרת ברגע שהמסך כבה, והקטע שהלכת בינתיים יוצא קו ישר.';
+    const head = `ההקלטה עצרה ל-${after < 2 ? 'כדקה' : `כ-${after} דקות`}`;
+    const why = 'כשהמסך כבה הדפדפן הפסיק לקבל מיקום, אז הקטע מאז הוא קו ישר ולא הדרך שהלכת.';
     box.innerHTML = '<div dir="rtl" style="background:#fff;color:#111;border-radius:14px;'
       + 'padding:18px;max-width:380px;font-size:15px;line-height:1.5">'
       + `<b style="display:block;font-size:17px;margin-bottom:6px">${head}</b>`
@@ -908,8 +1097,11 @@ const Drafts = (() => {
     if (document.hidden) { ed.hiddenAt = Date.now(); return; }
     holdScreen();
     const gone = ed.hiddenAt ? Date.now() - ed.hiddenAt : 0;
+    // Hidden behind the camera this page opened: the walker stood still and
+    // took a photo, and there is no missing stretch to tell them about.
+    const camera = ed.shotAt && Math.abs(ed.hiddenAt - ed.shotAt) < 5000 && gone < 3 * 60000;
     ed.hiddenAt = 0;
-    if (gone > OFF_GAP_MS && !ed.paused && ed.path.length) {
+    if (gone > OFF_GAP_MS && !camera && !ed.paused && ed.path.length) {
       glog('back after', `${Math.round(gone / 1000)}s`);
       tellScreen(Math.max(1, Math.round(gone / 60000)));
     }
@@ -930,11 +1122,19 @@ const Drafts = (() => {
       offTap: null,
       parts: [],
       uses: [],
-      gap: null
+      gap: null,
+      shots: [],                    // {blob, at, err, t, url, mark}, see addShots
+      fixes: [],                    // {lat, lng, acc, t}, the last few minutes
+      shotAt: 0
     };
     document.body.classList.add('drafting');
     el('draft-bar').hidden = false;
+    el('draft-shoot').hidden = !canShoot();
+    paintShots();
     paintEditor();
+    // The street names the trail will be offered as a name (askDetails), asked
+    // for while there is still reception.
+    if (mode !== 'trip') Split.nameFor([]).catch(() => {});
     // Counted when the editor opens rather than when it is saved, because the
     // gap between the two is the thing worth knowing: people who start and do
     // not finish are the ones the app is failing.
@@ -982,11 +1182,6 @@ const Drafts = (() => {
     }
     document.addEventListener('visibilitychange', onVisibility);
     holdScreen();
-    if (!Native.isApp) {
-      let told = false;
-      try { told = !!localStorage.getItem(TOLD_SCREEN); localStorage.setItem(TOLD_SCREEN, '1'); } catch (err) { /* tell anyway */ }
-      if (!told) tellScreen(0);
-    }
 
     const mine = ed;
     // A beat every 30 s while the walk is on. Beats with no fixes between them
@@ -1042,6 +1237,7 @@ const Drafts = (() => {
       const note = (verdict) => glog('fix', `acc=${Math.round(acc)}`,
         `${lat.toFixed(5)},${lng.toFixed(5)}`, `age=${age}ms`, verdict);
       here = { lat, lng };
+      noteFix(fixOf(pos));
 
       // A vague fix is worse than no fix: it bends the trail sideways by more
       // than the trail is wide, and that error is then stored for good.
@@ -1104,6 +1300,11 @@ const Drafts = (() => {
     if (ed && ed.watch != null) navigator.geolocation.clearWatch(ed.watch);
     if (ed && ed.unwatch) ed.unwatch.then((stop) => stop && stop());
     if (ed && ed.offTap) ed.offTap();
+    if (ed && ed.shots && ed.shots.length) {
+      ed.shots.forEach((s) => { URL.revokeObjectURL(s.url); if (s.mark) s.mark.remove(); });
+      if (db) drop(LIVE_SHOTS).catch(() => {});
+    }
+    el('draft-shoot').hidden = true;
     ed = null;
     saveLive();          // no editor, so this drops the mirror
     clearEditorLayers();
@@ -1276,38 +1477,6 @@ ${tracks}
     el('draft-sheet').hidden = false;
   }
 
-  function askMode() {
-    openSheet(`
-      <header class="sheet-head">
-        <h2>הוספת שביל</h2>
-        <button class="sheet-x" data-act="close" aria-label="סגירה">&times;</button>
-      </header>
-      <p class="sheet-lead">רוב קיצורי הדרך כאן לא מופיעים בשום מפה, ולכן אין מה
-        לשרטט מעליו. הדרך המדויקת היא פשוט ללכת בשביל עם הטלפון.</p>
-      <button class="big-act" data-act="walk">
-        <b>הקלטה בהליכה</b>
-        <span>לך בשביל מקצה לקצה, והאפליקציה מציירת אותו לפי ה-GPS.</span>
-      </button>
-      <button class="big-act" data-act="draw">
-        <b>ציור על המפה</b>
-        <span>סמן את התוואי בלחיצות. מתאים לשביל שאתה כבר מכיר, מהבית.</span>
-      </button>
-      <button class="big-act" data-act="trip">
-        <b>טיול חדש</b>
-        <span>מסלול רציף שמשרשר קיצורי דרך קיימים. לוחצים על שביל כדי לצרף
-          אותו, ועל המפה כדי לצייר את מה שביניהם.</span>
-      </button>
-      <label class="big-act ghost" style="cursor:pointer">
-        <b>פתיחת קובץ שקיבלת</b>
-        <span>שביל ששלח לך מישהו, ב-KML או GPX. נפתח לבדיקה על המפה לפני פרסום.</span>
-        <input type="file" accept=".kml,.gpx,.json,application/xml,text/xml" hidden id="d-import">
-      </label>
-      <p class="sheet-credit">${Store.isEditor()
-        ? 'אתה במצב עורך, אז אפשר לפרסם ישירות למסד המשותף מסך הפרטים.'
-        : 'השביל נשמר קודם במכשיר שלך בלבד. כשתסיים אפשר לצרף לו תמונות '
-          + 'וסרטון, ואז לשלוח ליוזמה מסך הפרטים שלו. בלי הרשמה ובלי סיסמה.'}</p>`);
-  }
-
   /** The extra three a trip carries and a trail does not: how far and how long,
    *  how hard, and whether it brings you back to where you left the car.
    *
@@ -1343,36 +1512,28 @@ ${tracks}
         <input id="d-mins" type="number" min="1" max="900" value="${mins}"></label>`;
   }
 
+  /** The one screen between a finished line and the initiative's queue.
+   *
+   *  Until 30/12/2026 a new trail went through three: this form ended in
+   *  "שמור", which led to the draft's page, whose button led to a sheet asking
+   *  for a name. Now this screen sends. What has to be asked is on it (what to
+   *  call the trail, and once per phone what to call the sender), what may be
+   *  added is folded away, and keeping the trail for later is the small button.
+   *
+   *  A draft that already exists comes here to have its words fixed, and for it
+   *  the screen only saves. */
   function askDetails() {
     const cur = ed.editing || {};
+    const fresh = !cur.id;
+    const trip = ed.mode === 'trip';
+    const editor = Store.isEditor();
+    const offline = Store.writable() === false;
+    const what = trip ? 'הטיול' : 'השביל';
     const len = pathLength(ed.path);
-
-    if (ed.mode === 'trip') {
-      openSheet(`
-        <header class="sheet-head">
-          <h2>${cur.id ? 'עדכון הטיול' : 'טיול חדש'}</h2>
-          <button class="sheet-x" data-act="back" aria-label="חזרה">&times;</button>
-        </header>
-        ${tripFields(cur)}
-        <label class="fld"><span>שם הטיול</span>
-          <input id="d-name" type="text" maxlength="60" value="${escapeHtml(cur.name || '')}"
-                 placeholder="למשל: סובב שמורת החורש"></label>
-        <label class="fld"><span>הערה (לא חובה)</span>
-          <textarea id="d-note" rows="2" maxlength="240"
-                    placeholder="מתאים לעגלה, צל רוב הדרך, יש ברזייה באמצע…"
-                    >${escapeHtml(cur.note || '')}</textarea></label>
-        <div class="fld"><span>קישורים (לא חובה)</span>
-          ${LinkRows.html(cur.links)}</div>
-        <button class="big-act primary" data-act="save"><b>שמור טיול</b></button>
-        <button class="big-act ghost" data-act="resume"><b>חזרה למסלול</b>
-          <span>לשרשר עוד שביל או להוסיף קטע מצויר</span></button>`);
-      setTimeout(() => el('d-name').focus(), 60);
-      return;
-    }
 
     // A layer to publish into is only worth asking about once an editor has
     // made one, and only to somebody who can publish at all.
-    const targets = Store.isEditor() ? Layers.trailLayers() : [];
+    const targets = editor && !trip ? Layers.trailLayers() : [];
     const picker = targets.length > 1 ? `
       <label class="fld"><span>שכבה</span>
         <select id="d-layer">
@@ -1380,74 +1541,231 @@ ${tracks}
             ${l.id === (cur.layer || Layers.TRAILS_ID) ? 'selected' : ''}
             >${escapeHtml(l.name)}</option>`).join('')}
         </select></label>` : '';
-
-    openSheet(`
-      <header class="sheet-head">
-        <h2>${cur.id ? 'עדכון השביל' : 'שביל חדש'}</h2>
-        <button class="sheet-x" data-act="back" aria-label="חזרה">&times;</button>
-      </header>
-      <p class="sheet-lead">${ed.path.length} נקודות ·
-        ${len >= 1000 ? (len / 1000).toFixed(2) + ' ק"מ' : len + ' מ׳'}</p>
-      <label class="fld"><span>שם השביל</span>
-        <input id="d-name" type="text" maxlength="60" value="${escapeHtml(cur.name || '')}"
-               placeholder="למשל: מהצפירה לבית הכנסת"></label>
-      <label class="fld"><span>הערה (לא חובה)</span>
-        <textarea id="d-note" rows="2" maxlength="240"
-                  placeholder="מדרגות בקצה, חסום בחורף, מתאים לעגלה…">${escapeHtml(cur.note || '')}</textarea></label>
-      ${picker}
-      ${/* Only for a trail bound for a layer of its own. The shortcuts layer
-          is one colour and nothing else, and the picker is not offered for it
-          at all: until 19/9/2026 it came with the green preselected, and every
-          trail added through the app carried a colour of its own without
-          anybody choosing one. */''}
+    /* Only for a trail bound for a layer of its own. The shortcuts layer is
+     * one colour and nothing else, and the picker is not offered for it at
+     * all: until 19/9/2026 it came with the green preselected, and every trail
+     * added through the app carried a colour of its own without anybody
+     * choosing one. */
+    const colour = trip ? '' : `
       <div class="fld" id="d-colour" ${cur.layer && cur.layer !== Layers.TRAILS_ID ? '' : 'hidden'}>
         <span>צבע השביל (לא חובה)</span>
         ${Swatches.html(TRAIL_COLOURS, cur.color || '', true)}
-      </div>
-      <div class="fld"><span>קישורים (לא חובה)</span>
-        ${LinkRows.html(cur.links)}</div>
-      <button class="big-act primary" data-act="save"><b>שמור שביל</b></button>
-      <button class="big-act ghost" data-act="resume"><b>חזרה לתוואי</b>
-        <span>להוסיף עוד נקודות או להמשיך להקליט</span></button>`);
-    setTimeout(() => el('d-name').focus(), 60);
+      </div>`;
+
+    const more = `
+      <label class="fld"><span>הערה</span>
+        <textarea id="d-note" rows="2" maxlength="240"
+                  placeholder="${trip ? 'מתאים לעגלה, צל רוב הדרך, יש ברזייה באמצע…'
+                    : 'מדרגות בקצה, חסום בחורף, מתאים לעגלה…'}"
+                  >${escapeHtml(cur.note || '')}</textarea></label>
+      <div class="fld"><span>קישורים</span>
+        ${LinkRows.html(cur.links)}</div>`;
+
+    const by = Store.named();
+    const who = !fresh || editor || offline ? '' : by ? `
+      <p class="by-line" id="d-by-line">יישלח על שם <b>${escapeHtml(by)}</b>
+        <button type="button" data-act="other-name">שינוי</button></p>` : byField('');
+
+    const go = editor
+      ? '<b>פרסם למפה</b><span>ייכנס מיד לכל מי שפותח את האפליקציה</span>'
+      : '<b>שלח ליוזמה</b><span>ייכנס למפה אחרי שמישהו מהיוזמה יאשר</span>';
+
+    openSheet(`
+      <header class="sheet-head">
+        <h2>${fresh ? (trip ? 'טיול חדש' : 'שביל חדש') : `עדכון ${what}`}</h2>
+        <button class="sheet-x" data-act="back" aria-label="חזרה">&times;</button>
+      </header>
+      ${trip ? tripFields(cur) : `<p class="sheet-lead">${
+        len >= 1000 ? (len / 1000).toFixed(2) + ' ק"מ' : len + ' מ׳'}</p>`}
+      <label class="fld"><span>שם ${what}</span>
+        <input id="d-name" type="text" maxlength="60" value="${escapeHtml(cur.name || '')}"
+               placeholder="${trip ? 'למשל: סובב שמורת החורש' : 'למשל: מהצפירה לבית הכנסת'}"></label>
+      ${ed.shots ? `<div class="fld"><span>תמונות (לא חובה)</span>
+        <div class="sp-shots" id="d-shots">${shotsHtml()}</div></div>` : ''}
+      ${picker}${colour}
+      ${fresh ? `<details class="more-fld"><summary>הערה וקישורים</summary>${more}</details>` : more}
+      ${who}
+      <p id="d-msg" class="pub-msg" hidden></p>
+      ${!fresh ? '<button class="big-act primary" data-act="save"><b>שמור</b></button>'
+        : offline ? `<button class="big-act primary" data-act="save"><b>שמור במכשיר</b>
+            <span>אין חיבור כרגע. אפשר לשלוח אחר כך</span></button>`
+        : `<button class="big-act primary" data-act="finish">${go}</button>`}
+      ${ed.renaming ? '' : `<div class="small-acts">
+        <button data-act="resume">חזרה לתוואי</button>
+        ${fresh && !offline ? `<button data-act="save">${editor ? 'שמור כטיוטה' : 'שמור אצלי, אשלח אחר כך'}</button>` : ''}
+      </div>`}`);
+
     // The picker follows the layer chosen in the select.
     const sel = el('d-layer');
     if (sel) sel.addEventListener('change', () => { el('d-colour').hidden = !sel.value; });
+
+    if (fresh && !trip) offerName();
+    else setTimeout(() => { const n = el('d-name'); if (n) n.focus(); }, 60);
   }
 
-  async function save() {
-    const name = el('d-name').value.trim();
-    if (!name) { el('d-name').focus(); return; }
-    const rec = ed.editing && ed.editing.id
-      ? rows.find((r) => r.id === ed.editing.id)
-      : { id: 'draft-' + Date.now(), created: Date.now(), photos: [] };
+  const byField = (name) => `
+      <label class="fld"><span>איך לקרוא לך</span>
+        <input id="d-by" type="text" maxlength="40" value="${escapeHtml(name)}"
+               placeholder="השם שייכתב ליד השביל, גם כינוי"></label>`;
 
-    rec.name = name;
+  /** A name to start from, after the streets at the two ends, the way most
+   *  trails on this map are named. With one in place the keyboard stays down
+   *  and the send button is in view; without one the field is what is missing,
+   *  so it takes the focus. */
+  async function offerName() {
+    const field = el('d-name');
+    let name = '';
+    try {
+      name = await Promise.race([Split.nameFor(ed.path),
+        new Promise((done) => setTimeout(done, 2500, ''))]);
+    } catch (err) { /* no reception: the field stays empty */ }
+    if (el('d-name') !== field || field.value) return;
+    if (!name) { if (document.activeElement === document.body) field.focus(); return; }
+    field.value = name.slice(0, 60);
+    // Typed over in one go by somebody with a better one.
+    field.addEventListener('focus', () => field.select(), { once: true });
+    if (document.activeElement === field) field.select();
+  }
+
+  function formSay(text, bad) {
+    const msg = el('d-msg');
+    if (!msg) return;
+    msg.hidden = false;
+    msg.textContent = text;
+    msg.className = bad ? 'pub-msg bad' : 'pub-msg';
+  }
+
+  function named() {
+    if (el('d-name').value.trim()) return true;
+    formSay('צריך שם. אפשר לשנות אותו אחר כך.', true);
+    el('d-name').focus();
+    return false;
+  }
+
+  /** The form into IndexedDB, photos and all, and the editor put away. */
+  async function store() {
+    const mine = ed;
+    if (mine.shotWork) await mine.shotWork;      // a photo still being shrunk
+    const old = mine.editing && mine.editing.id
+      ? rows.find((r) => r.id === mine.editing.id) : null;
+    // A copy, so that a write that fails leaves nothing half changed.
+    const rec = old ? { ...old } : { id: 'draft-' + Date.now(), created: Date.now(), photos: [] };
+
+    rec.name = el('d-name').value.trim();
     rec.note = el('d-note').value.trim();
     rec.links = LinkRows.read(el('draft-card'));
     rec.layer = el('d-layer') ? el('d-layer').value : (rec.layer || '');
-    rec.color = rec.layer ? Swatches.read(el('draft-card')) : '';   // the shortcuts layer is one colour
-    if (ed.mode === 'trip') {
-      rec.parts = ed.parts;
+    // The shortcuts layer is one colour, and a trip has none to pick.
+    rec.color = rec.layer && mine.mode !== 'trip' ? Swatches.read(el('draft-card')) : '';
+    if (mine.mode === 'trip') {
+      rec.parts = mine.parts;
       delete rec.path;                 // the recipe is the record; the line is not
       rec.difficulty = (el('d-hard') || {}).value || '';
       const typed = parseInt((el('d-mins') || {}).value, 10);
       rec.minutes = Number.isFinite(typed) && typed > 0 ? typed : 0;
     } else {
-      rec.path = ed.path;
+      rec.path = mine.path;
     }
-    rec.mode = ed.mode;
+    rec.photos = [...(rec.photos || [])];
+    rec.photoAt = [...(rec.photoAt || [])];
+    (mine.shots || []).forEach((s) => {
+      rec.photoAt[rec.photos.length] = s.at || null;
+      rec.photos.push(s.blob);
+    });
+    rec.mode = mine.mode;
     rec.updated = Date.now();
 
     await put(rec);
-    const id = rec.id;
     stopEditor(true);
-    closeSheet();
     await reload();
-    select(id);
+    return rec.id;
   }
 
-  /* ---------- detail pane, rendered by app.js ---------- */
+  /** Keep it on this phone and open its page. */
+  async function save() {
+    if (!named()) return;
+    try {
+      const id = await store();
+      closeSheet();
+      select(id);
+    } catch (err) {
+      formSay('לא הצלחתי לשמור: ' + err.message, true);
+    }
+  }
+
+  /** Save and send in one press. On the phone first: whatever the network does
+   *  next, the walk exists. */
+  async function finish() {
+    if (!named()) return;
+    const by = el('d-by');
+    if (by && !Store.setName(by.value)) {
+      formSay('צריך שם. הוא מה שייכתב ליד השביל.', true);
+      by.focus();
+      return;
+    }
+    const name = el('d-name').value.trim();
+    const lock = (on) => el('draft-card').querySelectorAll('button, input, textarea, select')
+      .forEach((b) => { b.disabled = on; });
+    lock(true);
+    formSay('שומר…');
+    let id;
+    try {
+      id = await store();
+    } catch (err) {
+      lock(false);
+      formSay('לא הצלחתי לשמור: ' + err.message, true);
+      return;
+    }
+    try {
+      await deliver(id, formSay);
+    } catch (err) {
+      openSheet(`
+        <header class="sheet-head">
+          <h2>נשמר, עוד לא נשלח</h2>
+          <button class="sheet-x" data-act="close" aria-label="סגירה">&times;</button>
+        </header>
+        <p class="sheet-lead"><b>${escapeHtml(name)}</b> שמור במכשיר שלך, אבל השליחה
+          לא הצליחה (${escapeHtml(err.message)}). זה קורה בלי קליטה.</p>
+        <p class="sheet-credit">הוא מחכה ברשימה, מסומן "לא נשלח". כשתהיה קליטה,
+          פותחים אותו ולוחצים על כפתור השליחה.</p>
+        <button class="big-act primary" data-act="close"><b>הבנתי</b></button>`);
+      select(id, false);
+    }
+  }
+
+  /** A saved draft on its way: onto the map for an editor, into the queue for
+   *  anybody else. The local copy is dropped only once the write has come
+   *  back, so a failure leaves the walk exactly where it was. */
+  async function deliver(id, tell) {
+    const seg = Layers.item(id);
+    const rec = rows.find((r) => r.id === id);
+    if (!seg || !rec) throw new Error('הטיוטה לא נמצאה.');
+    if (!Store.isEditor()) {
+      await Store.submit(seg, uploads(rec), tell);
+      await drop(id);
+      deselect();
+      await reload();
+      await refreshQueue();
+      sentSheet(seg, Store.named());
+      return;
+    }
+    const { id: liveId, doc } = seg.trip
+      ? await Store.publishTrip(seg, uploads(rec), tell)
+      : await Store.publish(seg, uploads(rec), tell);
+    await drop(id);
+    await reload();
+    closeSheet();
+    await reloadShared(doc);
+    // Publishing consumes the draft, and a trip lands in a layer that is off
+    // by default - so without this the thing you just published vanishes from
+    // the screen at the moment you publish it. That is exactly what it looks
+    // like when work is lost, and it is how the first published trip was
+    // mistaken for a trip that had been eaten.
+    if (seg.trip) Layers.turnOn(Layers.TRIPS_ID);
+    select(liveId);            // open it in its new life as a published trail
+  }
+
+    /* ---------- detail pane, rendered by app.js ---------- */
 
   /** True once a trail with the same name shows up in the initiative's own
    *  layer, meaning the hand-off to My Maps has come full circle. */
@@ -1549,31 +1867,15 @@ ${tracks}
         ${MODE_TEXT[seg.mode] || MODE_TEXT.draw} · שמור במכשיר הזה בלבד</p>`;
   }
 
-  /** Send a draft into the shared dataset, then retire the local copy.
-   *
-   *  Deleting only after the write has come back means a failed publish leaves
-   *  the trail exactly where it was, rather than losing a walk. */
+  /** The publish button on a draft's page. */
   async function publish(seg, btn) {
     const msg = el('pub-msg');
-    const rec = rows.find((r) => r.id === seg.id);
     const say = (text) => { msg.hidden = false; msg.textContent = text; msg.className = 'pub-msg'; };
 
     btn.disabled = true;
     say('מפרסם…');
     try {
-      const { id, doc } = seg.trip
-        ? await Store.publishTrip(seg, uploads(rec), say)
-        : await Store.publish(seg, uploads(rec), say);
-      await drop(seg.id);
-      await reload();
-      await reloadShared(doc);
-      // Publishing consumes the draft, and a trip lands in a layer that is off
-      // by default - so without this the thing you just published vanishes from
-      // the screen at the moment you publish it. That is exactly what it looks
-      // like when work is lost, and it is how the first published trip was
-      // mistaken for a trip that had been eaten.
-      if (seg.trip) Layers.turnOn(Layers.TRIPS_ID);
-      select(id);            // open it in its new life as a published trail
+      await deliver(seg.id, say);
     } catch (err) {
       btn.disabled = false;
       msg.className = 'pub-msg bad';
@@ -1584,8 +1886,9 @@ ${tracks}
 
   /* ---------- sending it in ----------
    *
-   * One sheet rather than a button that fires straight away, for one reason:
-   * the name. A trail on this map carries a credit, and the person who walked
+   * For a draft that was kept for later; a new trail is sent from the form
+   * itself, see finish(). One sheet rather than a button that fires straight
+   * away, for one reason: the name. A trail on this map carries a credit, and the person who walked
    * it is the one who should choose what that credit says - so the field is
    * asked for here, at the moment it means something, rather than buried in a
    * settings screen nobody opens. It is remembered, so the second trail asks
@@ -1633,8 +1936,6 @@ ${tracks}
     setTimeout(() => el('d-by').focus(), 60);
   }
 
-  /** Same care as publish(): the local copy is only dropped once the write has
-   *  come back, so a failed send leaves the walk exactly where it was. */
   async function send() {
     const seg = sending;
     if (!seg) return;
@@ -1650,18 +1951,12 @@ ${tracks}
     const who = Store.setName(field.value);
     if (!who) { say('צריך שם. הוא מה שייכתב ליד השביל.', true); field.focus(); return; }
 
-    const rec = rows.find((r) => r.id === seg.id);
     btn.disabled = true;
     field.disabled = true;
     say('שולח…');
     try {
-      await Store.submit(seg, uploads(rec), (t) => say(t));
-      await drop(seg.id);
-      deselect();
-      await reload();
-      await refreshQueue();
+      await deliver(seg.id, (t) => say(t));
       sending = null;
-      sentSheet(seg, who);
     } catch (err) {
       btn.disabled = false;
       field.disabled = false;
@@ -1869,11 +2164,13 @@ ${tracks}
   /* ---------- wiring ---------- */
 
   function wire() {
-    // The button now asks what is being added first (spot.js); a trail comes
-    // back here through Drafts.askMode.
+    // The sheet itself is in spot.js; what it offers for a trail comes back
+    // here as data-act.
     el('add').addEventListener('click', () => Spots.ask());
     LinkRows.wire(el('draft-sheet'));
     Swatches.wire(el('draft-sheet'));
+    wireShoot(el('draft-sheet'));
+    wireShoot(el('draft-shoot'));
 
     el('draft-sheet').addEventListener('change', async (e) => {
       if (e.target.id !== 'd-import' || !e.target.files.length) return;
@@ -1895,6 +2192,12 @@ ${tracks}
         closeSheet(); startEditor(act);
       }
       else if (act === 'send-now') send();
+      else if (act === 'finish') finish();
+      else if (act === 'unshot') dropShot(+btn.dataset.i);
+      else if (act === 'other-name') {
+        el('d-by-line').outerHTML = byField(Store.named());
+        el('d-by').focus();
+      }
       else if (act === 'save') save();
       else if (act === 'resume' || act === 'back') {
         // Coming back from the rename form, there is no live editor to return
@@ -1933,7 +2236,9 @@ ${tracks}
     });
 
     el('draft-cancel').addEventListener('click', () => {
-      if (ed && ed.path.length > 1 && !confirm('לבטל את השביל? מה שנרשם יימחק.')) return;
+      const n = ed ? ed.shots.length : 0;
+      if (ed && (ed.path.length > 1 || n)
+          && !confirm(`לבטל את השביל? מה שנרשם יימחק${n ? ', וגם התמונות שצילמת' : ''}.`)) return;
       stopEditor();
     });
   }
@@ -1989,6 +2294,6 @@ ${tracks}
 
   return { init, restore, detailExtras, wireDetail, share, splitOut, isDrafting: () => !!ed,
            paintEditor, reshape, stop: () => stopEditor(),
-           askMode, openSheet, closeSheet, record, keep, discard, shrink, attachPhotos,
+           openSheet, closeSheet, record, keep, discard, shrink, attachPhotos,
            uploads: (id) => uploads(record(id)) };
 })();
