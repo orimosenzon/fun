@@ -503,8 +503,11 @@ const Explore = (() => {
    * titles start from the same choice. */
   const KEY_CRAFT = 'dk.fly.craft';
   const CRAFTS = ['balloon', 'jet', 'bike', 'hawk', 'falkor'];   // the bikes and the car are all 'bike': see PICKS
+  /* Not in the phone app (Ori, 31/12/2026): he is a character out of a film,
+   * and an app store may turn an app down for that. On the site he flies on. */
+  const noFalkor = Native.isApp;
   let craft = 'balloon';
-  try { const c = localStorage.getItem(KEY_CRAFT); if (CRAFTS.includes(c)) craft = c; } catch (_) { /* private mode */ }
+  try { const c = localStorage.getItem(KEY_CRAFT); if (CRAFTS.includes(c) && !(c === 'falkor' && noFalkor)) craft = c; } catch (_) { /* private mode */ }
 
   /* The bike's state outside the physics: the scene it is drawn in, the
    * camera's lean, the pose the map was last asked for, the messages. The
@@ -554,7 +557,7 @@ const Explore = (() => {
     { id: 'car', craft: 'bike', model: 'car', name: 'מכונית מעופפת' },
     { id: 'hawk', craft: 'hawk', name: 'נץ' },
     { id: 'falkor', craft: 'falkor', name: 'פאלקור, דרקון המזל' }
-  ];
+  ].filter((p) => p.craft !== 'falkor' || !noFalkor);
   const pickOf = (c, m) => (c === 'bike' ? (m === 'f5' ? 'f5' : m === 'car' ? 'car' : 'bike') : c);
   const bikeLib = (m = bk.model) => (m === 'f5' ? Bike5 : m === 'car' ? CarFly : Bike);
 
@@ -4846,7 +4849,7 @@ const Explore = (() => {
    *  before the picker, where the model came separately (?bike=f5) or from
    *  the last ride. */
   function setCraft(id, fromLink = false) {
-    const pick = PICKS.find((p) => p.id === id) || PICKS[1];
+    const pick = PICKS.find((p) => p.id === id) || PICKS[id === 'falkor' ? 0 : 1];
     let model = pick.model || null;
     if (fromLink && pick.id === 'bike' && BIKES.includes(bk.model)) model = bk.model;
     try {

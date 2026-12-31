@@ -1716,7 +1716,9 @@ function showDetail(it) {
            ${escapeHtml(layer.sourceLine || 'המקור')} ↗</a>`
       : layer.kind === 'trails'
         ? `<a class="src" href="${DATA.source}" target="_blank" rel="noopener">המפה המקורית ב-Google My Maps ↗</a>`
-        : ''}`;
+        : ''}
+    ${it.draft || it.pending || Store.isEditor() ? ''
+      : '<button class="report-link" data-report>דיווח על תוכן בעייתי</button>'}`;
 
   el('detail').querySelectorAll('.gallery img').forEach((img) => {
     img.addEventListener('click', () => openLightbox(it, +img.dataset.i));
@@ -1724,6 +1726,8 @@ function showDetail(it) {
   el('detail').querySelectorAll('[data-goto]').forEach((btn) => {
     btn.addEventListener('click', () => select(btn.dataset.goto, true));
   });
+  const flag = el('detail').querySelector('[data-report]');
+  if (flag) flag.addEventListener('click', () => Safety.report(it));
   el('detail').querySelectorAll('[data-spotfix]').forEach((btn) => {
     btn.addEventListener('click', () => Spots.askFixed(it));
   });
@@ -4315,6 +4319,7 @@ function editorChanged() {
   Layers.applyVisibility();
   repaint();
   refreshQueue();
+  Safety.refresh();
   // The strips are the editors' and are fetched only for one. A link to one of
   // them waits for the file on top of waiting for the answer.
   if (Store.isEditor()) {
@@ -4657,11 +4662,10 @@ function editorSheet() {
              placeholder="השם שיירשם ליד מה שתוסיף"></label>
     <button class="big-act" data-act="save-name"><b>שמור שם</b>
       <span>זה הקרדיט שיופיע ליד שביל ששלחת. נשמר במכשיר שלך בלבד</span></button>
-    <button class="big-act primary" data-act="google"><b>כניסה עם Google</b>
-      <span>${Ask.inApp() ? 'בתוך האפליקציה זה לא עובד. אפשר להיכנס מהאתר בדפדפן'
-        : 'למי שברשימה: מצב עריכה ושיחה עם קלוד'}</span></button>
-    <p id="ed-gmsg" class="pub-msg" hidden></p>
-    <label class="fld"><span>או סיסמת עריכה</span>
+    ${Ask.inApp() ? '' : `<button class="big-act primary" data-act="google"><b>כניסה עם Google</b>
+      <span>למי שברשימה: מצב עריכה ושיחה עם קלוד</span></button>
+    <p id="ed-gmsg" class="pub-msg" hidden></p>`}
+    <label class="fld"><span>${Ask.inApp() ? 'סיסמת עריכה' : 'או סיסמת עריכה'}</span>
       <input id="ed-key" type="password" autocomplete="current-password"
              placeholder="הסיסמה שנשמרת בשרת"></label>
     <p id="ed-msg" class="pub-msg" hidden></p>
@@ -4738,6 +4742,7 @@ function wireControls() {
 
   el('editor-btn').addEventListener('click', editorSheet);
   Menu.wire();
+  Safety.wire();
   Install.init();
   el('editor-sheet').addEventListener('click', (e) => {
     if (e.target.id === 'editor-sheet') { el('editor-sheet').hidden = true; return; }

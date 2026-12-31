@@ -5245,3 +5245,29 @@ body.spotting .guide-fab, body.spotting .guide-bar { display: none; }
 }
 .ask-dot[hidden] { display: none; }
 .ed-google bdi { direction: ltr; }
+
+/* ---------- the terms and the reports (safety.js) ---------- */
+.sf-list { margin: 0 0 14px; padding-inline-start: 20px; font-size: 14px; line-height: 1.6; }
+.sf-list li { margin-bottom: 6px; }
+.sf-kinds { display: grid; gap: 6px; }
+.sf-kinds label {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 14px;
+}
+.sf-kinds label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.sf-kinds input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--accent); }
+.sf-report { padding: 12px 0 4px; border-top: 1px solid var(--line); font-size: 14px; }
+.sf-report p { margin: 4px 0; }
+.sf-report [data-act="goto"] { border: 0; padding: 0; background: none; font: inherit; color: var(--accent); text-decoration: underline; }
+.sf-said { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sf-when { font-size: 12px; color: var(--muted); }
+.report-link {
+  display: block; margin-top: 14px; padding: 10px 0; border: 0; background: none;
+  font: inherit; font-size: 12.5px; color: var(--muted); text-decoration: underline;
+}
+.menu-legal { margin: 8px 0 0; text-align: center; font-size: 12.5px; color: var(--muted); }
+.menu-legal a { color: inherit; display: inline-block; padding: 8px 4px; }
+
+/* A press held a moment too long, as gloves and slow phones do, selected the
+   word on the button instead of pressing it. */
+.draft-bar, #draft-shoot, .topbar { -webkit-user-select: none; user-select: none; }

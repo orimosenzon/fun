@@ -178,7 +178,13 @@ try:
     page.click('[data-act="finish"]'); settle(page, 300)
     check('a first sender is asked for a name', 'צריך שם' in page.inner_text('#d-msg'))
     page.fill('#d-by', 'דנה')
-    page.click('[data-act="finish"]'); heading(page, 'נשלח. תודה'); settle(page, 300)
+    page.click('[data-act="finish"]'); settle(page, 300)
+    check('and, once, to agree to the terms', page.is_visible('#safety-card [data-act="agree"]')
+          and not files['data/pending.json']['items'])
+    page.click('#safety-card [data-act="close"]'); settle(page, 200)
+    check('refusing leaves the form as it was', page.input_value('#d-name') == name and page.input_value('#d-by') == 'דנה'
+          and page.is_enabled('[data-act="finish"]') and not files['data/pending.json']['items'])
+    page.click('[data-act="finish"]'); page.click('#safety-card [data-act="agree"]'); heading(page, 'נשלח. תודה'); settle(page, 300)
     q = files['data/pending.json']['items']
     check('one press sent it', len(q) == 1 and 'נשלח' in page.inner_text('#draft-card h2'), page.inner_text('#draft-card'))
     shot(page, '4_sent')
@@ -197,6 +203,8 @@ try:
     # ---- a second one, drawn, without reception
     page.click('#add'); page.click('#draft-card [data-act="draw"]'); settle(page, 800)
     page.mouse.click(120, 250); settle(page, 300); page.mouse.click(260, 330); settle(page, 300)
+    # Set again, or the browser hands over the last walk's fix with its old time.
+    ctx.set_geolocation({'latitude': START[0] + 8 * 0.0001, 'longitude': START[1], 'accuracy': 8})
     shoot(page, 'orange'); settle(page, 1200)
     check('a drawn trail takes photos too, placed by one fix', page.evaluate(pins) == 1)
     page.click('#draft-done'); settle(page, 1200)

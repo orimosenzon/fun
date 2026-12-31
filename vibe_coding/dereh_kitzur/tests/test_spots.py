@@ -45,6 +45,8 @@ def worker(route):
         editor = req.headers.get('x-dk-key') == 'secret'
         return route.fulfill(status=200, headers=cors, content_type='application/json',
                              body=json.dumps({'ok': True, 'readOnly': False, 'editor': editor}))
+    if '/reports' in url:
+        return route.fulfill(status=200, headers=cors, content_type='application/json', body='{"reports": []}')
     if req.method == 'GET':
         path = url.split('path=')[1].replace('%2F', '/')
         doc = files.get(path)
@@ -76,7 +78,7 @@ def shot(page, name):
 def open_page(b, editor=False, w=390, h=780):
     ctx = b.new_context(viewport={'width': w, 'height': h}, locale='he-IL', has_touch=w < 800,
                         geolocation={'latitude': 32.4750, 'longitude': 34.9700}, permissions=['geolocation'])
-    init = f"window.DK_WORKER = '{WORKER}'; try {{ localStorage.setItem('dk.welcome.v1', 'yes');"
+    init = f"window.DK_WORKER = '{WORKER}'; try {{ localStorage.setItem('dk.welcome.v1', 'yes'); localStorage.setItem('dk.terms.v1', 'yes');"
     if editor:
         init += "localStorage.setItem('dk.editing.v1','yes'); localStorage.setItem('dk.key.v1','secret'); localStorage.setItem('dk.name.v1','בודק');"
     init += " } catch (e) {}"

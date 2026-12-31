@@ -572,7 +572,8 @@ const Drafts = (() => {
     paintShots();
   }
 
-  /** Drawing and chaining have no GPS running, so a photo asks for one fix. */
+  /** Drawing, chaining and a finished walk have no GPS running, so a photo asks
+   *  for one fix. */
   function askFix() {
     if (!navigator.geolocation) return;
     const mine = ed;
@@ -617,7 +618,7 @@ const Drafts = (() => {
         glog('shot', openedAt ? 'camera' : 'gallery', `taken=${t ? new Date(t).toLocaleTimeString('en-GB') : '?'}`,
           `file=${at ? 'located' : 'no location'}`,
           shot.at ? `${shot.at.join(',')} ±${Math.round(shot.err)}` : 'not placed yet');
-        if (t && mine.mode !== 'walk') askFix();
+        if (t && mine.watch == null && !mine.unwatch) askFix();
         keepShots();
         paintShots();
         saveLive();
@@ -1278,17 +1279,33 @@ const Drafts = (() => {
       }
     };
 
-    if (Native.isApp) {
-      // The app's own watcher, which keeps going with the screen off.
-      ed.unwatch = Native.watchWalk(onFix, onError).catch((err) => {
-        glog('native watch failed', err && err.message);
-        onError({ code: 2, message: String(err && err.message) });
-        return null;
-      });
-      return;
-    }
-    ed.watch = navigator.geolocation.watchPosition(onFix, onError,
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    ed.listen = () => {
+      if (mine.unwatch || mine.watch != null) return;
+      if (Native.isApp) {
+        // The app's own watcher, which keeps going with the screen off.
+        mine.unwatch = Native.watchWalk(onFix, onError).catch((err) => {
+          glog('native watch failed', err && err.message);
+          onError({ code: 2, message: String(err && err.message) });
+          return null;
+        });
+        return;
+      }
+      mine.watch = navigator.geolocation.watchPosition(onFix, onError,
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    };
+    ed.listen();
+  }
+
+  /** Stop hearing the GPS. "סיום" does it, and not only the send after it:
+   *  until 31/12/2026 the phone went on taking the location, behind a
+   *  notification that says "recording", for as long as the form was open.
+   *  Going back to the line and pressing "המשך" starts it again. */
+  function hush() {
+    if (!ed) return;
+    if (ed.watch != null) navigator.geolocation.clearWatch(ed.watch);
+    if (ed.unwatch) ed.unwatch.then((stop) => stop && stop());
+    ed.watch = null;
+    ed.unwatch = null;
   }
 
   function stopEditor(quiet) {
@@ -1297,8 +1314,7 @@ const Drafts = (() => {
     if (ed && ed.walkShown) document.removeEventListener('visibilitychange', ed.walkShown);
     if (ed && ed.beat) clearInterval(ed.beat);
     if (ed && ed.lock) { const lock = ed.lock; ed.lock = null; lock.release().catch(() => {}); }
-    if (ed && ed.watch != null) navigator.geolocation.clearWatch(ed.watch);
-    if (ed && ed.unwatch) ed.unwatch.then((stop) => stop && stop());
+    hush();
     if (ed && ed.offTap) ed.offTap();
     if (ed && ed.shots && ed.shots.length) {
       ed.shots.forEach((s) => { URL.revokeObjectURL(s.url); if (s.mark) s.mark.remove(); });
@@ -1703,6 +1719,7 @@ ${tracks}
       by.focus();
       return;
     }
+    if (!(await Safety.ask())) return;     // the form stays as it was
     const name = el('d-name').value.trim();
     const lock = (on) => el('draft-card').querySelectorAll('button, input, textarea, select')
       .forEach((b) => { b.disabled = on; });
@@ -1950,6 +1967,7 @@ ${tracks}
 
     const who = Store.setName(field.value);
     if (!who) { say('צריך שם. הוא מה שייכתב ליד השביל.', true); field.focus(); return; }
+    if (!(await Safety.ask())) return;
 
     btn.disabled = true;
     field.disabled = true;
@@ -2226,12 +2244,14 @@ ${tracks}
     el('draft-pause').addEventListener('click', () => {
       if (!ed) return;
       ed.paused = !ed.paused;
+      if (!ed.paused && ed.listen) ed.listen();
       paintBar();
     });
 
     el('draft-done').addEventListener('click', () => {
       if (!ed || ed.path.length < 2) return;
       ed.paused = true;
+      hush();
       askDetails();
     });
 

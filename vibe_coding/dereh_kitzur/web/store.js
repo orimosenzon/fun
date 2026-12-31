@@ -396,6 +396,8 @@ const Store = (() => {
   const editing = () => localStorage.getItem(K_ON) === 'yes';
   const named = () => localStorage.getItem(K_NAME) || '';
   const keyed = () => localStorage.getItem(K_KEY) || '';
+  /** What says this is an editor, for the other modules that ask the worker. */
+  const keyHeader = () => (keyed() ? { 'X-DK-Key': keyed() } : {});
 
   /** The name that goes in `by` and in the commit, set by anybody.
    *
@@ -1440,6 +1442,7 @@ const Store = (() => {
   /** Send a trail in for review. Needs nothing from the sender but a name to
    *  be credited by, and that name is theirs to make up. */
   async function submit(draft, blobs, onStep) {
+    await Safety.need();
     const photos = await uploadAll(blobs, draft.name, onStep);
     if (onStep) onStep('שולח…');
     const item = {
@@ -1485,6 +1488,7 @@ const Store = (() => {
    *  in this browser's ledger: there is nothing for the sender to come back
    *  to, and a second pin over the first would only confuse. */
   async function submitFixed(hazard, note) {
+    await Safety.need();
     const item = {
       id: 'sub-' + Date.now().toString(36),
       name: `טופל: ${hazard.name}`,
@@ -1522,6 +1526,7 @@ const Store = (() => {
   }, message);
 
   async function addPendingPhotos(id, files, name, onStep) {
+    await Safety.need();
     const photos = await uploadAll(files, name, onStep);
     if (onStep) onStep('מצרף…');
     await onPending(id, (item) => {
@@ -1530,9 +1535,10 @@ const Store = (() => {
     return photos.length;
   }
 
-  function addPendingVideo(id, url, name) {
+  async function addPendingVideo(id, url, name) {
     const yt = youtubeId(url);
     if (!yt) throw new Error('זו לא כתובת של סרטון יוטיוב.');
+    await Safety.need();
     return onPending(id, (item) => {
       if ((item.photos || []).some((p) => p.yt === yt)) {
         throw new Error('הסרטון הזה כבר משובץ כאן.');
@@ -1641,6 +1647,7 @@ const Store = (() => {
     addPhotos, removePhoto, addVideo, youtubeId, youtubeThumb, photoKey, setPhotoPlaces,
     addLayer, editLayer, removeLayer, setLayer,
     pinPlace, unpinPlace, movePlaces,
+    keyHeader,
     queue, submit, submitFixed, approve, reject,
     sent, forget, addPendingPhotos, addPendingVideo,
     get offline() { return state.offline; }

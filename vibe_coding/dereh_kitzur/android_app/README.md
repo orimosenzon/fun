@@ -103,5 +103,7 @@ answer to that.
 ## Not done yet
 
 - Opening GPX/KML files from WhatsApp straight into the app.
-- Google Play: developer account, privacy policy, data safety form, closed
-  test (12 testers × 14 days for a new personal account).
+- Google Play: everything to submit is in `store/` (texts, graphics, the
+  answers to Google's forms, the location video); `./build.sh play` builds the
+  bundle. Waiting for a developer account and the closed test (12 testers × 14
+  days for a new personal account).

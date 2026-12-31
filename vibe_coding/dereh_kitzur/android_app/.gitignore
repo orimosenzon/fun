@@ -8,5 +8,6 @@ android/capacitor-cordova-android-plugins/build/
 *.jks
 keystore.properties
 derech-kitzur.apk
+derech-kitzur.aab
 build/
 out/

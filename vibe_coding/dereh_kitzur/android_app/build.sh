@@ -10,6 +10,9 @@
 #                           python3 -m http.server 8790 -d ../web
 #                           adb reverse tcp:8790 tcp:8790
 #
+#   ./build.sh release    signed APK, for handing out (derech-kitzur.apk)
+#   ./build.sh play       signed bundle, for Google Play (derech-kitzur.aab)
+#
 # The APK lands in android/app/build/outputs/apk/debug/app-debug.apk.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -37,6 +40,15 @@ if [ "${1:-}" = "release" ]; then
   (cd android && ./gradlew assembleRelease -q 2>&1 | grep -v '^Note:' || true)
   cp android/app/build/outputs/apk/release/app-release.apk derech-kitzur.apk
   ls -la derech-kitzur.apk
+  exit
+fi
+
+if [ "${1:-}" = "play" ]; then
+  # Signed with the same key as the APK. In Play Console, choose to give Google
+  # this key (store/README.md), or phones that have the APK cannot update.
+  (cd android && ./gradlew bundleRelease -q 2>&1 | grep -v '^Note:' || true)
+  cp android/app/build/outputs/bundle/release/app-release.aab derech-kitzur.aab
+  ls -la derech-kitzur.aab
   exit
 fi
 

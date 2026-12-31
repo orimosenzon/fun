@@ -39,6 +39,7 @@ SHIM = r"""
 try { localStorage.setItem('dk.welcome.v1', '1'); localStorage.removeItem('dk.editor.v1');
       localStorage.removeItem('dk.gpslog.v1'); } catch (e) {}
 window.__fix = null;
+window.__on = 0;
 window.__nativeLines = 0;
 window.Capacitor = {
   isNativePlatform: () => true,
@@ -47,8 +48,8 @@ window.Capacitor = {
     BackgroundGeolocation: {
       checkPermissions: async () => ({ location: 'granted' }),
       requestPermissions: async () => ({ location: 'granted' }),
-      addWatcher: async (opts, cb) => { window.__fix = cb; return 'w1'; },
-      removeWatcher: async () => {},
+      addWatcher: async (opts, cb) => { window.__fix = cb; window.__on++; return 'w1'; },
+      removeWatcher: async () => { window.__on--; },
       openSettings: () => {}
     },
     LocalNotifications: { requestPermissions: async () => ({}) },
@@ -136,7 +137,23 @@ try:
         log = page.evaluate("() => JSON.parse(localStorage.getItem('dk.gpslog.v1') || '[]')")
         check('the page log has the latest fix', any(f'push #{total}' in l for l in log), log[-3:])
 
+        # "סיום" ends the listening there and then, not only once it is sent.
+        on = lambda: (time.sleep(0.6), page.evaluate('() => window.__on'))[1]
+        check('one watcher while walking', on() == 1)
+        page.evaluate("() => document.getElementById('draft-done').click()")
+        check('none once finished, with the form open', on() == 0 and page.is_visible('#d-name'))
+        page.evaluate("() => document.querySelector('#draft-card [data-act=\"resume\"]').click()")
+        check('back on the line, still none', on() == 0)
+        page.evaluate("() => document.getElementById('draft-pause').click()")
+        check('continuing listens again', on() == 1)
+        page.evaluate('''(k) => window.__fix({ latitude: 32.47 + k * 0.00004, longitude: 34.96 + k * 0.00002,
+           accuracy: 6, time: Date.now() })''', total)
+        time.sleep(0.6)
+        st = page.evaluate('() => document.getElementById("draft-state").textContent')
+        check('and the walk grows', f'{total + 1} נקודות' in st, st)
+
         page.evaluate('() => Drafts.stop()')
+        check('stopping leaves no watcher', on() == 0)
         time.sleep(0.5)
         check('stopping drops the mirror', page.evaluate("() => localStorage.getItem('dk.editor.v1') === null"))
         check('no page errors', not errors, errors[:3])

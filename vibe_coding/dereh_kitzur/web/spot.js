@@ -423,6 +423,7 @@ const Spots = (() => {
       if (who) Store.setName(who);
       else if (!st.hazard) { say('צריך שם. הוא מה שייכתב ליד המקום.', true); by.focus(); return; }
     }
+    if (!(await Safety.ask()) || !st) return;     // the form stays as it was
 
     const rec = {
       id: 'draft-' + Date.now(),

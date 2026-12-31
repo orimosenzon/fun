@@ -32,6 +32,7 @@
  */
 
 import { routeAsk, sessionUser } from './ask.js';
+import { routeReports } from './reports.js';
 
 const REPO_API = 'https://api.github.com/repos';
 
@@ -664,6 +665,9 @@ export default {
 
     const asked = await routeAsk(request, env, url, ip, { json, overRate });
     if (asked) return asked;
+
+    const reported = await routeReports(request, env, url, ip, { json, overRate, isEditor });
+    if (reported) return reported;
 
     const sound = (request.method === 'GET' || request.method === 'HEAD') && CLIP.exec(url.pathname);
     if (sound) return clip(env, request, sound[1]);

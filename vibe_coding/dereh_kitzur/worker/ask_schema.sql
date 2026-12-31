@@ -49,3 +49,19 @@ CREATE TABLE IF NOT EXISTS log (
   ua      TEXT
 );
 CREATE INDEX IF NOT EXISTS log_at ON log (at);
+
+-- What people report from the app: content that should not be there, a request
+-- to delete what they sent, a question about privacy (src/reports.js,
+-- 31/12/2026). `contact` is what they chose to leave, and is cleared when an
+-- editor marks the report handled.
+CREATE TABLE IF NOT EXISTS reports (
+  id       TEXT PRIMARY KEY,
+  at       TEXT NOT NULL,
+  kind     TEXT NOT NULL,          -- offensive | privacy | wrong | delete | other
+  text     TEXT NOT NULL,
+  contact  TEXT,
+  item     TEXT,                   -- the id of what was on the screen
+  name     TEXT,
+  done     TEXT
+);
+CREATE INDEX IF NOT EXISTS reports_open ON reports (done, at);
