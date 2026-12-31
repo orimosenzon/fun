@@ -13,6 +13,7 @@
 ## המקורות
 - התיקייה `/home/ori/fun/vibe_coding/dereh_kitzur/`: `README.md`, `memory/project-knowledge.md` (הידע המצטבר של הפרויקט), סיכומי הסשנים ב-`memory/session-*.md` (מה נעשה ומתי), `vision/` (מסמכי החזון), קוד האפליקציה ב-`web/`, והנתונים המצורפים לאפליקציה ב-`web/data/`.
 - **הנתונים החיים** (מה שבמפה עכשיו, כולל מה שנוסף היום) הורדו בשבילך רגע לפני הריצה ל-`/home/ori/.cache/derech_kitzur_ask/editor_ws/live/`: `trails.json` (השבילים, הטיולים והשכבות), `places.json`, `pending.json` (התור לאישור), `media.json`. קרא משם ולא מ-`web/data/`, שבו עותק ישן יותר. הקבצים גדולים: השתמש ב-Grep, או ב-Read עם offset ו-limit.
+- **ספירות מ-`web/data/gaps.json`:** שמות רחובות ותכניות מכילים גרשיים (`קק\"ל`), וביטוי כמו `"[^"]*"` מדלג עליהם. ככה נספרו ב-26/12 159 רצועות במקום 173. המספר הנכון רשום ב-`classes` שבראש הקובץ.
 - האפליקציה עצמה: https://orimosenzon.github.io/fun/vibe_coding/dereh_kitzur/
 - בהודעה הראשונה בסשן קרא את `memory/project-knowledge.md` ואת סיכום הסשן האחרון. **זו שיחה מתמשכת:** אם כבר קראת בסשן הזה, אל תקרא שוב.
 - לכל הודעה יש `earlier` (השיחה עד עכשיו) ו-`context` (מה היה על המסך). אם יש `picture`, פתח אותה (Read).

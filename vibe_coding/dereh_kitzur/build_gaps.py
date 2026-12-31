@@ -8,7 +8,7 @@ when laid over one another:
     landuse.json     what the approved plans designate each lot for
     ownership.json   who the land registry says owns each parcel
     walknet.json     what anyone can walk on today (OSM), plus the
-    trails.json      shortcuts the initiative has mapped
+    trails.json      shortcuts the initiative has mapped, live from the data repo
 
 and a fourth, read here from the Israel OSM extract build_marked.py keeps in
 .cache/: the footprint of every building.
@@ -53,12 +53,14 @@ What it cannot see
 """
 
 import collections
+import hashlib
 import heapq
 import json
 import math
 import os
 import sys
 import time
+import urllib.request
 from datetime import date
 
 from pyproj import Transformer
@@ -72,6 +74,8 @@ OUT = os.path.join(D, "gaps.json")
 CACHE = os.path.join(HERE, ".cache", "gaps")
 PBF = os.path.join(HERE, ".cache", "il.osm.pbf")
 
+LIVE_TRAILS = "https://raw.githubusercontent.com/orimosenzon/derech-kitzur-data/main/data/trails.json"
+
 TO_ITM = Transformer.from_crs(4326, 2039, always_xy=True).transform
 TO_WGS = Transformer.from_crs(2039, 4326, always_xy=True).transform
 
@@ -83,6 +87,8 @@ SLIVER = 3                        # m: a road lot narrower than this is a wideni
 BUILT = 0.1                       # share of a שצ"פ under buildings
 REGISTERED = 0.5                  # below this share of a lot in the registry: unknown, left out
 SNAP = 35                         # m from a corridor's end to the network
+TIE_END = 25                      # m from the end of a mapped trail to what it joins
+TIE_ALONG = 8                     # m from a point along it to what crosses it
 SEARCH = 3000                     # m: farther than that on the network, give up
 
 CLASSES = {
@@ -131,6 +137,26 @@ def buildings(refresh):
     return out
 
 
+def walked_trails():
+    """The shortcuts as they are on the map today, from the data repo.
+
+    Not web/data/trails.json: that is the seed the app ships with for a first
+    visit offline, and by 30/12/2026 it held 62 of 185 trails, so a strip
+    somebody had since walked and mapped still came out "closed". The bundled
+    copy is only the fallback. A trail in a private layer is left out: those
+    are paths that are blocked, which is the opposite of a way through."""
+    try:
+        with urllib.request.urlopen(LIVE_TRAILS, timeout=30) as r:
+            doc = json.load(r)
+    except OSError as err:
+        print(f"אין גישה לשבילים החיים ({err}), עובד עם העותק שבאפליקציה")
+        doc = load("trails.json")
+    private = {l["id"] for l in doc.get("layers", []) if l.get("private")}
+    segs = [s for s in doc["segments"] if s.get("layer") not in private and len(s["path"]) > 1]
+    print(f"{len(segs)} שבילים ממופים, {len(doc['segments']) - len(segs)} בשכבה מוסתרת")
+    return segs
+
+
 def network():
     """The walk graph in ITM, its lines, and the street names along it."""
     w = load("walknet.json")
@@ -154,8 +180,32 @@ def network():
         lines.append(line)
         if row[0] >= 0:
             named.append((line, w["names"][row[0]]))
-    for seg in load("trails.json")["segments"]:
-        lines.append(itm(LineString([(q[1], q[0]) for q in seg["path"]])))
+    # The mapped trails are ways to walk, so they belong in the graph too, and
+    # not only among the lines a lot is checked against. Without them the strip
+    # at the top of the list (30/12/2026) "saved" 2.5 km next to a shortcut
+    # already on the map. An end of a trail is tied to whatever is within
+    # TIE_END of it, a point along it only to what it all but touches.
+    paths = []
+    for t, seg in enumerate(walked_trails()):
+        pts = [TO_ITM(q[1], q[0]) for q in seg["path"]]
+        lines.append(LineString(pts))
+        keys = [("t", t, i) for i in range(len(pts))]
+        nodes.update(zip(keys, pts))
+        for a, b in zip(keys, keys[1:]):
+            edges[a].append((b, math.dist(nodes[a], nodes[b])))
+            edges[b].append((a, math.dist(nodes[a], nodes[b])))
+        paths.append(keys)
+    every = list(nodes)
+    tree = STRtree([Point(nodes[k]) for k in every])
+    for keys in paths:
+        for i, a in enumerate(keys):
+            reach = TIE_END if i in (0, len(keys) - 1) else TIE_ALONG
+            for j in tree.query(Point(nodes[a]).buffer(reach)):
+                b = every[j]
+                d = math.dist(nodes[a], nodes[b])
+                if d <= reach and not (b[0] == "t" and b[1] == a[1] if isinstance(b, tuple) else False):
+                    edges[a].append((b, d))
+                    edges[b].append((a, d))
     return nodes, edges, lines, named
 
 
@@ -281,6 +331,12 @@ def main():
                 "lots": [m["lot"] for m in members], "st": street(geom.centroid),
             }
             if cls in ("closed", "unexp_path"):
+                # What the app files a photo or a field note under, so it has to
+                # survive a rebuild: the plan and lot, and where that lot is.
+                first = min(members, key=lambda m: (m["plan"] or "", m["lot"] or "", m["g"].centroid.x))
+                spot = first["g"].centroid
+                props["id"] = "strip-" + hashlib.md5(
+                    f"{first['plan']}|{first['lot']}|{spot.x:.0f}|{spot.y:.0f}".encode()).hexdigest()[:8]
                 a, b = ends(geom)
                 props["len"] = round(math.dist(a, b))
                 na, nb = snap(a), snap(b)

@@ -324,6 +324,8 @@
   <button id="plan-ask" class="menu-item"><span class="menu-ic">📍</span>
     <span>מה מתוכנן כאן?<small>בוחרים נקודה במפה ורואים את התכניות שחלות עליה</small></span></button>
   <p class="menu-h">עוד</p>
+  <button id="menu-app" class="menu-item"><span class="menu-ic">📤</span>
+    <span>שליחת האפליקציה לחבר<small>קישור נקי, בלי מה שעל המסך שלך</small></span></button>
   <button id="menu-share" class="menu-item"><span class="menu-ic">🔗</span>שיתוף המפה כמו שהיא</button>
   <button id="install-btn" class="menu-item" hidden><span class="menu-ic">📲</span>הוספה למסך הבית</button>
   <button id="editor-btn" class="menu-item"><span class="menu-ic">✏️</span><span id="editor-lbl">מצב עורך</span></button>
@@ -432,11 +434,10 @@
 <div id="share-sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="שיתוף">
   <div class="sheet-card share-card">
     <header class="sheet-head">
-      <h2>שיתוף המפה</h2>
+      <h2 id="share-title">שיתוף המפה</h2>
       <button class="sheet-x" data-act="close" aria-label="סגירה">&times;</button>
     </header>
-    <p class="sheet-lead">מי שיפתח את הקישור יראה בדיוק את מה שעל המסך שלך: המקום,
-      הזום, השכבות, הרקע, מה שנבחר, והרשימה פתוחה או מוסתרת.</p>
+    <p id="share-lead" class="sheet-lead"></p>
     <input id="share-url" class="share-url" type="text" readonly dir="ltr" aria-label="הקישור">
     <p id="share-note" class="share-note" hidden></p>
     <div class="share-acts">
@@ -504,6 +505,7 @@
 <script src="store.js"></script>
 <!-- ask.js: signing in with Google, and the conversation with Claude. -->
 <script src="ask.js"></script>
+<script src="strips.js"></script>
 <script src="layers.js"></script>
 <script src="native.js"></script>
 <script src="guide_core.js"></script>

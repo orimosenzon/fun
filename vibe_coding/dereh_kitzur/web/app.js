@@ -3087,6 +3087,7 @@ const Menu = (() => {
       const b = e.target.closest('button');
       if (b && !b.closest('[data-modes]')) close();
     });
+    el('menu-app').addEventListener('click', () => Share.openApp());
     el('menu-share').addEventListener('click', () => {
       const s = document.querySelector('.share-btn');
       if (s) s.click();
@@ -3782,6 +3783,26 @@ const Share = (() => {
     return out.toString().replace(/%2C/g, ',');
   }
 
+  // The app itself, for "download this": no view, no layers, nothing of what
+  // the sender happens to be looking at. The short address, which previews
+  // with the picture and opens on each person's own map.
+  const APP = 'https://orimosenzon.github.io/fun/vibe_coding/dereh_kitzur/';
+
+  function head(title, lead) {
+    el('share-title').textContent = title;
+    el('share-lead').textContent = lead;
+    el('share-copy').textContent = 'העתקת הקישור';
+    el('share-native').hidden = !navigator.share;
+    el('share-sheet').hidden = false;
+  }
+
+  function openApp() {
+    asked += 1;              // a short link still on its way is not for this
+    show(APP);
+    head('שליחת האפליקציה', 'קישור נקי לאפליקציה: נפתח במפה של כל המושבה, '
+      + 'בלי המקום, השכבות או החיפוש שעל המסך שלך.');
+  }
+
   function show(url, note) {
     current = url;
     el('share-url').value = url;
@@ -3794,9 +3815,8 @@ const Share = (() => {
     // The long one first, so there is always something to copy - from the
     // public site, since a localhost link is no use to anybody else.
     show(`${SITE}?${q}`, 'מכין קישור קצר…');
-    el('share-copy').textContent = 'העתקת הקישור';
-    el('share-native').hidden = !navigator.share;
-    el('share-sheet').hidden = false;
+    head('שיתוף המפה', 'מי שיפתח את הקישור יראה בדיוק את מה שעל המסך שלך: המקום, '
+      + 'הזום, השכבות, הרקע, מה שנבחר, והרשימה פתוחה או מוסתרת.');
     const ticket = ++asked;
     try {
       const res = await fetch(`${Store.WORKER}/s`, {
@@ -3844,7 +3864,7 @@ const Share = (() => {
     });
   }
 
-  return { open, close, wire };
+  return { open, openApp, close, wire };
 })();
 
 /** Get the list out of the way so the map is tappable.
@@ -4295,6 +4315,14 @@ function editorChanged() {
   Layers.applyVisibility();
   repaint();
   refreshQueue();
+  // The strips are the editors' and are fetched only for one. A link to one of
+  // them waits for the file on top of waiting for the answer.
+  if (Store.isEditor()) {
+    const strip = askedFor;
+    Strips.load().then((ok) => {
+      if (ok && strip && !selectedId && /^strip-/.test(strip) && Layers.item(strip)) select(strip, true);
+    });
+  }
   // The selection a link asked for, if it was refused earlier for want of an
   // answer from the worker. Once only: a second refusal is a real one.
   if (askedFor && !selectedId && Layers.item(askedFor)) select(askedFor, true);

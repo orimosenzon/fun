@@ -33,6 +33,7 @@ BASE = "https://derech-kitzur.orimosenzon.workers.dev"
 CONF = pathlib.Path.home() / ".config/derech-kitzur"
 STATE = pathlib.Path.home() / ".cache/derech_kitzur_ask"
 SHOTS = STATE / "pictures"
+EDITOR_SHOTS = STATE / "editor_ws/pictures"
 TRIES = STATE / "tries.json"
 MAX_TRIES = 2
 STUCK = "לא הצלחתי לסיים את זה לבד, גם אחרי שני ניסיונות. העברתי לאורי והוא יסתכל על זה."
@@ -65,9 +66,13 @@ def picture(m):
     data = call(f"/admin/image/{m['id']}").get("image") or ""
     if not data.startswith("data:image/"):
         return
-    SHOTS.mkdir(parents=True, exist_ok=True)
+    # The editor's agent may read its own folder and the app's and nothing else,
+    # so a picture for it goes inside that folder. Until 30/12/2026 it went
+    # beside it, and Yoav's screenshot could not be opened.
+    shots = EDITOR_SHOTS if m.get("role") == "editor" else SHOTS
+    shots.mkdir(parents=True, exist_ok=True)
     ext = data[len("data:image/"):data.index(";")].replace("jpeg", "jpg")
-    path = SHOTS / f"{m['id']}.{ext}"
+    path = shots / f"{m['id']}.{ext}"
     path.write_bytes(base64.b64decode(data.split(",", 1)[1]))
     m["picture"] = str(path)
 

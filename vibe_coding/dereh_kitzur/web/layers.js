@@ -61,6 +61,7 @@ const Layers = (() => {
   const TREES_ID = 'trees';
   const MARKED_ID = 'marked';
   const DOGS_ID = 'dogparks';
+  const STRIPS_ID = 'strips';
 
   /* The marked trails' key: the four colours of the Israel Trails Committee,
    * each a stripe between two white ones on the ground, and the long trails
@@ -1265,6 +1266,36 @@ const Layers = (() => {
       on: isOn(DEMOLISH_ID, false)
     });
 
+    // Public ground a plan meant for a path and nobody can walk through (Yoav,
+    // 26/12/2026): a list to go out with, for the editors. Empty until one is
+    // known to be here; strips.js fetches it then and fills it. No link may
+    // switch it, as no link names it, so the choice is this browser's alone.
+    add({
+      id: STRIPS_ID,
+      kind: 'places',
+      category: 'trails',
+      private: true,
+      bold: true,
+      name: 'רצועות לבדיקה בשטח',
+      short: 'רצועה',
+      unit: 'רצועות',
+      color: '#e8590c',
+      labels: false,
+      groups: typeof Strips !== 'undefined' ? Strips.GROUPS : [],
+      waypoints: [],
+      note: 'קרקע ציבורית שתכנית ייעדה לשביל, ולפי הנתונים אין בה היום מעבר. '
+        + 'זו רשימה לצאת איתה לשטח, לא שבילים קיימים. מצאת מעבר פתוח? הקלט אותו '
+        + 'כרגיל. חסום? אפשר להוסיף לרצועה תמונה והערה, והן נשמרות לכל העורכים. '
+        + 'החישוב לא רואה גדרות, והחיסכון בהליכה הוא מול הרחובות והשבילים שכבר '
+        + 'במפה. רצועה שממופה בה שביל יורדת מהרשימה בחישוב הבא.',
+      credit: 'ייעודי הקרקע של הוועדה המקומית ו-Xplan · פנקסי המקרקעין · OpenStreetMap',
+      sourceName: 'חישוב של דרך קיצור',
+      sourceLine: 'הצלבה של ייעודי הקרקע, הבעלות הרשומה והדרכים שאפשר ללכת בהן',
+      linkTitle: 'תצלום אוויר בגוגל',
+      pinnable: false,
+      on: isOn(STRIPS_ID, false, false)
+    });
+
     // Which ground is public, which is the question every shortcut eventually
     // runs into: a path across a שצ"פ is a path across land set aside for it,
     // and the same line across somebody's plot lasts as long as they put up
@@ -1745,7 +1776,9 @@ const Layers = (() => {
           type: 'Feature',
           id: i++,
           properties: { id: p.id, color: p.color },
-          geometry: { type: 'Polygon', coordinates: p.shape }
+          geometry: p.shapes
+            ? { type: 'MultiPolygon', coordinates: p.shapes }
+            : { type: 'Polygon', coordinates: p.shape }
         };
       })
     };
@@ -1794,6 +1827,8 @@ const Layers = (() => {
           ? areaFill
           : grid
           ? ['case', sel, 0.14, 0]
+          // A strip is two metres wide, and a faint wash of that is nothing.
+          : layer.bold ? ['case', sel, 0.7, dim, 0.2, 0.45]
           : ['case', sel, 0.32, dim, 0.05, 0.14]
       }
     }, near));
@@ -1809,7 +1844,7 @@ const Layers = (() => {
         'line-opacity': ['case', sel, 1, 0.9]
       } : Object.assign({
         'line-color': ['get', 'color'],
-        'line-width': ['case', sel, 3.5, grid ? 1 : 1.6],
+        'line-width': ['case', sel, 3.5, grid ? 1 : layer.bold ? 2.4 : 1.6],
         'line-opacity': ['case', sel, 1, dim, 0.25, grid ? 0.5 : 0.8]
       }, grid ? { 'line-dasharray': [3, 2] } : {})
     }, near));
@@ -3399,6 +3434,7 @@ const Layers = (() => {
   ];
 
   const CAT_OF_ID = {
+    [STRIPS_ID]: 'kitzur',
     [TRAILS_ID]: 'kitzur', [TRIPS_ID]: 'kitzur', [SPOTS_ID]: 'kitzur', [HAZARDS_ID]: 'kitzur',
     drafts: 'mine', [PENDING_ID]: 'mine',
     [MARKED_ID]: 'ride', 'bike-existing': 'ride', 'bike-proposed': 'ride',
@@ -3611,6 +3647,10 @@ const Layers = (() => {
     if (layer.gridStyle === 'planned') return 'מגרשים ריקים, קווי בניין ומבנים מהתכניות';
     if (layer.gridStyle === 'demolish') return 'בניינים שתכנית קובעת להרוס';
     if (layer.grid) return `כל ה${layer.unit} במושבה`;
+    if (layer.id === STRIPS_ID) {
+      return layer.waypoints.length
+        ? `${layer.waypoints.length} רצועות · חושב ב-${hebrewDate(layer.updated)}` : 'נטען…';
+    }
     if (layer.kind === 'places') {
       const n = layer.waypoints.length;
       const missing = layer.waypoints.filter((p) => p.unplaced).length;
@@ -3903,7 +3943,7 @@ const Layers = (() => {
     legendIsOpen, setLegendOpen,
     openSheet, closeSheet, render, clearAll, setOnly, onIds,
     TRAILS_ID, SPOTS_ID, HAZARDS_ID, HAZARD_RED, PLACES_ID, PENDING_ID, ART_ID, SHIMUR_ID, MAKOM_ID, PLANS_ID,
-    BLOCKS_ID, HOODS_ID, PARCELS_ID, PUBLIC_ID, LANDUSE_ID, OWNERSHIP_ID, CANOPY_ID, HANADIV_ID, TREES_ID, MARKED_ID, DOGS_ID, TRIPS_ID, TRIP_GAP_M, DIFFICULTY,
+    BLOCKS_ID, HOODS_ID, PARCELS_ID, PUBLIC_ID, LANDUSE_ID, OWNERSHIP_ID, CANOPY_ID, HANADIV_ID, TREES_ID, MARKED_ID, DOGS_ID, STRIPS_ID, TRIPS_ID, TRIP_GAP_M, DIFFICULTY,
     SOVEV_ID, BUILDINGS_ID, PLANNED_ID, DEMOLISH_ID, BUILDINGS_KEY, PLANNED_KEY, DEMOLISH_KEY,
     resolveTrip, toTrip, pathLength, metres, isLoop,
     trailHitLayers, turnOn, tripsUsing, setObjections, objectionsNow,
